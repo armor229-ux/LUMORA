@@ -1,0 +1,630 @@
+/* ZEUS iOS/macOS premium preview overlay — preview only, no playback changes */
+:root{
+  --ios-bg:#050508; --ios-glass:rgba(255,255,255,.09); --ios-glass2:rgba(255,255,255,.14);
+  --ios-border:rgba(255,255,255,.18); --ios-text:#f5f5f7; --ios-muted:#c7c7cc;
+  --ios-blue:#0a84ff; --ios-cyan:#64d2ff; --ios-violet:#5e5ce6; --ios-pink:#ff375f; --ios-amber:#ff9f0a;
+  --ios-radius:26px; --ios-shadow:0 30px 80px rgba(0,0,0,.5);
+}
+html{scroll-behavior:smooth}
+body{
+  background:var(--ios-bg)!important;color:var(--ios-text)!important;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text",Inter,"Segoe UI",sans-serif!important;
+  -webkit-font-smoothing:antialiased;letter-spacing:-.01em;overflow-x:hidden;
+}
+/* Cinematic aurora + star dust decoration, fixed behind everything */
+body::before{
+  content:"";position:fixed;inset:-15%;z-index:-2;pointer-events:none;
+  background:
+    radial-gradient(circle at 12% 6%,rgba(94,92,230,.55),transparent 34%),
+    radial-gradient(circle at 88% 10%,rgba(255,55,95,.4),transparent 32%),
+    radial-gradient(circle at 84% 88%,rgba(100,210,255,.38),transparent 36%),
+    radial-gradient(circle at 14% 94%,rgba(255,159,10,.3),transparent 30%),
+    conic-gradient(from 210deg at 70% 18%,transparent,rgba(94,92,230,.28),transparent 30%,rgba(255,55,95,.2),transparent 55%,rgba(100,210,255,.24),transparent 78%),
+    linear-gradient(165deg,#14141f,#050508 62%);
+  filter:blur(28px) saturate(150%);
+  animation:ios-aurora 26s ease-in-out infinite alternate;
+}
+body::after{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.14;
+  background-image:radial-gradient(rgba(255,255,255,.95) .7px,transparent .8px);
+  background-size:24px 24px;
+  -webkit-mask-image:linear-gradient(180deg,#000,transparent 75%);
+          mask-image:linear-gradient(180deg,#000,transparent 75%);
+}
+@keyframes ios-aurora{from{transform:rotate(-2deg) scale(1)}to{transform:rotate(2.5deg) scale(1.06)}}
+@media (prefers-reduced-motion:reduce){body::before{animation:none}html{scroll-behavior:auto}}
+.ambient-bg,.zeus-bg-blur{opacity:.35!important}
+/* Preview badge */
+.ios-preview-badge{
+  position:fixed;left:14px;bottom:14px;z-index:9999;padding:7px 13px;border-radius:999px;
+  background:rgba(20,20,28,.72);border:1px solid var(--ios-border);color:#fff;
+  font:600 11px/1 -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;letter-spacing:.14em;
+  backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);
+  box-shadow:0 14px 40px rgba(0,0,0,.45);pointer-events:none;
+}
+/* Frosted glass chrome */
+.zeus-glass,.zeus-logo-btn,.zeus-navpill,.zeus-action-btn{
+  background:var(--ios-glass)!important;border:1px solid var(--ios-border)!important;
+  backdrop-filter:blur(24px) saturate(170%)!important;-webkit-backdrop-filter:blur(24px) saturate(170%)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 20px 50px rgba(0,0,0,.42)!important;
+  border-radius:999px!important;
+}
+.zeus-nav-item{border-radius:999px!important;color:var(--ios-muted)!important;font-weight:590!important;transition:all .25s ease!important}
+.zeus-nav-item:hover{color:#fff!important;background:rgba(255,255,255,.12)!important}
+.zeus-nav-item.active{color:#000!important;background:#fff!important;box-shadow:0 10px 28px rgba(255,255,255,.25)!important}
+.zeus-action-btn{color:#fff!important;transition:transform .25s ease,background .25s ease!important}
+.zeus-action-btn:hover{background:var(--ios-glass2)!important;transform:translateY(-1px)}
+.z-word{letter-spacing:.22em!important;font-weight:800!important}
+/* Hero: floating cinematic glass panel */
+.hero.home-hero{
+  margin:86px clamp(12px,2.5vw,34px) 8px!important;border-radius:34px!important;overflow:hidden!important;
+  border:1px solid var(--ios-border)!important;box-shadow:var(--ios-shadow),inset 0 1px 0 rgba(255,255,255,.18)!important;
+  min-height:min(78vh,720px)!important;
+}
+.hero-title{
+  font-weight:820!important;letter-spacing:-.035em!important;line-height:.98!important;
+  text-shadow:0 18px 50px rgba(0,0,0,.55)!important;
+}
+.hero-overview{color:#e5e5ea!important;line-height:1.55!important}
+.hero-meta{color:var(--ios-muted)!important}
+.btn,.btn-primary,.btn-glass,.btn-watchnow,.catalogue-button,.see-all{
+  border-radius:999px!important;font-weight:680!important;transition:transform .25s ease,box-shadow .25s ease,background .25s ease!important;
+}
+.btn-primary,.btn-watchnow{background:#fff!important;color:#000!important;box-shadow:0 16px 40px rgba(255,255,255,.24)!important}
+.btn-glass{background:rgba(255,255,255,.14)!important;border:1px solid var(--ios-border)!important;color:#fff!important;backdrop-filter:blur(18px)!important}
+.btn:hover,.btn-primary:hover,.btn-glass:hover,.btn-watchnow:hover{transform:translateY(-2px) scale(1.015)}
+.hero-dot{border-radius:999px!important}
+.hero-dot.active{background:#fff!important}
+/* Glass shelves */
+.content-section{padding-top:26px!important;padding-bottom:10px!important}
+.content-section .container{
+  background:linear-gradient(150deg,rgba(255,255,255,.085),rgba(255,255,255,.035))!important;
+  border:1px solid rgba(255,255,255,.13)!important;border-radius:30px!important;
+  padding:24px clamp(16px,2.4vw,30px) 26px!important;
+  backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 26px 70px rgba(0,0,0,.42)!important;
+}
+.section-title{font-weight:780!important;letter-spacing:-.025em!important;color:#fff!important}
+.section-subtitle{color:var(--ios-muted)!important}
+.title-bar{background:linear-gradient(180deg,var(--ios-cyan),var(--ios-violet),var(--ios-pink))!important;border-radius:999px!important}
+.scroll-btn{
+  background:rgba(255,255,255,.11)!important;border:1px solid var(--ios-border)!important;border-radius:999px!important;
+  backdrop-filter:blur(16px)!important;color:#fff!important;transition:all .25s ease!important;
+}
+.scroll-btn:hover{background:rgba(255,255,255,.2)!important;transform:scale(1.07)}
+/* Cards: large radius, depth, lift */
+.movie-card,.collection-card,.genre-card,.cw-card{
+  border-radius:20px!important;overflow:hidden!important;
+  border:1px solid rgba(255,255,255,.13)!important;
+  box-shadow:0 18px 44px rgba(0,0,0,.45)!important;
+  transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s ease!important;
+  background:rgba(255,255,255,.05)!important;
+}
+.movie-card:hover,.collection-card:hover,.genre-card:hover,.cw-card:hover{
+  transform:translateY(-7px) scale(1.025)!important;
+  box-shadow:0 32px 70px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.22)!important;
+}
+.movie-card img,.collection-card img,.genre-card img{border-radius:20px!important}
+.card-caption-title{font-weight:640!important;color:#fff!important}
+.card-caption-meta,.card-genres{color:var(--ios-muted)!important}
+.genre-name{font-weight:740!important;letter-spacing:-.02em!important;text-shadow:0 10px 30px rgba(0,0,0,.6)!important}
+/* Inputs, filters, panels */
+input,select,textarea,.auth-input,.catalogue-query{
+  background:rgba(255,255,255,.09)!important;border:1px solid var(--ios-border)!important;
+  border-radius:16px!important;color:#fff!important;backdrop-filter:blur(16px)!important;
+}
+input:focus,select:focus,textarea:focus{outline:none!important;border-color:var(--ios-cyan)!important;box-shadow:0 0 0 4px rgba(100,210,255,.22)!important}
+.filter-tab{border-radius:999px!important;background:rgba(255,255,255,.09)!important;border:1px solid rgba(255,255,255,.14)!important;color:var(--ios-muted)!important}
+.filter-tab.active{background:#fff!important;color:#000!important;font-weight:680!important}
+.auth-card,.modal,.collection-panel,.studio-panel,.catalogue-explorer{
+  background:linear-gradient(155deg,rgba(30,30,42,.82),rgba(14,14,20,.86))!important;
+  border:1px solid var(--ios-border)!important;border-radius:30px!important;
+  backdrop-filter:blur(28px) saturate(160%)!important;-webkit-backdrop-filter:blur(28px) saturate(160%)!important;
+  box-shadow:var(--ios-shadow),inset 0 1px 0 rgba(255,255,255,.16)!important;
+}
+.detail-title{font-weight:820!important;letter-spacing:-.035em!important}
+.detail-backdrop-wrap{border-radius:0 0 34px 34px!important;overflow:hidden!important}
+footer,.footer-container{background:transparent!important}
+.footer-grid,.footer-bottom-inner{
+  background:rgba(255,255,255,.055)!important;border:1px solid rgba(255,255,255,.11)!important;
+  border-radius:28px!important;backdrop-filter:blur(20px)!important;
+}
+.footer-title{color:#fff!important;font-weight:720!important}
+.footer-desc,.footer-links a,.footer-disclaimer{color:var(--ios-muted)!important}
+.back-to-top{background:rgba(255,255,255,.13)!important;border:1px solid var(--ios-border)!important;border-radius:999px!important;backdrop-filter:blur(18px)!important}
+::selection{background:rgba(100,210,255,.45)}
+/* Mobile: nav pill becomes floating iOS dock */
+@media (max-width:760px){
+  .hero.home-hero{margin:76px 10px 4px!important;border-radius:28px!important;min-height:68vh!important}
+  .content-section .container{border-radius:24px!important;padding:18px 14px 20px!important}
+  .zeus-navpill{
+    position:fixed!important;left:50%!important;right:auto!important;top:auto!important;
+    bottom:calc(12px + env(safe-area-inset-bottom))!important;transform:translateX(-50%)!important;
+    max-width:calc(100vw - 20px)!important;z-index:9998!important;
+    padding:6px!important;gap:2px!important;overflow-x:auto!important;scrollbar-width:none;
+  }
+  .zeus-navpill::-webkit-scrollbar{display:none}
+  .zeus-nav-item{white-space:nowrap!important;padding:8px 11px!important;font-size:13px!important}
+  .ios-preview-badge{bottom:78px!important}
+  body{padding-bottom:84px!important}
+  .hero-title{font-size:clamp(34px,10vw,48px)!important}
+}
+
+/* --- Fix loop 1: overflow, aurora visibility, mobile dock --- */
+.hero.home-hero{width:calc(100% - clamp(24px,5vw,68px))!important;box-sizing:border-box!important;margin-top:132px!important}
+.ambient-bg,.zeus-bg-blur{display:none!important}
+body::before{filter:blur(18px) saturate(175%)!important;opacity:.95}
+@media (max-width:760px){
+  .hero.home-hero{width:calc(100% - 20px)!important;margin-top:118px!important}
+  body .zeus-topbar .zeus-navpill{
+    top:auto!important;bottom:calc(12px + env(safe-area-inset-bottom))!important;
+    left:50%!important;transform:translateX(-50%)!important;translate:0!important;
+    max-width:calc(100vw - 20px)!important;width:max-content!important;height:max-content!important;
+  }
+}
+
+/* --- Fix loop 2: aurora above page bg, dock via top (ancestor backdrop-filter containing block) --- */
+html{background:#050508!important}
+body{background:transparent!important}
+body::before{z-index:-1!important}
+@media (max-width:760px){
+  body .zeus-topbar .zeus-navpill{top:calc(100dvh - 72px)!important;bottom:auto!important}
+}
+
+/* --- Fix loop 3: free the dock from topbar containing block --- */
+@media (max-width:760px){
+  .zeus-topbar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+  body .zeus-topbar .zeus-navpill{top:auto!important;bottom:calc(12px + env(safe-area-inset-bottom))!important}
+}
+
+/* --- Fix loop 4: stronger aurora decoration, clearer glass --- */
+body::before{
+  background:
+    radial-gradient(circle at 10% 4%,rgba(94,92,230,.85),transparent 36%),
+    radial-gradient(circle at 90% 8%,rgba(255,55,95,.68),transparent 34%),
+    radial-gradient(circle at 86% 90%,rgba(100,210,255,.62),transparent 38%),
+    radial-gradient(circle at 12% 96%,rgba(255,159,10,.52),transparent 32%),
+    conic-gradient(from 210deg at 70% 18%,transparent,rgba(94,92,230,.4),transparent 30%,rgba(255,55,95,.3),transparent 55%,rgba(100,210,255,.36),transparent 78%),
+    linear-gradient(165deg,#191926,#07070d 62%)!important;
+  filter:blur(12px) saturate(185%)!important;
+}
+.content-section .container{background:linear-gradient(150deg,rgba(255,255,255,.07),rgba(255,255,255,.025))!important}
+
+/* --- Fix loop 5: vignette was covering the aurora --- */
+#ambient-vignette{display:none!important}
+
+/* ============================================================
+   v2 — Frosted / frozen glass everywhere, silk iOS feel,
+   dynamic radiant hero background, profiles, iOS settings
+   ============================================================ */
+:root{
+  --rad1:94,92,230; --rad2:255,55,95; --rad3:100,210,255;
+  --glass-hi:rgba(255,255,255,.16); --glass-lo:rgba(255,255,255,.05);
+  --glass-edge:rgba(255,255,255,.22); --silk:cubic-bezier(.22,1,.36,1);
+}
+/* Dynamic radiant frosty background (colours follow the hero movie) */
+.ios-radiant{position:fixed;inset:-12%;z-index:-1;pointer-events:none;overflow:hidden}
+.ios-radiant-layer{position:absolute;inset:0;opacity:0;transition:opacity 1.6s var(--silk);
+  background:
+    radial-gradient(circle at 14% 8%,rgba(var(--rad1),.85),transparent 38%),
+    radial-gradient(circle at 88% 12%,rgba(var(--rad2),.68),transparent 36%),
+    radial-gradient(circle at 84% 92%,rgba(var(--rad3),.62),transparent 40%),
+    radial-gradient(circle at 10% 96%,rgba(var(--rad2),.45),transparent 34%),
+    linear-gradient(165deg,#171724,#06060b 64%);
+  filter:blur(34px) saturate(185%)}
+.ios-radiant-layer.on{opacity:1}
+.ios-radiant-img{position:absolute;inset:0;background-size:cover;background-position:center 22%;
+  opacity:0;transition:opacity 1.6s var(--silk);filter:blur(70px) saturate(190%) brightness(.72)}
+.ios-radiant-img.on{opacity:.55}
+.ios-radiant::after{content:"";position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(5,5,8,.18),rgba(5,5,8,.55) 72%,rgba(5,5,8,.82))}
+/* Silk motion everywhere */
+*{transition-timing-function:var(--silk)}
+a,button,.movie-card,.collection-card,.genre-card,.cw-card,.zeus-nav-item,.filter-tab{
+  -webkit-tap-highlight-color:transparent}
+.movie-card,.collection-card,.genre-card,.cw-card{transition:transform .55s var(--silk),box-shadow .55s var(--silk)!important;will-change:transform}
+.movie-card:hover,.collection-card:hover,.genre-card:hover,.cw-card:hover{transform:translateY(-8px) scale(1.03)!important}
+.btn,.btn-primary,.btn-glass,.btn-watchnow,.scroll-btn,.zeus-action-btn{transition:transform .45s var(--silk),background .35s ease,box-shadow .45s var(--silk)!important}
+.btn:active,.zeus-nav-item:active,.scroll-btn:active{transform:scale(.96)!important}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.22);border-radius:99px;border:3px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-track{background:transparent}
+/* Frozen glass: nav, shelves, panels, modals — stronger blur + edge light */
+.zeus-glass,.zeus-logo-btn,.zeus-navpill,.zeus-action-btn{
+  background:linear-gradient(160deg,var(--glass-hi),var(--glass-lo))!important;
+  backdrop-filter:blur(34px) saturate(190%) brightness(1.12)!important;
+  -webkit-backdrop-filter:blur(34px) saturate(190%) brightness(1.12)!important;
+  border:1px solid var(--glass-edge)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.34),inset 0 -1px 0 rgba(255,255,255,.06),0 22px 55px rgba(0,0,0,.45)!important}
+.content-section .container,.footer-grid,.footer-bottom-inner{
+  background:linear-gradient(155deg,rgba(255,255,255,.10),rgba(255,255,255,.03))!important;
+  backdrop-filter:blur(30px) saturate(175%) brightness(1.08)!important;
+  -webkit-backdrop-filter:blur(30px) saturate(175%) brightness(1.08)!important;
+  border:1px solid rgba(255,255,255,.16)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 28px 75px rgba(0,0,0,.45)!important}
+.auth-card,.modal,.collection-panel,.studio-panel,.catalogue-explorer,.settings-card{
+  background:linear-gradient(160deg,rgba(42,42,58,.66),rgba(16,16,24,.72))!important;
+  backdrop-filter:blur(38px) saturate(185%) brightness(1.1)!important;
+  -webkit-backdrop-filter:blur(38px) saturate(185%) brightness(1.1)!important;
+  border:1px solid var(--glass-edge)!important;border-radius:30px!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 34px 90px rgba(0,0,0,.55)!important}
+.hero.home-hero{border:1px solid rgba(255,255,255,.24)!important;
+  box-shadow:0 40px 110px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.3),0 0 90px rgba(var(--rad1),.35)!important;
+  transition:box-shadow 1.6s var(--silk)!important}
+.card-caption,.movie-card .card-info{background:linear-gradient(180deg,transparent,rgba(10,10,16,.72))!important;
+  backdrop-filter:blur(10px) saturate(150%)}
+input,select,textarea,.auth-input,.catalogue-query,.zeus-select{
+  background:rgba(255,255,255,.10)!important;border:1px solid rgba(255,255,255,.2)!important;
+  backdrop-filter:blur(20px) saturate(160%)!important;border-radius:15px!important}
+.zeus-select option{background:#1c1c26;color:#fff}
+/* iOS grouped settings */
+.settings-page .container{max-width:920px}
+.settings-header h1{font-weight:820!important;letter-spacing:-.03em!important}
+.settings-subtitle{color:var(--ios-muted)!important}
+.settings-grid{gap:22px!important}
+.settings-card{padding:8px 22px 14px!important;overflow:hidden}
+.settings-card-head{padding:18px 0 8px!important}
+.settings-card-icon{background:linear-gradient(150deg,rgba(var(--rad1),.9),rgba(var(--rad3),.8))!important;
+  border-radius:12px!important;box-shadow:0 10px 26px rgba(var(--rad1),.45)!important;color:#fff!important}
+.settings-card-title{font-weight:760!important;letter-spacing:-.02em!important;color:#fff!important}
+.settings-card-sub{color:var(--ios-muted)!important}
+.settings-row{padding:15px 0!important;border-bottom:1px solid rgba(255,255,255,.09)!important;gap:18px}
+.settings-row:last-child{border-bottom:none!important}
+.settings-row-name{font-weight:620!important;color:#fff!important}
+.settings-row-hint{color:#aeaeb8!important;line-height:1.45!important}
+.zeus-switch-track{background:rgba(255,255,255,.18)!important;border:1px solid rgba(255,255,255,.16)!important;
+  transition:background .4s var(--silk)!important;backdrop-filter:blur(10px)}
+.zeus-switch input:checked + .zeus-switch-track{background:#30d158!important}
+.zeus-segment{background:rgba(255,255,255,.09)!important;border:1px solid rgba(255,255,255,.14)!important;
+  border-radius:13px!important;padding:3px!important;backdrop-filter:blur(16px)}
+.zeus-segment button,.zeus-segment [role="tab"]{border-radius:10px!important;transition:all .4s var(--silk)!important}
+.settings-danger-btn{border-radius:999px!important}
+/* Header profile chip */
+.ios-profile-chip{display:inline-flex;align-items:center;gap:9px;cursor:pointer;color:#fff;
+  padding:5px 14px 5px 5px!important;font-weight:640;font-size:14px}
+.ios-avatar{width:32px;height:32px;border-radius:50%;flex:none;display:grid;place-items:center;
+  font-weight:760;color:#fff;background-size:cover;background-position:center;
+  border:1.5px solid rgba(255,255,255,.45);box-shadow:0 6px 18px rgba(0,0,0,.4)}
+/* Who's watching / profile manager */
+.ios-profiles-overlay{position:fixed;inset:0;z-index:10050;display:grid;place-items:center;padding:20px;
+  background:rgba(6,6,11,.5);backdrop-filter:blur(34px) saturate(180%) brightness(.92);
+  -webkit-backdrop-filter:blur(34px) saturate(180%) brightness(.92);
+  opacity:0;transition:opacity .5s var(--silk)}
+.ios-profiles-overlay.open{opacity:1}
+.ios-profiles-panel{width:min(760px,100%);max-height:92dvh;overflow:auto;text-align:center;
+  background:linear-gradient(160deg,rgba(48,48,66,.62),rgba(16,16,24,.7));
+  border:1px solid var(--glass-edge);border-radius:36px;padding:38px 30px 30px;
+  backdrop-filter:blur(40px) saturate(190%);-webkit-backdrop-filter:blur(40px) saturate(190%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 44px 120px rgba(0,0,0,.65);
+  transform:translateY(16px) scale(.98);transition:transform .55s var(--silk)}
+.ios-profiles-overlay.open .ios-profiles-panel{transform:none}
+.ios-profiles-panel h2{margin:0;font-size:clamp(30px,5vw,44px);font-weight:820;letter-spacing:-.035em;color:#fff}
+.ios-profiles-sub{color:#c7c7cc;margin:10px auto 28px;max-width:520px;line-height:1.55;font-size:15px}
+.ios-profiles-grid{display:flex;flex-wrap:wrap;justify-content:center;gap:22px}
+.ios-profile-tile{background:none;border:none;cursor:pointer;color:#e5e5ea;font:inherit;padding:4px;
+  display:flex;flex-direction:column;align-items:center;gap:11px;transition:transform .45s var(--silk)}
+.ios-profile-tile:hover{transform:translateY(-5px) scale(1.04)}
+.ios-profile-tile .ios-avatar{width:104px;height:104px;font-size:40px;border-width:2.5px;border-radius:30px}
+.ios-profile-tile.active .ios-avatar{border-color:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.28),0 22px 50px rgba(0,0,0,.5)}
+.ios-profile-name{font-weight:640;font-size:16px;max-width:124px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ios-profile-add .ios-avatar{background:rgba(255,255,255,.1);border:2px dashed rgba(255,255,255,.4);font-size:44px;font-weight:300}
+.ios-profiles-actions{margin-top:30px;display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+.ios-glass-btn{cursor:pointer;border-radius:999px;padding:12px 24px;font:inherit;font-weight:680;color:#fff;
+  background:rgba(255,255,255,.13);border:1px solid var(--glass-edge);backdrop-filter:blur(18px);
+  transition:transform .4s var(--silk),background .3s ease}
+.ios-glass-btn:hover{background:rgba(255,255,255,.22);transform:translateY(-2px)}
+.ios-glass-btn.primary{background:#fff;color:#000}
+.ios-glass-btn.danger{color:#ff8fa3}
+.ios-profile-editor{margin:26px auto 0;max-width:460px;text-align:left;
+  background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);border-radius:26px;padding:22px}
+.ios-profile-editor label{display:block;font-size:13px;font-weight:640;color:#c7c7cc;margin:14px 0 7px}
+.ios-profile-editor input[type="text"]{width:100%;box-sizing:border-box;padding:13px 15px;font:inherit}
+.ios-preset-row{display:flex;gap:10px;flex-wrap:wrap}
+.ios-preset{width:46px;height:46px;border-radius:15px;border:2px solid transparent;cursor:pointer;padding:0}
+.ios-preset.sel{border-color:#fff;transform:scale(1.1)}
+.ios-editor-row{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
+.ios-editor-row .ios-glass-btn{flex:1}
+@media (max-width:760px){
+  .ios-profile-tile .ios-avatar{width:82px;height:82px;font-size:32px;border-radius:24px}
+  .ios-profiles-panel{padding:30px 18px 24px;border-radius:30px}
+  .ios-profile-chip span{display:none}
+  .ios-profile-chip{padding:5px!important}
+  .settings-card{padding:6px 16px 12px!important}
+}
+@media (prefers-reduced-motion:reduce){
+  .ios-radiant-layer,.ios-radiant-img,.ios-profiles-overlay,.ios-profiles-panel{transition:none}
+}
+
+/* v2 fix loop 1: mobile chip avatar, radiant visible on settings */
+@media (max-width:760px){.ios-profile-chip>span:last-child{display:none}.ios-profile-chip .ios-avatar{display:grid}}
+.settings-page,.settings-page .container{background:transparent!important}
+.ios-radiant{z-index:0}
+body>*:not(.ios-radiant){position:relative;z-index:1}
+.ios-profiles-overlay{z-index:10050!important}
+.ios-preview-badge{z-index:9999!important}
+
+/* v2 fix loop 2: topbar/dock above content, no horizontal overflow */
+.zeus-topbar{z-index:9990!important}
+html,body{overflow-x:clip!important}
+
+/* LUMORA wordmark fit */
+.z-word{letter-spacing:.16em!important}
+@media (max-width:760px){.z-word{letter-spacing:.1em!important;font-size:15px!important}}
+
+/* ============================================================
+   v3 — Navbar redesign (Mohamed verdict: black bar = cheap)
+   Transparent floating frosted glass, no black strip anywhere
+   ============================================================ */
+/* Kill every black bar behind header + disclaimer */
+.zeus-topbar,header.zeus-topbar,.zeus-header,header{
+  background:transparent!important;background-color:transparent!important;
+  border:none!important;border-bottom:none!important;box-shadow:none!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.disclaimer-banner{
+  background:transparent!important;background-color:transparent!important;
+  border:none!important;box-shadow:none!important;pointer-events:none}
+.disclaimer-inner{
+  pointer-events:auto;width:fit-content;max-width:min(920px,calc(100vw - 32px));
+  margin:10px auto 0!important;padding:7px 16px!important;border-radius:999px;
+  background:rgba(255,255,255,.07)!important;border:1px solid rgba(255,255,255,.14)!important;
+  backdrop-filter:blur(24px) saturate(170%);-webkit-backdrop-filter:blur(24px) saturate(170%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 14px 36px rgba(0,0,0,.3)!important}
+.disclaimer-text{color:rgba(245,245,247,.78)!important;font-size:12px!important}
+.disclaimer-close{color:rgba(245,245,247,.7)!important}
+/* Floating glass nav row, blends with radiant background */
+.zeus-topbar{padding:16px clamp(16px,3vw,40px) 8px!important;align-items:center!important;gap:18px!important}
+/* Logo: no cheap pill — glowing orb mark + premium gradient wordmark */
+.zeus-logo-btn{
+  background:transparent!important;border:none!important;box-shadow:none!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  padding:6px 4px!important;display:inline-flex!important;align-items:center!important}
+.z-wordmark{display:inline-flex!important;align-items:center!important;gap:11px!important}
+.z-bolt{width:26px!important;height:26px!important;flex:none;border-radius:50%;
+  background:radial-gradient(circle at 32% 28%,#fff 0%,rgba(var(--rad3),.95) 34%,rgba(var(--rad1),.9) 62%,rgba(var(--rad2),.85) 100%);
+  box-shadow:0 0 22px rgba(var(--rad1),.75),0 0 44px rgba(var(--rad2),.4),inset 0 1px 2px rgba(255,255,255,.9);
+  transition:box-shadow 1.6s var(--silk)}
+.z-bolt path{display:none!important}
+.z-word{font-size:21px!important;font-weight:800!important;letter-spacing:.3em!important;
+  background:linear-gradient(92deg,#fff 20%,#dbeafe 55%,#fbcfe8 90%);
+  -webkit-background-clip:text;background-clip:text;color:transparent!important;
+  filter:drop-shadow(0 4px 16px rgba(0,0,0,.45))}
+.zeus-logo-btn:hover .z-bolt{box-shadow:0 0 30px rgba(var(--rad1),.95),0 0 60px rgba(var(--rad2),.55),inset 0 1px 2px rgba(255,255,255,.95)}
+/* Nav pill: lighter frozen glass, no clipping, silk items */
+.zeus-navpill{
+  background:linear-gradient(160deg,rgba(255,255,255,.13),rgba(255,255,255,.05))!important;
+  border:1px solid rgba(255,255,255,.2)!important;border-radius:999px!important;
+  padding:6px!important;gap:4px!important;overflow:visible!important;
+  backdrop-filter:blur(36px) saturate(190%) brightness(1.14)!important;
+  -webkit-backdrop-filter:blur(36px) saturate(190%) brightness(1.14)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.36),0 20px 50px rgba(0,0,0,.38)!important}
+.zeus-nav-item{padding:9px 17px!important;font-size:14.5px!important;color:rgba(245,245,247,.82)!important;
+  border-radius:999px!important;transition:all .45s var(--silk)!important}
+.zeus-nav-item:hover{color:#fff!important;background:rgba(255,255,255,.14)!important;transform:translateY(-1px)}
+.zeus-nav-item.active{color:#0b0b10!important;background:linear-gradient(160deg,#fff,#e8eaf2)!important;
+  box-shadow:0 8px 24px rgba(255,255,255,.32),inset 0 1px 0 #fff!important}
+.zeus-nav-search{display:inline-flex!important;align-items:center!important;gap:7px!important}
+.zeus-search-icon{width:16px!important;height:16px!important}
+/* Right actions: profile chip + settings gear only (drop duplicate Profile) */
+.zeus-header-actions{display:inline-flex!important;align-items:center!important;gap:10px!important}
+.zeus-header-actions>a[href="login.html"]{display:none!important}
+.zeus-action-btn{
+  background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.05))!important;
+  border:1px solid rgba(255,255,255,.2)!important;border-radius:999px!important;color:#fff!important;
+  backdrop-filter:blur(36px) saturate(190%) brightness(1.14)!important;
+  -webkit-backdrop-filter:blur(36px) saturate(190%) brightness(1.14)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.36),0 18px 44px rgba(0,0,0,.38)!important;
+  transition:transform .45s var(--silk),background .35s ease!important}
+.zeus-action-btn:hover{transform:translateY(-2px);background:linear-gradient(160deg,rgba(255,255,255,.22),rgba(255,255,255,.09))!important}
+.zeus-header-actions>a[href="settings.html"]{width:44px!important;height:44px!important;padding:0!important;
+  display:grid!important;place-items:center!important}
+.zeus-gear-icon{width:20px!important;height:20px!important;transition:transform .6s var(--silk)}
+.zeus-header-actions>a[href="settings.html"]:hover .zeus-gear-icon{transform:rotate(40deg)}
+.ios-profile-chip{padding:5px 16px 5px 5px!important;gap:10px!important;font-size:14.5px!important}
+.ios-profile-chip .ios-avatar{width:34px!important;height:34px!important}
+/* Hero sits closer under transparent nav, radiant shows through */
+.hero.home-hero{margin-top:104px!important}
+@media (max-width:760px){
+  .zeus-topbar{padding:12px 16px 4px!important}
+  .z-word{font-size:17px!important;letter-spacing:.24em!important}
+  .z-bolt{width:22px!important;height:22px!important}
+  .hero.home-hero{margin-top:88px!important}
+  .disclaimer-inner{border-radius:20px;padding:8px 14px!important}
+  .disclaimer-text{font-size:11px!important}
+  body .zeus-topbar .zeus-navpill{padding:6px!important;gap:2px!important;overflow-x:auto!important}
+  .zeus-nav-item{padding:8px 13px!important;font-size:13.5px!important}
+}
+
+/* ============================================================
+   v4 — Picture avatars (no letters) + iOS/Mac typography/buttons
+   ============================================================ */
+/* SF-style system font everywhere, no old font remains */
+html,body,button,input,select,textarea,a,span,div,p,h1,h2,h3,h4,h5,h6,li,label,td,th{
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue",Inter,"Segoe UI",sans-serif!important}
+body{font-size:16px;line-height:1.5;letter-spacing:-.011em}
+h1,.hero-title,.detail-title{font-weight:800!important;letter-spacing:-.038em!important;line-height:1.02!important}
+h2,.section-title{font-weight:760!important;letter-spacing:-.028em!important}
+h3{font-weight:720!important;letter-spacing:-.02em!important}
+p,.hero-overview,.settings-row-hint{letter-spacing:-.008em}
+small,.card-caption-meta,.hero-meta{letter-spacing:.002em}
+button,.btn,a.zeus-nav-item{letter-spacing:-.012em}
+/* iOS pill buttons everywhere: glass, press scale, silk */
+button,.btn,.btn-primary,.btn-glass,.btn-watchnow,.catalogue-button,.see-all,
+.filter-tab,.scroll-btn,.ios-glass-btn,.settings-danger-btn,.hero-btn,.detail-btn{
+  border-radius:999px!important;font-weight:640!important;
+  transition:transform .4s var(--silk),background .3s ease,box-shadow .4s var(--silk),opacity .25s ease!important;
+  -webkit-tap-highlight-color:transparent}
+button:active,.btn:active,.filter-tab:active,.ios-glass-btn:active{transform:scale(.955)!important;opacity:.92}
+.btn-primary,.btn-watchnow{background:linear-gradient(180deg,#fff,#e9ebf2)!important;color:#0b0b10!important;
+  box-shadow:0 14px 36px rgba(255,255,255,.28),inset 0 1px 0 #fff!important;padding:13px 28px!important}
+.btn-glass,.ios-glass-btn,.filter-tab{background:rgba(255,255,255,.13)!important;
+  border:1px solid rgba(255,255,255,.2)!important;color:#fff!important;
+  backdrop-filter:blur(22px) saturate(170%)!important;-webkit-backdrop-filter:blur(22px) saturate(170%)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 12px 30px rgba(0,0,0,.32)!important}
+.btn-glass:hover,.ios-glass-btn:hover{transform:translateY(-2px)}
+.filter-tab.active{background:#fff!important;color:#0b0b10!important}
+input,select,textarea{font-size:16px!important;letter-spacing:-.01em}
+/* Picture avatars fill their frame, never letters */
+.ios-avatar{overflow:hidden!important;padding:0!important;background:rgba(255,255,255,.1)}
+.ios-avatar img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.ios-profile-tile .ios-avatar{border-radius:28px!important}
+.ios-preset{overflow:hidden;padding:0!important;border-radius:16px!important;background:none}
+.ios-preset img{width:100%;height:100%;object-fit:cover;display:block}
+.ios-set-profile-line{display:inline-flex!important;align-items:center;gap:10px;margin-top:4px}
+.ios-set-profile-line .ios-avatar{width:36px;height:36px;border-radius:12px}
+/* Navbar fixes from v3 inspection: active pill, mobile chip, slim disclaimer */
+body .zeus-topbar .zeus-navpill .zeus-nav-item.active{
+  background:linear-gradient(180deg,#fff,#e8eaf2)!important;color:#0b0b10!important;
+  box-shadow:0 8px 24px rgba(255,255,255,.32),inset 0 1px 0 #fff!important}
+.zeus-nav-item.active::after{display:none!important}
+.disclaimer-inner{padding:6px 14px!important}
+@media (max-width:760px){
+  .ios-profile-chip{padding:4px!important;width:46px;height:46px;justify-content:center}
+  .ios-profile-chip .ios-avatar{width:36px!important;height:36px!important}
+  .zeus-header-actions>a[href="settings.html"]{width:46px!important;height:46px!important}
+}
+.ios-glass-btn{white-space:nowrap}
+.ios-profiles-overlay{position:fixed!important;z-index:20000!important}
+
+/* ============================================================
+   v5 — Professional Who's watching card (radiant frosted bg
+   matching site), iOS buttons in card+settings, cinematic silk
+   ============================================================ */
+/* Overlay backdrop = site's dynamic radiant background, frosted */
+.ios-profiles-overlay{
+  background:
+    radial-gradient(circle at 14% 8%,rgba(var(--rad1),.72),transparent 42%),
+    radial-gradient(circle at 88% 12%,rgba(var(--rad2),.58),transparent 40%),
+    radial-gradient(circle at 84% 94%,rgba(var(--rad3),.55),transparent 44%),
+    radial-gradient(circle at 10% 96%,rgba(var(--rad2),.4),transparent 38%),
+    linear-gradient(165deg,rgba(18,18,28,.72),rgba(6,6,11,.82))!important;
+  backdrop-filter:blur(46px) saturate(195%) brightness(1.02)!important;
+  -webkit-backdrop-filter:blur(46px) saturate(195%) brightness(1.02)!important;
+  transition:opacity .55s var(--silk),background 1.6s var(--silk)}
+.ios-profiles-panel{
+  background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.045))!important;
+  border:1px solid rgba(255,255,255,.24)!important;
+  backdrop-filter:blur(44px) saturate(195%) brightness(1.1)!important;
+  -webkit-backdrop-filter:blur(44px) saturate(195%) brightness(1.1)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.38),inset 0 -1px 0 rgba(255,255,255,.07),
+    0 50px 130px rgba(0,0,0,.62),0 0 110px rgba(var(--rad1),.32)!important;
+  transform:translateY(26px) scale(.965);opacity:0;
+  transition:transform .65s var(--silk),opacity .5s ease}
+.ios-profiles-overlay.open .ios-profiles-panel{transform:none;opacity:1}
+.ios-profiles-panel h2{text-shadow:0 14px 44px rgba(0,0,0,.5)}
+.ios-profiles-sub{color:rgba(245,245,247,.82)!important;font-size:16px!important;
+  font-weight:560;letter-spacing:-.01em;margin:12px auto 32px!important}
+.ios-profile-tile{transition:transform .5s var(--silk),opacity .4s ease}
+.ios-profile-tile:hover{transform:translateY(-7px) scale(1.05)}
+.ios-profile-tile:active{transform:scale(.96)}
+.ios-profile-tile .ios-avatar{box-shadow:0 24px 55px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.35);
+  transition:box-shadow .5s var(--silk),border-color .35s ease}
+.ios-profile-tile:hover .ios-avatar{box-shadow:0 32px 70px rgba(0,0,0,.58),0 0 0 3px rgba(255,255,255,.55),0 0 44px rgba(var(--rad1),.5)}
+.ios-profile-editor{background:linear-gradient(160deg,rgba(255,255,255,.11),rgba(255,255,255,.04))!important;
+  border:1px solid rgba(255,255,255,.18)!important;backdrop-filter:blur(30px) saturate(180%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 26px 65px rgba(0,0,0,.45);
+  animation:ios-pop .55s var(--silk)}
+@keyframes ios-pop{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+/* Same iOS buttons in card + Settings everywhere */
+.ios-glass-btn,.settings-card .btn,.settings-danger-btn,.btn-outline,
+.settings-card button,.settings-card a.ios-glass-btn{
+  border-radius:999px!important;font-weight:650!important;letter-spacing:-.012em!important;
+  padding:12px 24px!important;text-decoration:none!important;
+  transition:transform .45s var(--silk),background .3s ease,box-shadow .45s var(--silk),opacity .25s ease!important}
+.ios-glass-btn,.settings-card .btn-outline,.settings-danger-btn{
+  background:rgba(255,255,255,.13)!important;border:1px solid rgba(255,255,255,.22)!important;color:#fff!important;
+  backdrop-filter:blur(24px) saturate(175%)!important;-webkit-backdrop-filter:blur(24px) saturate(175%)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 14px 34px rgba(0,0,0,.34)!important}
+.ios-glass-btn:hover,.settings-card .btn-outline:hover{transform:translateY(-2px);
+  background:rgba(255,255,255,.22)!important}
+.ios-glass-btn:active,.settings-card button:active,.settings-danger-btn:active{transform:scale(.955)!important;opacity:.92}
+.ios-glass-btn.primary{background:linear-gradient(180deg,#fff,#e9ebf2)!important;color:#0b0b10!important;
+  border-color:rgba(255,255,255,.9)!important;
+  box-shadow:0 16px 40px rgba(255,255,255,.3),inset 0 1px 0 #fff!important}
+.ios-glass-btn.danger,.settings-danger-btn{color:#ff9fb0!important}
+.settings-danger-btn:hover{background:rgba(255,55,95,.2)!important;color:#ffb3c1!important}
+/* Settings toggles + segmented: iOS consistency */
+.zeus-switch-track{width:52px!important;height:32px!important;border-radius:999px!important;
+  background:rgba(255,255,255,.2)!important;border:1px solid rgba(255,255,255,.18)!important;
+  backdrop-filter:blur(12px);transition:background .45s var(--silk)!important}
+.zeus-switch-track::after{width:27px!important;height:27px!important;border-radius:50%!important;
+  background:linear-gradient(180deg,#fff,#eef0f5)!important;
+  box-shadow:0 4px 14px rgba(0,0,0,.35),inset 0 1px 0 #fff!important;
+  transition:transform .45s var(--silk)!important}
+.zeus-switch input:checked + .zeus-switch-track{background:#30d158!important;border-color:rgba(48,209,88,.6)!important}
+.zeus-segment{background:rgba(255,255,255,.1)!important;border:1px solid rgba(255,255,255,.16)!important;
+  border-radius:14px!important;padding:3px!important;backdrop-filter:blur(20px) saturate(170%)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22)!important}
+.zeus-segment label span,.zeus-segment button,.zeus-segment [role="tab"]{
+  border-radius:11px!important;font-weight:620!important;padding:8px 16px!important;
+  transition:all .45s var(--silk)!important;color:rgba(245,245,247,.78)!important}
+.zeus-segment input:checked + span{background:linear-gradient(180deg,#fff,#e9ebf2)!important;color:#0b0b10!important;
+  box-shadow:0 8px 22px rgba(255,255,255,.3),inset 0 1px 0 #fff!important}
+.settings-card select.zeus-select{border-radius:999px!important;padding:11px 18px!important;font-weight:620!important}
+/* Cinematic silk: scrolling, shelves, hero, cards, modals, details */
+html{scroll-behavior:smooth}
+body{scroll-behavior:smooth}
+.shelf-track,.content-row,.cards-row,.movie-row,[class*="scroll"]{
+  scroll-behavior:smooth;-webkit-overflow-scrolling:touch;
+  scroll-snap-type:x proximity;scrollbar-width:none}
+.shelf-track::-webkit-scrollbar,.content-row::-webkit-scrollbar{display:none}
+.movie-card,.collection-card,.genre-card,.cw-card{scroll-snap-align:start;
+  transition:transform .6s var(--silk),box-shadow .6s var(--silk),opacity .45s ease!important}
+.movie-card:active,.collection-card:active{transform:scale(.97)!important}
+.hero-slide{transition:opacity 1.15s var(--silk),transform 1.4s var(--silk)!important}
+.hero-slide.active .hero-backdrop{animation:ios-kenburns 9s var(--silk) both}
+@keyframes ios-kenburns{from{transform:scale(1.07)}to{transform:scale(1)}}
+.hero-content,.hero-title,.hero-overview,.hero-actions{animation:ios-rise .9s var(--silk) both}
+.hero-overview{animation-delay:.08s}.hero-actions{animation-delay:.16s}
+@keyframes ios-rise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+.modal,.auth-card,.collection-panel,.studio-panel,.detail-panel,.episode-picker{
+  animation:ios-pop .6s var(--silk)}
+.detail-backdrop-wrap img,.detail-backdrop{animation:ios-kenburns 1.6s var(--silk) both}
+.content-section{animation:ios-rise .8s var(--silk) both}
+a,button,.zeus-nav-item,.filter-tab{transition:transform .45s var(--silk),background .3s ease,color .3s ease,box-shadow .45s var(--silk)}
+@media (prefers-reduced-motion:reduce){
+  html,body,.shelf-track{scroll-behavior:auto}
+  .ios-profiles-panel,.ios-profile-editor,.modal,.auth-card,.content-section,
+  .hero-content,.hero-title,.hero-overview,.hero-actions,.hero-slide.active .hero-backdrop,
+  .detail-backdrop-wrap img{animation:none!important;transition:none!important}
+  .movie-card:hover,.ios-profile-tile:hover{transform:none!important}
+}
+
+/* v6 SF-style settings icon tiles */
+.settings-card-icon{width:40px!important;height:40px!important;border-radius:11px!important;color:#fff!important;
+  border:1px solid rgba(255,255,255,.38)!important;backdrop-filter:blur(14px) saturate(180%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -8px 14px rgba(0,0,0,.16),0 8px 20px rgba(0,0,0,.32)!important}
+.settings-card-icon svg{width:21px!important;height:21px!important;fill:none!important;stroke:#fff!important;
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.28))}
+.tone-violet{background:linear-gradient(150deg,rgba(125,92,255,.92),rgba(176,77,255,.82))!important}
+.tone-blue{background:linear-gradient(150deg,rgba(10,132,255,.92),rgba(100,210,255,.82))!important}
+.tone-red{background:linear-gradient(150deg,rgba(255,55,95,.92),rgba(255,122,89,.85))!important}
+.tone-teal{background:linear-gradient(150deg,rgba(0,199,190,.92),rgba(48,209,88,.82))!important}
+.tone-purple{background:linear-gradient(150deg,rgba(191,90,242,.92),rgba(255,55,95,.78))!important}
+.tone-orange{background:linear-gradient(150deg,rgba(255,159,10,.94),rgba(255,69,58,.85))!important}
+.tone-green{background:linear-gradient(150deg,rgba(48,209,88,.92),rgba(0,199,190,.82))!important}
+.tone-slate{background:linear-gradient(150deg,rgba(99,99,102,.92),rgba(142,142,147,.82))!important}
+
+/* v6 Top 10 Today + Mood Picks */
+.ios-top10-row{gap:26px!important;padding:14px 6px 22px!important;align-items:flex-end}
+.ios-top10-row .movie-card{position:relative;flex:0 0 auto;width:196px!important;padding-left:64px;overflow:visible!important;background:transparent!important;border:none!important;box-shadow:none!important}
+.ios-top10-row .movie-card .poster-wrap{border-radius:16px;overflow:hidden;box-shadow:0 18px 40px rgba(0,0,0,.5)}
+.ios-rank{position:absolute;left:-6px;bottom:-14px;z-index:3;font-size:148px;font-weight:900;line-height:.82;letter-spacing:-.06em;
+  color:transparent;-webkit-text-stroke:3px rgba(255,255,255,.92);text-shadow:0 0 34px rgba(var(--rad1),.55);pointer-events:none}
+.ios-top10-row .movie-card:nth-child(10){padding-left:104px;width:236px!important}
+.ios-top10-row .movie-card:hover .ios-rank{-webkit-text-stroke-color:#fff}
+.ios-mood-chips{display:flex;gap:10px;flex-wrap:wrap;margin:2px 0 18px}
+.ios-mood-chip{padding:10px 20px;border-radius:999px;border:1px solid rgba(255,255,255,.2);cursor:pointer;
+  background:rgba(255,255,255,.08);backdrop-filter:blur(18px) saturate(180%);color:#fff;font-weight:660;font-size:14.5px;
+  transition:all .45s var(--silk)}
+.ios-mood-chip:hover{background:rgba(255,255,255,.16);transform:translateY(-1px)}
+.ios-mood-chip.active{background:#fff;color:#111;border-color:#fff;box-shadow:0 10px 26px rgba(255,255,255,.25)}
+.ios-mood-in{animation:iosMoodIn .65s var(--silk)}
+@keyframes iosMoodIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media(max-width:640px){.ios-top10-row .movie-card{width:158px!important;padding-left:48px}
+  .ios-top10-row .movie-card:nth-child(10){width:192px!important;padding-left:80px}
+  .ios-rank{font-size:112px;bottom:-10px}}
+.ios-top10-row .movie-card .card-info,.ios-top10-row .movie-card .card-genres{display:none!important}
+.ios-rank{bottom:-6px}
+.ios-top10-row .movie-card .card-caption{display:none!important}
+.ios-mood-row{align-items:flex-start!important}
+.ios-mood-row .movie-card{height:auto!important}

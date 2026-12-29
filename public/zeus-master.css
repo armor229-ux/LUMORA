@@ -58,7 +58,7 @@ body.zm-scrolled .zeus-topbar{background:rgba(8,9,12,.94)!important;border-botto
   linear-gradient(90deg,rgba(8,9,12,.86) 0%,rgba(8,9,12,.45) 46%,rgba(8,9,12,.05) 76%),
   linear-gradient(0deg,var(--zm-bg) 0%,rgba(8,9,12,.38) 26%,transparent 54%),
   linear-gradient(180deg,rgba(8,9,12,.55),transparent 30%)!important}
-.hero-text::before{content:"ZEUS FEATURED";color:var(--zm-champagne)!important;font-size:12px!important;
+.hero-text::before{content:"LUMORA FEATURED";color:var(--zm-champagne)!important;font-size:12px!important;
   font-weight:700;letter-spacing:.42em!important}
 .hero-title{font-weight:750!important;letter-spacing:-.035em!important;line-height:.98!important;
   text-wrap:balance}

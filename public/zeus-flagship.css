@@ -90,7 +90,7 @@ a{color:inherit}
   padding:0 clamp(20px,3.5vw,56px) clamp(84px,11vh,128px)}
 .hero-content .container{max-width:1680px;padding:0}
 .hero-text{max-width:680px}
-.hero-text::before{content:"ZEUS FEATURED";display:block;margin-bottom:20px;
+.hero-text::before{content:"LUMORA FEATURED";display:block;margin-bottom:20px;
   font-size:12px;font-weight:700;letter-spacing:.38em;color:var(--z-champagne)}
 .hero-title{font-size:clamp(46px,5.6vw,84px)!important;font-weight:700!important;
   letter-spacing:-.032em!important;line-height:1.02!important;color:var(--z-text);

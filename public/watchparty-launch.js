@@ -48,7 +48,7 @@
     button.addEventListener('click', () => openParty(''));
     mountPoint.appendChild(button);
 
-    // Earlier ZEUS invites used watch.html#party=<code>. Preserve those links
+    // Earlier LUMORA invites used watch.html#party=<code>. Preserve those links
     // by opening the dedicated page in the same tab, without sharing a token.
     const code = (new URLSearchParams(location.hash.slice(1)).get('party') || '').toUpperCase();
     if (/^[0-9A-F]{20}$/.test(code)) openParty(code);

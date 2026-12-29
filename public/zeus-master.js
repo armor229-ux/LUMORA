@@ -1,4 +1,4 @@
-/* ZEUS MASTER — product enhancement layer.
+/* LUMORA MASTER — product enhancement layer.
    Presentation + discovery only. Playback, ads, auth, data untouched. */
 (function () {
   'use strict';
@@ -137,7 +137,7 @@
   /* ---------- Page kickers + search heading ---------- */
   function pageKickers() {
     var map = [
-      ['.search-hero h1', 'Discover', 'Search ZEUS'],
+      ['.search-hero h1', 'Discover', 'Search LUMORA'],
       ['#browse-title', 'Browse', null],
       ['#watchlist-title', 'Your Library', null],
       ['#collections-page-title', 'Categories', null],

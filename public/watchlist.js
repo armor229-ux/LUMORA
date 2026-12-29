@@ -1,5 +1,5 @@
 /* ============================================================
-   ZEUS - watchlist.js
+   LUMORA - watchlist.js
    Watchlist / Favorites feature powered by localStorage.
    Shared by every page: heart buttons on all movie cards,
    an "Add to Watchlist" button on detail/watch pages, toast

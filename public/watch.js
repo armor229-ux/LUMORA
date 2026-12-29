@@ -1,5 +1,5 @@
 /* ============================================================
-   ZEUS - watch.js
+   LUMORA - watch.js
    Premium video player page with floating controls:
    - Cinematic entrance lighting on open (click skips)
    - Top chrome bar: back + title + runtime on the left; the
@@ -393,7 +393,7 @@ async function autoNextAdvance(trigger) {
 }
 
 /* Provider events are outbound-only. Vidy documents JSON PLAYER_EVENT
-   messages for playback activity; ZEUS observes them but never posts control
+   messages for playback activity; LUMORA observes them but never posts control
    commands to Vidy. The legacy Vidora AutoNext handling remains origin-checked. */
 window.addEventListener('message', (event) => {
   try {
@@ -410,7 +410,7 @@ window.addEventListener('message', (event) => {
       if (!['timeupdate', 'play', 'pause', 'ended'].includes(kind)) return;
       vidyPlaybackEventSeen = true;
       const activity = kind === 'timeupdate' ? 'playback activity' : kind + ' event';
-      setProviderStatus('Vidy reported a documented ' + activity + '. Use Vidy’s controls inside the player; ZEUS cannot control or synchronize it.');
+      setProviderStatus('Vidy reported a documented ' + activity + '. Use Vidy’s controls inside the player; LUMORA cannot control or synchronize it.');
       if (kind === 'ended' && autoNextEnabled) autoNextAdvance('video-ended');
       return;
     }
@@ -993,7 +993,7 @@ function initCleanModeScrollRelease() {
 }
 
 /** Load a URL into an iframe. A load event confirms only that a
- *  document navigation completed; cross-origin ZEUS cannot infer
+ *  document navigation completed; cross-origin LUMORA cannot infer
  *  playable media from it. Uses the player iframe unless a separate
  *  test frame is passed in. */
 function loadServerInIframe(url, { timeoutMs = SERVER_LOAD_TIMEOUT_MS, frame: targetFrame } = {}) {
@@ -1080,7 +1080,7 @@ async function autoSelectBestServer({ viaFallback = false } = {}) {
       if (typeof showToast === 'function') showToast('AUTO: checking the first provider once more', 'info');
       fallbackLoaded = await setActiveServer(ordered[0], true, 'auto');
     }
-    if (!fallbackLoaded) showPlayerError('Neither provider page finished loading. Check the connection or browser frame restrictions, or choose manually in Servers. ZEUS will not proxy streams or bypass restrictions.');
+    if (!fallbackLoaded) showPlayerError('Neither provider page finished loading. Check the connection or browser frame restrictions, or choose manually in Servers. LUMORA will not proxy streams or bypass restrictions.');
     closeServerModal();
     return false;
   } finally {
@@ -1228,8 +1228,8 @@ async function setActiveServer(server, viaFallback = false, reason = 'manual') {
     setLastGoodEngine(watchType, server.id);
     if (server.id === 'vidy') {
       setProviderStatus(vidyPlaybackEventSeen
-        ? 'Vidy has sent a documented playback event. Use its controls inside the embed; ZEUS does not control or synchronize Vidy.'
-        : 'Vidy’s player page loaded. This does not confirm playable media; use the controls inside the embed. ZEUS does not control or synchronize Vidy.');
+        ? 'Vidy has sent a documented playback event. Use its controls inside the embed; LUMORA does not control or synchronize Vidy.'
+        : 'Vidy’s player page loaded. This does not confirm playable media; use the controls inside the embed. LUMORA does not control or synchronize Vidy.');
     } else setProviderStatus('');
     return true;
   }
@@ -1239,7 +1239,7 @@ async function setActiveServer(server, viaFallback = false, reason = 'manual') {
   recordServerResult(server.id, false);
   finishManualSourceCheck();
   if (server.id === 'vidy' && reason !== 'auto') {
-    showPlayerError('Vidy did not finish loading. The browser may have blocked the frame; try Vidora. ZEUS will not proxy the stream or bypass frame restrictions.');
+    showPlayerError('Vidy did not finish loading. The browser may have blocked the frame; try Vidora. LUMORA will not proxy the stream or bypass frame restrictions.');
     return false;
   }
   if (reason !== 'auto') {
@@ -1247,7 +1247,7 @@ async function setActiveServer(server, viaFallback = false, reason = 'manual') {
       fallbacksUsed += 1;
       await autoSelectBestServer({ viaFallback: true });
     } else if (autoSelectRunning) {
-      showPlayerError('The selected provider page did not finish loading. Choose another provider in Servers; ZEUS will not bypass frame restrictions.');
+      showPlayerError('The selected provider page did not finish loading. Choose another provider in Servers; LUMORA will not bypass frame restrictions.');
     } else if (!(await autoNextAdvance('fallback-exhausted'))) {
       showPlayerError('No provider page finished loading. Try another selection in Servers; a page load, when received, still does not prove playable media.');
       if (typeof showToast === 'function') showToast('No providers loaded — open Servers and try manually.', 'error');
@@ -1397,9 +1397,9 @@ async function loadWatchInfo() {
     // subtitles ON by default for anime — preferred language
     // first, otherwise the first available subtitle track.
     // Sources without any subtitle track are never touched.
-    if (window.ZEUS && window.ZEUS.subtitles && typeof window.ZEUS.subtitles.setAnimeMode === 'function') {
+    if (window.LUMORA && window.LUMORA.subtitles && typeof window.LUMORA.subtitles.setAnimeMode === 'function') {
       const isAnime = !!(data.genres && data.genres.some((g) => g && g.id === 16));
-      window.ZEUS.subtitles.setAnimeMode(isAnime);
+      window.LUMORA.subtitles.setAnimeMode(isAnime);
     }
 
     // Continue Watching (GOLD UPDATE): seed/refresh this viewing
@@ -1426,7 +1426,7 @@ async function loadWatchInfo() {
     }
 
     updateMetaTags({
-      title: `Watch ${title} (${year}) Online Free | ZEUS`,
+      title: `Watch ${title} (${year}) Online Free | LUMORA`,
       description: data.overview ? data.overview.slice(0, 155) : `Watch ${title} online free in HD.`,
       image: data.backdrop_path ? IMAGE_BASE_URL + BACKDROP_SIZE + data.backdrop_path : undefined
     });
@@ -1722,7 +1722,7 @@ window.ZeusWatchPartyBridge = (() => {
         const current = new URL(frame.src);
         // Reuse the already-loaded player when joining a Vidora party for
         // this media. An iframe load is not proof of playable video; it only
-        // tells us that there is no pending ZEUS navigation to supersede.
+        // tells us that there is no pending LUMORA navigation to supersede.
         preserveVidora = provider === 'vidora' && serverLoaded && !pendingPlayerLoad &&
           current.origin === expected.origin && current.pathname === expected.pathname;
       } catch (e) { /* a missing/invalid iframe will be replaced */ }

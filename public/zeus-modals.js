@@ -1,9 +1,9 @@
 /* ============================================================
-   ZEUS — zeus-modals.js  (v1.1)
+   LUMORA — zeus-modals.js  (v1.1)
    ------------------------------------------------------------
    v1.1 — LOGIN CARD UPDATE (board spec):
    • Centered brand block at the TOP MIDDLE of the login card —
-     the gold bolt logo icon (favicon.svg) over the ZEUS name,
+     the gold bolt logo icon (favicon.svg) over the LUMORA name,
      above the Login title. Close button untouched.
    • One-click "Create local account" button under Sign In:
      typed email/password are used, anything missing is generated;
@@ -51,7 +51,7 @@
 
    Loaded on the 13 topbar pages (party.html has no topbar).
    Depends on: auth.js (guarded — degrades with an inline
-   message), subtitle-prefs.js / window.ZEUS.subtitles (guarded —
+   message), subtitle-prefs.js / window.LUMORA.subtitles (guarded —
    those controls stay inert exactly like settings.js), and
    watchlist.js showToast (guarded).
    ============================================================ */
@@ -86,7 +86,7 @@
     /* centered brand block — top middle of the card (v1.1) */
     +   '<div class="zeus-login-brand">'
     +     '<span class="zeus-login-brand-mark"><img src="favicon.svg?v=2" alt="" class="zeus-login-brand-logo" decoding="async"></span>'
-    +     '<div class="zeus-login-brand-name">ZEUS</div>'
+    +     '<div class="zeus-login-brand-name">LUMORA</div>'
     +   '</div>'
 
     +   '<h2 class="zeus-modal-title" id="zeus-login-title">Login</h2>'
@@ -144,7 +144,7 @@
     +     '<p class="zeus-login-message" role="status" aria-live="polite"></p>'
     +   '</form>'
 
-    +   '<div class="zeus-login-alt">New to ZEUS? <a href="#" class="zeus-signup-link">Create account</a></div>'
+    +   '<div class="zeus-login-alt">New to LUMORA? <a href="#" class="zeus-signup-link">Create account</a></div>'
     + '</div>';
 
   var SETTINGS_HTML = ''
@@ -156,14 +156,14 @@
 
     +     '<section class="zeus-glass settings-card" aria-labelledby="zm-set-playback-title">'
     +       '<header class="settings-card-head">'
-    +         '<span class="settings-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>'
+    +         '<span class="settings-card-icon tone-red" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="3.5"/><path d="M10.5 9.6l4.8 2.4-4.8 2.4z" fill="currentColor" stroke="none"/></svg></span>'
     +         '<div><h2 class="settings-card-title" id="zm-set-playback-title">Playback</h2>'
-    +         '<p class="settings-card-sub">Quality and streaming behaviour</p></div>'
+    +         '</div>'
     +       '</header>'
     +       '<div class="settings-card-body">'
     +         '<div class="settings-row">'
     +           '<div class="settings-row-label"><span class="settings-row-name">Default quality</span>'
-    +           '<span class="settings-row-hint">Applied when a new stream starts</span></div>'
+    +           '</div>'
     +           '<div class="zeus-segment" role="radiogroup" aria-label="Default quality" data-setting="quality">'
     +             '<label><input type="radio" name="zm-quality" value="auto"><span>Auto</span></label>'
     +             '<label><input type="radio" name="zm-quality" value="1080p"><span>1080p</span></label>'
@@ -173,22 +173,22 @@
     +         '</div>'
     +         '<div class="settings-row">'
     +           '<div class="settings-row-label"><span class="settings-row-name">Data saver</span>'
-    +           '<span class="settings-row-hint">Prefer lower bitrates on metered connections</span></div>'
+    +           '</div>'
     +           '<label class="zeus-switch"><input type="checkbox" data-setting="dataSaver" aria-label="Data saver"><span class="zeus-switch-track" aria-hidden="true"></span></label>'
     +         '</div>'
     +         '<div class="settings-row">'
     +           '<div class="settings-row-label"><span class="settings-row-name">Autoplay next episode</span>'
-    +           '<span class="settings-row-hint">Also drives the player&#39;s AutoNext switch</span></div>'
+    +           '</div>'
     +           '<label class="zeus-switch"><input type="checkbox" data-setting="autoplayNext" aria-label="Autoplay next episode"><span class="zeus-switch-track" aria-hidden="true"></span></label>'
     +         '</div>'
     +         '<div class="settings-row">'
     +           '<div class="settings-row-label"><span class="settings-row-name">Autoplay trailers</span>'
-    +           '<span class="settings-row-hint">Play trailers when browsing details</span></div>'
+    +           '</div>'
     +           '<label class="zeus-switch"><input type="checkbox" data-setting="autoplayTrailers" aria-label="Autoplay trailers"><span class="zeus-switch-track" aria-hidden="true"></span></label>'
     +         '</div>'
     +         '<div class="settings-row">'
     +           '<div class="settings-row-label"><span class="settings-row-name">Buffer</span>'
-    +           '<span class="settings-row-hint">Higher = smoother playback, slower start</span></div>'
+    +           '</div>'
     +           '<div class="zeus-segment" role="radiogroup" aria-label="Buffer" data-setting="buffer">'
     +             '<label><input type="radio" name="zm-buffer" value="low"><span>Low</span></label>'
     +             '<label><input type="radio" name="zm-buffer" value="medium"><span>Medium</span></label>'
@@ -200,14 +200,14 @@
 
     +     '<section class="zeus-glass settings-card" aria-labelledby="zm-set-subs-title">'
     +       '<header class="settings-card-head">'
-    +         '<span class="settings-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zM4 12h4v2H4v-2zm6 0h10v2H10v-2zM4 8h9v2H4V8zm11 0h5v2h-5V8z"/></svg></span>'
+    +         '<span class="settings-card-icon tone-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 11h4M13.5 11H17M7 14.5h7"/></svg></span>'
     +         '<div><h2 class="settings-card-title" id="zm-set-subs-title">Subtitles &amp; Audio</h2>'
-    +         '<p class="settings-card-sub">Captions and language preferences</p></div>'
+    +         '</div>'
     +       '</header>'
     +       '<div class="settings-card-body">'
     +         '<div class="settings-row">'
     +           '<div class="settings-row-label"><span class="settings-row-name">Subtitles</span>'
-    +           '<span class="settings-row-hint">Show captions when available</span></div>'
+    +           '</div>'
     +           '<label class="zeus-switch"><input type="checkbox" data-setting="subtitles" aria-label="Subtitles"><span class="zeus-switch-track" aria-hidden="true"></span></label>'
     +         '</div>'
     +         '<div class="settings-row">'
@@ -220,7 +220,7 @@
     +         '</div>'
     +         '<div class="settings-row">'
     +           '<div class="settings-row-label"><span class="settings-row-name">Preferred subtitle language</span>'
-    +           '<span class="settings-row-hint">Auto-selects matching tracks when a video plays</span></div>'
+    +           '</div>'
     +           '<select class="zeus-select" id="zm-sub-pref-select" aria-label="Preferred subtitle language">'
     +             '<option value="">Default (no auto-selection)</option>'
     +             '<option value="ar">Arabic (ar)</option><option value="en">English (en)</option>'
@@ -236,7 +236,7 @@
     +         '</div>'
     +         '<div class="settings-row">'
     +           '<div class="settings-row-label"><span class="settings-row-name">Subtitle colour</span>'
-    +           '<span class="settings-row-hint">Applies instantly to video captions</span></div>'
+    +           '</div>'
     +           '<div class="zeus-swatches" role="radiogroup" aria-label="Subtitle colour">'
     +             '<label class="zeus-swatch zeus-swatch--sub-white" title="White"><input type="radio" name="zm-sub-color" value="#ffffff"><span aria-hidden="true"></span><span class="sr-only">White</span></label>'
     +             '<label class="zeus-swatch zeus-swatch--sub-yellow" title="Yellow"><input type="radio" name="zm-sub-color" value="#ffd54a"><span aria-hidden="true"></span><span class="sr-only">Yellow</span></label>'
@@ -248,7 +248,7 @@
     +         '</div>'
     +         '<div class="settings-row settings-row--column">'
     +           '<div class="settings-row-label"><span class="settings-row-name">Subtitle timing</span>'
-    +           '<span class="settings-row-hint"><span id="zm-sub-offset-label">0s</span> · negative shows captions earlier, positive later</span></div>'
+    +           '<span class="settings-row-hint"><span id="zm-sub-offset-label">0s</span></span></div>'
     +           '<div class="sub-offset-controls">'
     +             '<input type="range" class="zeus-range" id="zm-sub-offset-range" min="-5000" max="5000" step="100" value="0" aria-label="Subtitle timing offset in milliseconds">'
     +             '<button class="btn btn-outline settings-danger-btn" id="zm-sub-offset-reset" type="button">Reset</button>'
@@ -265,7 +265,7 @@
     +         '</div>'
     +         '<div class="settings-row">'
     +           '<div class="settings-row-label"><span class="settings-row-name">Always original audio</span>'
-    +           '<span class="settings-row-hint">Never dub, regardless of language</span></div>'
+    +           '</div>'
     +           '<label class="zeus-switch"><input type="checkbox" data-setting="originalAudio" aria-label="Always original audio"><span class="zeus-switch-track" aria-hidden="true"></span></label>'
     +         '</div>'
     +       '</div>'
@@ -273,9 +273,9 @@
 
     +     '<section class="zeus-glass settings-card" aria-labelledby="zm-set-look-title">'
     +       '<header class="settings-card-head">'
-    +         '<span class="settings-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg></span>'
+    +         '<span class="settings-card-icon tone-purple" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg></span>'
     +         '<div><h2 class="settings-card-title" id="zm-set-look-title">Appearance</h2>'
-    +         '<p class="settings-card-sub">Theme and motion — applies instantly</p></div>'
+    +         '</div>'
     +       '</header>'
     +       '<div class="settings-card-body">'
     +         '<div class="settings-row">'
@@ -287,9 +287,9 @@
     +         '</div>'
     +         '<div class="settings-row">'
     +           '<div class="settings-row-label"><span class="settings-row-name">Accent colour</span>'
-    +           '<span class="settings-row-hint">Used for highlights and controls</span></div>'
+    +           '</div>'
     +           '<div class="zeus-swatches" role="radiogroup" aria-label="Accent colour" data-setting="accent">'
-    +             '<label class="zeus-swatch zeus-swatch--gold" title="Zeus Gold"><input type="radio" name="zm-accent" value="gold"><span aria-hidden="true"></span><span class="sr-only">Zeus Gold</span></label>'
+    +             '<label class="zeus-swatch zeus-swatch--gold" title="Lumora Gold"><input type="radio" name="zm-accent" value="gold"><span aria-hidden="true"></span><span class="sr-only">Lumora Gold</span></label>'
     +             '<label class="zeus-swatch zeus-swatch--crimson" title="Crimson"><input type="radio" name="zm-accent" value="crimson"><span aria-hidden="true"></span><span class="sr-only">Crimson</span></label>'
     +             '<label class="zeus-swatch zeus-swatch--emerald" title="Emerald"><input type="radio" name="zm-accent" value="emerald"><span aria-hidden="true"></span><span class="sr-only">Emerald</span></label>'
     +             '<label class="zeus-swatch zeus-swatch--violet" title="Violet"><input type="radio" name="zm-accent" value="violet"><span aria-hidden="true"></span><span class="sr-only">Violet</span></label>'
@@ -313,7 +313,7 @@
     +         '</div>'
     +         '<div class="settings-row settings-row--column zeus-palette-row">'
     +         '<div class="settings-row-label"><span class="settings-row-name">Theme colours</span>'
-    +         '<span class="settings-row-hint" id="zm-color-help">Changes apply immediately. Some colours adjust for contrast; the ZEUS wordmark stays white.</span></div>'
+    +         '</div>'
     +         '<div class="zeus-color-grid" role="group" aria-label="Theme colours" aria-describedby="zm-color-help">'
     +         '<label class="zeus-color-control" for="zm-color-primary"><span>Primary accent<small data-color-value="primary">#BEAAFF</small></span><input id="zm-color-primary" type="color" value="#beaaff" data-theme-color="primary"></label>'
     +         '<label class="zeus-color-control" for="zm-color-secondary"><span>Secondary accent<small data-color-value="secondary">#BFB0EB</small></span><input id="zm-color-secondary" type="color" value="#bfb0eb" data-theme-color="secondary"></label>'
@@ -330,7 +330,7 @@
     +         '</div>'
     +         '<div class="settings-row">'
     +           '<div class="settings-row-label"><span class="settings-row-name">Reduce motion</span>'
-    +           '<span class="settings-row-hint">Minimise animations site-wide</span></div>'
+    +           '</div>'
     +           '<label class="zeus-switch"><input type="checkbox" data-setting="reduceMotion" aria-label="Reduce motion"><span class="zeus-switch-track" aria-hidden="true"></span></label>'
     +         '</div>'
     +       '</div>'
@@ -338,24 +338,24 @@
 
     +     '<section class="zeus-glass settings-card" aria-labelledby="zm-set-notify-title">'
     +       '<header class="settings-card-head">'
-    +         '<span class="settings-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 22a2.1 2.1 0 0 0 2.1-2h-4.2A2.1 2.1 0 0 0 12 22zm7-5v-5a7 7 0 0 0-5.6-6.8V4.5a1.4 1.4 0 0 0-2.8 0v.7A7 7 0 0 0 5 12v5l-2 2v1h18v-1l-2-2z"/></svg></span>'
+    +         '<span class="settings-card-icon tone-orange" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.6 3.2H4.4z"/><path d="M10 21.4a2.3 2.3 0 0 0 4 0"/></svg></span>'
     +         '<div><h2 class="settings-card-title" id="zm-set-notify-title">Notifications</h2>'
-    +         '<p class="settings-card-sub">Reminders ZEUS can surface in this browser</p></div>'
+    +         '</div>'
     +       '</header>'
     +       '<div class="settings-card-body">'
     +         '<div class="settings-row">'
     +           '<div class="settings-row-label"><span class="settings-row-name">New episode alerts</span>'
-    +           '<span class="settings-row-hint">Shows you follow get new episodes</span></div>'
+    +           '</div>'
     +           '<label class="zeus-switch"><input type="checkbox" data-setting="notifyNewEpisodes" aria-label="New episode alerts"><span class="zeus-switch-track" aria-hidden="true"></span></label>'
     +         '</div>'
     +         '<div class="settings-row">'
     +           '<div class="settings-row-label"><span class="settings-row-name">Watchlist reminders</span>'
-    +           '<span class="settings-row-hint">Nudges for titles saved a while ago</span></div>'
+    +           '</div>'
     +           '<label class="zeus-switch"><input type="checkbox" data-setting="notifyWatchlist" aria-label="Watchlist reminders"><span class="zeus-switch-track" aria-hidden="true"></span></label>'
     +         '</div>'
     +         '<div class="settings-row">'
     +           '<div class="settings-row-label"><span class="settings-row-name">Watch Party invites</span>'
-    +           '<span class="settings-row-hint">Friends starting a synced room</span></div>'
+    +           '</div>'
     +           '<label class="zeus-switch"><input type="checkbox" data-setting="notifyParty" aria-label="Watch Party invites"><span class="zeus-switch-track" aria-hidden="true"></span></label>'
     +         '</div>'
     +       '</div>'
@@ -363,24 +363,24 @@
 
     +     '<section class="zeus-glass settings-card" aria-labelledby="zm-set-privacy-title">'
     +       '<header class="settings-card-head">'
-    +         '<span class="settings-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 8h-1V6a5 5 0 0 0-10 0v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zm-9-2a3 3 0 0 1 6 0v2H9V6zm3 11a2 2 0 1 1 2-2 2 2 0 0 1-2 2z"/></svg></span>'
+    +         '<span class="settings-card-icon tone-green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 2.5V11c0 4.6-3 7.8-7 9.5C8 18.8 5 15.6 5 11V5.5z"/><path d="M9 11.6l2.1 2.1 4-4.2"/></svg></span>'
     +         '<div><h2 class="settings-card-title" id="zm-set-privacy-title">Privacy</h2>'
-    +         '<p class="settings-card-sub">Everything is local — nothing leaves this browser</p></div>'
+    +         '</div>'
     +       '</header>'
     +       '<div class="settings-card-body">'
     +         '<div class="settings-row">'
     +           '<div class="settings-row-label"><span class="settings-row-name">Public profile</span>'
-    +           '<span class="settings-row-hint">Share your display name on Party invites</span></div>'
+    +           '</div>'
     +           '<label class="zeus-switch"><input type="checkbox" data-setting="publicProfile" aria-label="Public profile"><span class="zeus-switch-track" aria-hidden="true"></span></label>'
     +         '</div>'
     +         '<div class="settings-row">'
     +           '<div class="settings-row-label"><span class="settings-row-name">Watch history visible</span>'
-    +           '<span class="settings-row-hint">Show "Continue watching" hints</span></div>'
+    +           '</div>'
     +           '<label class="zeus-switch"><input type="checkbox" data-setting="historyVisible" aria-label="Watch history visible"><span class="zeus-switch-track" aria-hidden="true"></span></label>'
     +         '</div>'
     +         '<div class="settings-row">'
     +           '<div class="settings-row-label"><span class="settings-row-name">Watch history</span>'
-    +           '<span class="settings-row-hint">Clears tracked watched titles (likes and favourites are kept)</span></div>'
+    +           '</div>'
     +           '<button class="btn btn-outline settings-danger-btn" id="zm-clear-history" type="button">Clear watch history</button>'
     +         '</div>'
     +       '</div>'
@@ -388,15 +388,15 @@
 
     +     '<section class="zeus-glass settings-card" aria-labelledby="zm-set-devices-title">'
     +       '<header class="settings-card-head">'
-    +         '<span class="settings-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h18V4H4a2 2 0 0 0-2 2v11H0v3h14v-3H4V6zm17 2h-3a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1z"/></svg></span>'
+    +         '<span class="settings-card-icon tone-slate" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2.6"/><path d="M10.6 18h2.8"/></svg></span>'
     +         '<div><h2 class="settings-card-title" id="zm-set-devices-title">Devices</h2>'
-    +         '<p class="settings-card-sub">Sessions on this local account</p></div>'
+    +         '</div>'
     +       '</header>'
     +       '<div class="settings-card-body">'
     +         '<ul class="device-list" id="zm-device-list"></ul>'
     +         '<div class="settings-row settings-row--last">'
     +           '<div class="settings-row-label"><span class="settings-row-name">Sign out of all devices</span>'
-    +           '<span class="settings-row-hint">Ends the local sign-in everywhere</span></div>'
+    +           '</div>'
     +           '<button class="btn btn-outline settings-danger-btn" id="zm-sign-out-all" type="button">Sign out all</button>'
     +         '</div>'
     +       '</div>'
@@ -890,7 +890,7 @@
     if (window.ZeusTheme) window.ZeusTheme.syncColors(S, st);
 
     /* subtitle colour / timing / preferred language (own keys) */
-    var subs = window.ZEUS && window.ZEUS.subtitles;
+    var subs = window.LUMORA && window.LUMORA.subtitles;
     if (subs) {
       var currentColor = (subs.getColor() || '#ffffff').toLowerCase();
       S.querySelectorAll('input[name="zm-sub-color"]').forEach(function (r) {
@@ -967,7 +967,7 @@
         '<span class="device-item-badge">' + item.badge + '</span></li>';
     }).join('') +
     '<li class="device-item"><div class="device-item-meta"><p class="device-item-sub">' +
-      'ZEUS local accounts live only in this browser — there are no remote sessions to review or revoke.' +
+      'LUMORA local accounts live only in this browser — there are no remote sessions to review or revoke.' +
     '</p></div></li>';
   }
 
@@ -1066,8 +1066,8 @@
       });
     }
 
-    /* subtitle colour + timing + preferred language (window.ZEUS.subtitles) */
-    var subs = window.ZEUS && window.ZEUS.subtitles;
+    /* subtitle colour + timing + preferred language (window.LUMORA.subtitles) */
+    var subs = window.LUMORA && window.LUMORA.subtitles;
 
     S.querySelectorAll('input[name="zm-sub-color"]').forEach(function (radio) {
       radio.addEventListener('change', function () {
