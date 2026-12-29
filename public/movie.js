@@ -1,5 +1,5 @@
 /* ============================================================
-   ZEUS movie detail page. The primary player, watchlist, cast and
+   LUMORA movie detail page. The primary player, watchlist, cast and
    shared catalog helpers stay on their existing code paths.
    ============================================================ */
 
@@ -76,8 +76,8 @@ function renderMovieDetails(movie, requestedId) {
   const yearSuffix = year ? ` (${year})` : '';
 
   updateMetaTags({
-    title: `${title}${yearSuffix} - Watch Online Free | ZEUS`,
-    description: movie.overview ? movie.overview.slice(0, 155) : `Watch ${title}${yearSuffix} online on ZEUS.`,
+    title: `${title}${yearSuffix} - Watch Online Free | LUMORA`,
+    description: movie.overview ? movie.overview.slice(0, 155) : `Watch ${title}${yearSuffix} online on LUMORA.`,
     image: movie.backdrop_path ? IMAGE_BASE_URL + BACKDROP_SIZE + movie.backdrop_path : undefined
   });
 
@@ -111,7 +111,7 @@ function renderMovieDetails(movie, requestedId) {
   const movieId = /^\d+$/.test(String(movie.id)) ? String(movie.id) : String(requestedId);
   container.innerHTML = `
     <div class="movie-hero-copy fade-in-up">
-      <p class="movie-kicker"><span class="movie-kicker-line"></span>ZEUS <span aria-hidden="true">/</span> MOVIE</p>
+      <p class="movie-kicker"><span class="movie-kicker-line"></span>LUMORA <span aria-hidden="true">/</span> MOVIE</p>
       <h1 class="detail-title">${escapeHtml(title)}</h1>
       ${originalTitle && originalTitle !== title ? `<p class="movie-original-title">Original title: ${escapeHtml(originalTitle)}</p>` : ''}
       ${movie.tagline ? `<p class="movie-tagline">${escapeHtml(movie.tagline)}</p>` : ''}

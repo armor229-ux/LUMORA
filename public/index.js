@@ -1,5 +1,5 @@
 /* ============================================================
-   ZEUS - index.js
+   LUMORA - index.js
    Homepage logic: a single auto-rotating hero with existing trailer
    controls and responsive content rows.
    ============================================================ */

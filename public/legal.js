@@ -1,5 +1,5 @@
 /* ============================================================
-   ZEUS - legal.js
+   LUMORA - legal.js
    Shared bootstrap for the static legal pages (DMCA, Privacy
    Policy, Terms of Service). Runs the common UI initializer
    (page loader, navbar, hamburger, genre dropdown, disclaimer

@@ -1,5 +1,5 @@
 /* ============================================================
-   ZEUS — Header auto-hide (header-autohide.js)  —  DISABLED
+   LUMORA — Header auto-hide (header-autohide.js)  —  DISABLED
    ------------------------------------------------------------
    v5.2 (board request: "the header must stay visible while
    scrolling — never hide, slide away, or fade out"): the
@@ -15,7 +15,7 @@
    data-header-hidden were set by anything else.
 
    To re-enable auto-hide, restore the previous version of this
-   file (pre-v5.2 backup: upload/extracted/ZEUS-main zip).
+   file (pre-v5.2 backup: upload/extracted/LUMORA-main zip).
 
    ------------------------------------------------------------
    GOLD UPDATE (v1.3) — two tiny shared behaviours were APPENDED
@@ -52,7 +52,7 @@
    history, and scroll restoration are never intercepted here.
    ============================================================ */
 (function () {
-  /* intentionally empty — the ZEUS header is always visible */
+  /* intentionally empty — the LUMORA header is always visible */
 })();
 
 /* ============================================================

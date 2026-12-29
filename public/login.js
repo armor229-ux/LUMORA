@@ -1,5 +1,5 @@
 /* ============================================================
-   ZEUS - login.js
+   LUMORA - login.js
    Login page behaviour: Sign In, Sign Up, Log Out, and the
    "Generate Local Account" flow with Copy button.
    After a successful Sign In / Sign Up the user is redirected
@@ -240,7 +240,7 @@
   if (logoutBtn) logoutBtn.addEventListener('click', handleLogout);
 
   /* Common UI (page loader, navbar, hamburger, disclaimer banner,
-     back-to-top, footer year) — every ZEUS page script calls this
+     back-to-top, footer year) — every LUMORA page script calls this
      at DOMContentLoaded (same pattern as legal.js). */
   document.addEventListener('DOMContentLoaded', () => {
     if (typeof initCommonUI === 'function') initCommonUI();

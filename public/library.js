@@ -1,5 +1,5 @@
 /* ============================================================
-   ZEUS - library.js
+   LUMORA - library.js
    Per-user local libraries for the Account page, stored in
    localStorage ONLY (no server). Loaded after auth.js on the
    pages that have watchlist hearts / the watch page.
