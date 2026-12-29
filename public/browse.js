@@ -1,5 +1,5 @@
 /* ============================================================
-   ZEUS - browse.js
+   LUMORA - browse.js
    Browse page: powers the Movies / TV Shows / Top IMDB /
    Trending nav links and existing filtered URLs (?type= or
    ?genre=), with a responsive grid, skeletons, error retry
@@ -82,12 +82,12 @@ function applyHeader() {
   if (browseGenreId) {
     if (titleText) titleText.textContent = 'Movies';
     if (subtitle) subtitle.textContent = 'Explore films from the catalogue.';
-    document.title = 'Movies - Watch Online Free | ZEUS';
+    document.title = 'Movies - Watch Online Free | LUMORA';
     setActiveNav('movie'); // genre pages highlight "Movies"
   } else {
     if (titleText) titleText.textContent = browseMode.title;
     if (subtitle) subtitle.textContent = browseMode.subtitle;
-    document.title = `${browseMode.title} - Watch Online Free | ZEUS`;
+    document.title = `${browseMode.title} - Watch Online Free | LUMORA`;
     setActiveNav(browseMode.nav);
   }
 }

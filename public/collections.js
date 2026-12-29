@@ -1,5 +1,5 @@
 /* ============================================================
-   ZEUS homepage collections
+   LUMORA homepage collections
    Four bounded TMDB collection searches provide the cards. A
    collection's films are fetched only when that card is opened;
    the shared TMDB cache reuses successful requests on repeat.

@@ -1,5 +1,5 @@
 /* ============================================================
-   ZEUS - api.js
+   LUMORA - api.js
    TMDB API layer (all fetch functions) + shared UI helpers
    used by every page: card builders, skeletons, error states,
    lazy-image fallbacks and the common UI initializer.
@@ -1252,7 +1252,7 @@ function initCommonUI() {
 /* ============================================================
    6d. LOGO LIGHTNING — yellow bolt, electric arcs, bursts
    ------------------------------------------------------------
-   The ZEUS logo wears a real lightning-strike animation (CSS:
+   The LUMORA logo wears a real lightning-strike animation (CSS:
    @keyframes lightning-strike, 6s loop). This JS layer adds the
    living electricity around it:
      • random electric-arc particles flicker near the navbar
@@ -1988,7 +1988,7 @@ function injectSkyBolt(loader) {
 
   // Main bolt: a random walk from the sky, pulled through the
   // screen centre so the strike core lines up with the shockwave
-  // rings and the emerging ZEUS word, then free to drift as it
+  // rings and the emerging LUMORA word, then free to drift as it
   // races for the ground.
   const pts = [];
   let x = w * 0.5 + rand(-0.07, 0.07) * w;
@@ -2207,7 +2207,7 @@ function initDisclaimerBanner() {
 /* ============================================================
    8b. VISIBILITY PERF — cheap tab-return, smooth playback
    ------------------------------------------------------------
-   Diagnosis: while the ZEUS tab is hidden, Chrome throttles
+   Diagnosis: while the LUMORA tab is hidden, Chrome throttles
    timers/paint; on RETURN, heavy always-on background layers
    (the animated .zeus-bg-blur gradient — a background-position
    animation under a 32px blur — plus the ambient god-ray sweep)

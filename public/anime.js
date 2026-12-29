@@ -1,9 +1,9 @@
 /* ============================================================
-   ZEUS - anime.js  (v2.0)
+   LUMORA - anime.js  (v2.0)
    Anime page: powers the dedicated /anime route.
 
    v1.0 gave anime its own page with five rows (same components
-   as every other row on the site). v2.0 (ZEUS FULL UPDATE,
+   as every other row on the site). v2.0 (LUMORA FULL UPDATE,
    Part 2) makes the page look like Home: a full-bleed featured
    hero opens it — the EXACT Home hero structure (auto-sliding
    slides, dots, arrows, pause-on-hover, muted MP4 trailer layer
@@ -174,7 +174,7 @@ function showAnimeHeroError(message) {
   errorBox.innerHTML = `
     <div class="container">
       <div class="hero-text">
-        <span class="hero-media-type">ZEUS Anime</span>
+        <span class="hero-media-type">LUMORA Anime</span>
         <h1 class="hero-title">Watch Anime Online Free</h1>
         <p class="hero-overview">Failed to load featured anime. ${escapeHtml(message)}</p>
         <div class="hero-buttons">

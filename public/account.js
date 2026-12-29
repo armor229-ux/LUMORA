@@ -1,5 +1,5 @@
 /* ============================================================
-   ZEUS - account.js
+   LUMORA - account.js
    Account dashboard page: profile header (email, member since,
    log out) + the four per-user library sections — Likes,
    Favorite Movies, Watched Movies, Favorite Series — each with
@@ -235,7 +235,7 @@
   });
 
   /* Common UI (page loader, navbar, hamburger, disclaimer banner,
-     back-to-top, footer year) — every ZEUS page script calls this
+     back-to-top, footer year) — every LUMORA page script calls this
      at DOMContentLoaded (same pattern as legal.js / login.js). */
   document.addEventListener('DOMContentLoaded', () => {
     if (typeof initCommonUI === 'function') initCommonUI();

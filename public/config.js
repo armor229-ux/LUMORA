@@ -1,5 +1,5 @@
 /* ============================================================
-   ZEUS - config.js
+   LUMORA - config.js
    Central configuration: TMDB API credentials, image sizes
    and genre catalog.
    (Active streaming servers live in watch.js SERVER_URLS.)

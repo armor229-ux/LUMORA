@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <!-- The existing ZEUS bolt, recoloured to match the purple mark. -->
+  <!-- The existing LUMORA bolt, recoloured to match the purple mark. -->
   <defs>
     <linearGradient id="boltGrad" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#E4DAFF"/>

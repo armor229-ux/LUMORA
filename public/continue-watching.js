@@ -1,5 +1,5 @@
 /* ============================================================
-   ZEUS — continue-watching.js
+   LUMORA — continue-watching.js
    ------------------------------------------------------------
    Lightweight "Continue Watching" feature (localStorage only,
    no backend, no libraries):

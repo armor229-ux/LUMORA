@@ -1,5 +1,5 @@
 /* ============================================================
-   ZEUS - auth.js
+   LUMORA - auth.js
    Local accounts: creation, sign in / sign out and the
    top-right header "Login / Account" entry (sits directly next
    to the search icon in .nav-actions). 100% browser-local
