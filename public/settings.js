@@ -1,5 +1,5 @@
 /* ============================================================
-   ZEUS - settings.js
+   LUMORA - settings.js
    Logic for settings.html — the nav pill gear's destination.
 
    Storage contract (localStorage, single JSON object):
@@ -200,7 +200,7 @@
     }
   }
 
-  /* ---------------- subtitle colour + timing (window.ZEUS.subtitles) ----------------
+  /* ---------------- subtitle colour + timing (window.LUMORA.subtitles) ----------------
      These two controls persist under their OWN localStorage keys
      (zeus_sub_color / zeus_sub_offset_ms) and are applied live
      site-wide by subtitle-prefs.js — not part of zeus_settings. */
@@ -212,7 +212,7 @@
   }
 
   function bindSubtitlePrefs() {
-    const subs = window.ZEUS && window.ZEUS.subtitles;
+    const subs = window.LUMORA && window.LUMORA.subtitles;
     if (!subs) return; /* subtitle-prefs.js missing/blocked — controls stay inert */
 
     subs.applyColor();
@@ -271,14 +271,14 @@
     }
   }
 
-  /* ---------------- preferred subtitle language (window.ZEUS.subtitles) ----------------
+  /* ---------------- preferred subtitle language (window.LUMORA.subtitles) ----------------
      Persists under its OWN localStorage key (zeus_sub_pref, e.g.
      "ar") — subtitle-prefs.js auto-selects matching text tracks
      (srclang / language / label) on every video that plays,
      site-wide. Also not part of zeus_settings. */
 
   function bindSubtitlePref() {
-    const subs = window.ZEUS && window.ZEUS.subtitles;
+    const subs = window.LUMORA && window.LUMORA.subtitles;
     const select = document.getElementById('sub-pref-select');
     if (!subs || !select || typeof subs.getPref !== 'function') return;
 
@@ -301,7 +301,7 @@
   function renderAccountCard() {
     const row = document.getElementById('account-row');
     const status = document.getElementById('account-status');
-    if (!row || !status) return;
+    if (!row) return;
 
     let user = null;
     if (typeof authGetCurrentUser === 'function') {
@@ -309,7 +309,6 @@
     }
 
     if (user && user.email) {
-      status.textContent = 'Signed in with a local account';
       row.innerHTML =
         '<span class="settings-account-email">' + esc(user.email) + '</span>' +
         '<a class="btn btn-primary settings-account-link" href="account.html">Account</a>' +
@@ -324,9 +323,7 @@
         });
       }
     } else {
-      status.textContent = 'Browsing without a local account';
       row.innerHTML =
-        '<span class="settings-account-note">A local account keeps your watchlist, library and settings in this browser — nothing is ever uploaded.</span>' +
         '<a class="btn btn-primary settings-account-link" href="login.html">Sign in / Create account</a>';
     }
   }
@@ -346,9 +343,7 @@
       {
         icon: '<svg viewBox="0 0 24 24"><path d="M20 18c1.1 0 2-.9 2-2V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z"/></svg>',
         name: 'This browser',
-        sub: user && user.email
-          ? 'Local session · ' + esc(user.email)
-          : 'No local session — settings are stored anonymously',
+        sub: user && user.email ? esc(user.email) : '',
         badge: 'Active now'
       }
     ];
@@ -359,15 +354,12 @@
           item.icon +
           '<div class="device-item-meta">' +
             '<p class="device-item-name">' + item.name + '</p>' +
-            '<p class="device-item-sub">' + item.sub + '</p>' +
+            (item.sub ? '<p class="device-item-sub">' + item.sub + '</p>' : '') +
           '</div>' +
           '<span class="device-item-badge">' + item.badge + '</span>' +
         '</li>'
       );
-    }).join('') +
-    '<li class="device-item"><div class="device-item-meta">' +
-      '<p class="device-item-sub">ZEUS local accounts live only in this browser — there are no remote sessions to review or revoke.</p>' +
-    '</div></li>';
+    }).join('');
   }
 
   /* ---------------- privacy actions ---------------- */
@@ -412,7 +404,7 @@
 
   function init() {
     /* Common UI (page loader, disclaimer banner, back-to-top,
-       footer year, smooth nav) — every ZEUS page script calls
+       footer year, smooth nav) — every LUMORA page script calls
        this at DOMContentLoaded (same pattern as login.js /
        account.js / legal.js). Without it the cinematic page
        loader overlay never initializes and stays on screen. */

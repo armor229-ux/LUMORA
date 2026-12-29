@@ -1,5 +1,5 @@
 /* ============================================================
-   ZEUS - search.js
+   LUMORA - search.js
    Search page: real-time debounced multi-search rendered as a
    responsive grid, with All / Movies / TV Shows filters,
    ?query= URL support, skeleton loading, empty & error states,
