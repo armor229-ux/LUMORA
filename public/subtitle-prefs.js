@@ -1,5 +1,5 @@
 /* ============================================================
-   ZEUS - subtitle-prefs.js
+   LUMORA - subtitle-prefs.js
    Global subtitle preferences: colour + timing offset +
    preferred language (auto-select).
 
@@ -8,7 +8,7 @@
      zeus_sub_offset_ms -> integer ms   (default 0)
      zeus_sub_pref      -> ISO code, e.g. "ar" (default "")
 
-   Exposes window.ZEUS.subtitles for the Settings page UI:
+   Exposes window.LUMORA.subtitles for the Settings page UI:
      getColor, getOffset, saveColor, saveOffset,
      applyColor, applyToAllVideos,
      getPref, savePref
@@ -39,7 +39,7 @@
 
 'use strict';
 
-window.ZEUS = window.ZEUS || {};
+window.LUMORA = window.LUMORA || {};
 
 (function () {
 
@@ -267,7 +267,7 @@ window.ZEUS = window.ZEUS || {};
   }
 
   // Expose small API for the settings UI + watch page to call
-  window.ZEUS.subtitles = {
+  window.LUMORA.subtitles = {
     getColor, getOffset, saveColor, saveOffset, applyColor, applyToAllVideos,
     getPref, savePref, setAnimeMode
   };

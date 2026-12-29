@@ -1,5 +1,5 @@
 /* ============================================================
-   ZEUS - tv.js
+   LUMORA - tv.js
    TV show details page: reads ?id= from the URL, renders the
    backdrop banner, poster, meta, seasons list, episode
    selector (season dropdown + episode list linking to the
@@ -77,10 +77,10 @@ function renderTVDetails(show) {
 
   // SEO + Open Graph
   updateMetaTags({
-    title: `${show.name} (${year}) - Watch Online Free | ZEUS`,
+    title: `${show.name} (${year}) - Watch Online Free | LUMORA`,
     description: show.overview
       ? show.overview.slice(0, 155)
-      : `Watch ${show.name} (${year}) online free in HD on ZEUS.`,
+      : `Watch ${show.name} (${year}) online free in HD on LUMORA.`,
     image: show.backdrop_path ? IMAGE_BASE_URL + BACKDROP_SIZE + show.backdrop_path : undefined
   });
 
