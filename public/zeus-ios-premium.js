@@ -366,3 +366,166 @@
   var mt = 0;
   var miv = setInterval(function () { if (fillMood(0) >= 4 || ++mt > 40) clearInterval(miv); }, 600);
 })();
+
+/* v11/v12: per-section titles — repeated titles renamed;
+   v12 Mohamed: NO icons on titles (cheap) — clean title text only */
+(function () {
+  var P = { /* thin-line SF-style icon paths, 24 viewBox */
+    play: '<polygon points="9 7 17 12 9 17" fill="currentColor" stroke="none"/>',
+    bookmark: '<path d="M7 4h10v16l-5-3.6L7 20z"/>',
+    flame: '<path d="M12 3.5c.8 3-1.2 4.6-2.6 6C8 11 7 12.4 7 14.6a5 5 0 0 0 10 0c0-1.7-.7-3-1.6-4.2-.3 1-.9 1.7-1.8 2.2.4-3-.6-6.4-1.6-9.1z"/>',
+    smile: '<circle cx="12" cy="12" r="8.2"/><path d="M8.6 14.2a4.4 4.4 0 0 0 6.8 0"/><path d="M9 9.8h.01M15 9.8h.01" stroke-width="2.6"/>',
+    spark: '<path d="M12 4l1.7 4.9L18.6 10.6l-4.9 1.7L12 17.2l-1.7-4.9-4.9-1.7 4.9-1.7z"/><path d="M18.6 15.8l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>',
+    film: '<rect x="4" y="5" width="16" height="14" rx="3"/><path d="M8 5v14M16 5v14M4 9.5h4M4 14.5h4M16 9.5h4M16 14.5h4"/>',
+    tv: '<rect x="3.5" y="6.5" width="17" height="12" rx="3"/><path d="M9 3.8l3 2.7 3-2.7"/>',
+    grid: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+    clock: '<circle cx="12" cy="12" r="8.2"/><path d="M12 7.5V12l3 2"/>',
+    layers: '<path d="M12 4l8.5 4.5L12 13 3.5 8.5z"/><path d="M4.5 13.2L12 17.2l7.5-4"/>',
+    studio: '<rect x="5" y="4" width="14" height="16" rx="2.5"/><path d="M9 8.5h2M13 8.5h2M9 12.5h2M13 12.5h2M10.2 20v-3.4h3.6V20"/>',
+    moon: '<path d="M19.5 15.5A8 8 0 1 1 8.5 4.5a6.6 6.6 0 0 0 11 11z"/>',
+    gem: '<path d="M7 4.5h10l3 4.5-8 10.5L4 9z"/><path d="M4 9h16M9.5 9L12 19.5 14.5 9M7 4.5L9.5 9M17 4.5L14.5 9"/>',
+    compass: '<circle cx="12" cy="12" r="8.5"/><polygon points="15.5 8.5 13.6 13.6 8.5 15.5 10.4 10.4"/>',
+    cast: '<circle cx="12" cy="12" r="2.1"/><path d="M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M6 18a8.6 8.6 0 0 1 0-12M18 6a8.6 8.6 0 0 1 0 12"/>',
+    trophy: '<path d="M7.5 4.5h9v5a4.5 4.5 0 0 1-9 0z"/><path d="M7.5 6H5a2.8 2.8 0 0 0 2.9 4M16.5 6H19a2.8 2.8 0 0 1-2.9 4M12 14v3M8.5 20h7M10 17h4l.6 3H9.4z"/>',
+    search: '<circle cx="10.8" cy="10.8" r="6.3"/><path d="M15.5 15.5L20 20"/>',
+    infinity: '<path d="M7.2 15.8a3.4 3.4 0 1 1 3.4-3.4c2.6 0 3.4 6.8 6 6.8a3.4 3.4 0 1 0-3.4-6.8c-2.6 0-3.4 6.8-6 6.8z" transform="translate(-1.2 0)"/>',
+    heart: '<path d="M12 19.6S4.7 15.2 4.7 9.9A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.3 2.9c0 5.3-7.3 9.7-7.3 9.7z"/>',
+    users: '<circle cx="9.5" cy="8.5" r="3.2"/><path d="M3.5 19.5c.9-3 3-4.5 6-4.5 1.9 0 3.5.6 4.6 1.8"/><path d="M15.6 5.7a3.2 3.2 0 0 1 0 5.7"/><path d="M17.1 15.3c1.7.5 2.9 1.8 3.5 4"/>',
+    list: '<path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" stroke-width="2.6"/>',
+    wand: '<path d="M5 19L15.5 8.5"/><path d="M16.5 3.5l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9z"/><path d="M20 12.5l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5z"/>',
+    check: '<circle cx="12" cy="12" r="8.4"/><path d="M8.4 12.4l2.5 2.5 4.7-5.2"/>',
+    star: '<path d="M12 4.2l2.3 4.8 5.3.7-3.9 3.7.95 5.2L12 16.1l-4.65 2.5L8.3 13.4 4.4 9.7l5.3-.7z"/>'
+  };
+  /* key: normalized title -> [rename|null, icon, accentA, accentB] */
+  var MAP = {
+    'continue watching': [null, 'play', '#7d5cff', '#0a84ff'],
+    'my watchlist': ['My List', 'bookmark', '#ff375f', '#ff6482'],
+    'top 10 today': [null, 'flame', '#ff9f0a', '#ff453a'],
+    'trending now': ['Top 10 Today', 'flame', '#ff9f0a', '#ff453a'],
+    'mood picks': [null, 'smile', '#bf5af2', '#ff375f'],
+    'lumora spotlight': ['Spotlight', 'spark', '#5e5ce6', '#64d2ff'],
+    'popular movies': [null, 'film', '#0a84ff', '#64d2ff'],
+    'popular series': ['Binge-Worthy Series', 'tv', '#7d5cff', '#bf5af2'],
+    'browse by genre': ['Find Your Genre', 'grid', '#00c7be', '#64d2ff'],
+    'recently added': ['New Arrivals', 'clock', '#30d158', '#00c7be'],
+    'lumora featured collection': ['Featured Collections', 'layers', '#ff9f0a', '#ff375f'],
+    'studios & networks': [null, 'studio', '#8e8e93', '#64d2ff'],
+    "tonight's picks": [null, 'moon', '#5e5ce6', '#bf5af2'],
+    'worth a watch': ['Hidden Gems', 'gem', '#00c7be', '#30d158'],
+    'keep exploring': ['Adventure Picks', 'compass', '#ff7a59', '#ff9f0a'],
+    'current & upcoming tv shows': ['On Air & Coming Soon', 'cast', '#64d2ff', '#0a84ff'],
+    'top rated': ['All-Time Greats', 'trophy', '#ffd60a', '#ff9f0a'],
+    'explore the catalogue': ['Search the Catalogue', 'search', '#0a84ff', '#7d5cff'],
+    'more to watch': ['More Stories', 'infinity', '#ff6482', '#bf5af2'],
+    'trending anime now': ['Trending Anime', 'flame', '#ff375f', '#bf5af2'],
+    'popular anime movies': ['Anime Films', 'film', '#bf5af2', '#7d5cff'],
+    'top rated anime': ['Anime All-Time Greats', 'trophy', '#ffd60a', '#ff6482'],
+    'new & recent anime': ['Fresh Anime', 'clock', '#30d158', '#64d2ff'],
+    'top rated anime movies': ['Acclaimed Anime Films', 'star', '#ff9f0a', '#ff375f'],
+    'cast': [null, 'users', '#64d2ff', '#5e5ce6'],
+    'top cast': [null, 'users', '#64d2ff', '#5e5ce6'],
+    'seasons': [null, 'layers', '#7d5cff', '#64d2ff'],
+    'episodes': [null, 'list', '#00c7be', '#0a84ff'],
+    'more like this': [null, 'wand', '#bf5af2', '#ff6482'],
+    'similar tv shows': ['More Like This', 'wand', '#bf5af2', '#ff6482'],
+    'more movies': ['More Films', 'film', '#0a84ff', '#00c7be'],
+    'favorite movies': [null, 'heart', '#ff375f', '#ff6482'],
+    'favorite series': [null, 'heart', '#bf5af2', '#ff375f'],
+    'watched movies': [null, 'check', '#30d158', '#00c7be'],
+    'likes': [null, 'heart', '#ff6482', '#ff9f0a'],
+    'collections': [null, 'layers', '#ff9f0a', '#ff375f'],
+    'genres': ['Find Your Genre', 'grid', '#00c7be', '#64d2ff'],
+    'browse': [null, 'compass', '#0a84ff', '#64d2ff']
+  };
+  function norm(s) { return String(s || '').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase(); }
+  function decorate(el) {
+    if (!el || el.classList.contains('lum-sec-title')) return;
+    var raw = el.textContent.replace(/\s+/g, ' ').trim();
+    var t = MAP[norm(raw)];
+    if (!t) return;
+    var sec = el.closest('section, .content-section') || el;
+    sec.style.setProperty('--sec-a', t[2]); sec.style.setProperty('--sec-b', t[3]);
+    el.style.setProperty('--sec-a', t[2]); el.style.setProperty('--sec-b', t[3]);
+    var bar = el.querySelector('.title-bar'); if (bar) bar.remove();
+    var label = document.createElement('span');
+    label.className = 'lum-sec-text';
+    if (t[0] && !el.querySelector('span[id]')) {
+      label.textContent = t[0];
+      el.textContent = '';
+    } else {
+      while (el.firstChild) label.appendChild(el.firstChild);
+    }
+    el.appendChild(label);
+    /* v13: stagger the logo-colour flow phase per title (never in sync) */
+    var h = 0, s = t[0] || raw;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 1600;
+    label.style.setProperty('--lum-delay', '-' + (h / 100) + 's');
+    el.classList.add('lum-sec-title');
+    el.dataset.lumTitle = t[0] || raw;
+  }
+  function run() {
+    document.querySelectorAll('.section-title, #browse-title, #genre-title, #collections-page-title, #watchlist-title')
+      .forEach(decorate);
+  }
+  run();
+  /* sections/cards render async on some pages — one late pass, no observer loop */
+  setTimeout(run, 1200); setTimeout(run, 3500);
+})();
+
+/* v12.1 cinematic section entrance — reveal once on scroll into view,
+   below-fold only, no loop / no vibration. */
+(function () {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  function arm() {
+    var els = document.querySelectorAll('main .content-section, main section, footer');
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add('lum-in'); io.unobserve(e.target); }
+      });
+    }, { rootMargin: '160px 0px 160px 0px', threshold: 0 });
+    els.forEach(function (el) {
+      if (el.classList.contains('lum-pre')) return;
+      if (el.getBoundingClientRect().top > innerHeight * 0.92) {
+        el.classList.add('lum-pre'); io.observe(el);
+      }
+    });
+  }
+  arm(); setTimeout(arm, 1500); setTimeout(arm, 4000);
+  /* safety: anchor jumps / fast scroll can skip IO with
+     content-visibility — reveal anything near viewport on scroll */
+  var ticking = false;
+  addEventListener('scroll', function () {
+    if (ticking) return; ticking = true;
+    requestAnimationFrame(function () {
+      ticking = false;
+      document.querySelectorAll('.lum-pre:not(.lum-in)').forEach(function (el) {
+        if (el.getBoundingClientRect().top < innerHeight * 1.12) el.classList.add('lum-in');
+      });
+    });
+  }, { passive: true });
+})();
+
+/* v13.2: pages outside navbar (anime/genre/detail) must not show a
+   wrong active nav pill */
+(function () {
+  var p = location.pathname;
+  if (/anime|genre|movie\.html|tv\.html|watch\.html/.test(p)) {
+    document.querySelectorAll('.zeus-nav-item.active').forEach(function (a) { a.classList.remove('active'); });
+  }
+})();
+
+/* v13.3: run title flow only on-screen; pause during scroll */
+(function () {
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { e.target.classList.toggle('lum-flow-on', e.isIntersecting); });
+  }, { rootMargin: '80px 0px' });
+  function arm() { document.querySelectorAll('.lum-sec-text:not(.lum-flow-armed)').forEach(function (el) {
+    el.classList.add('lum-flow-armed'); io.observe(el); }); }
+  arm(); setTimeout(arm, 1500); setTimeout(arm, 4000);
+  var t;
+  addEventListener('scroll', function () {
+    document.documentElement.classList.add('lum-scrolling');
+    clearTimeout(t); t = setTimeout(function () {
+      document.documentElement.classList.remove('lum-scrolling'); }, 160);
+  }, { passive: true, capture: true });
+})();

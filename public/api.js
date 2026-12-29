@@ -934,10 +934,9 @@ function createMovieCard(item, { wide = false, rank = null, badge = null, metaNo
       <p class="card-caption-meta">
         <span>${escapeHtml(year)}</span>
         ${rating ? `
-        <span class="caption-star" aria-hidden="true">
+        <span class="rating-pill${Number(rating) >= 8 ? ' is-great' : Number(rating) < 6 ? ' is-low' : ''}" aria-label="Rated ${rating} out of 10"><span class="caption-star" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
-        </span>
-        <span>${rating}</span>` : ''}
+        </span><span>${rating}</span></span>` : ''}
         ${!rating && isUnreleased ? `<span class="dot"></span><span class="meta-note">Coming Soon</span>` : ''}
         ${metaNote ? `<span class="dot"></span><span class="meta-note">${escapeHtml(metaNote)}</span>` : ''}
       </p>

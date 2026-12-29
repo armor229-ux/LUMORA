@@ -628,3 +628,827 @@ a,button,.zeus-nav-item,.filter-tab{transition:transform .45s var(--silk),backgr
 .ios-top10-row .movie-card .card-caption{display:none!important}
 .ios-mood-row{align-items:flex-start!important}
 .ios-mood-row .movie-card{height:auto!important}
+
+/* ============================================================
+   v7 — Hero radiant background = MAIN background of whole site
+   (Mohamed live verdict: hero good, rest not like hero bg)
+   Fixed full-viewport radiant layer behind everything, all
+   sections transparent/glass, no black/flat bands below hero.
+   ============================================================ */
+/* Page base itself is tinted by hero colours, never flat black */
+html{background:
+  radial-gradient(circle at 15% 0%,rgba(var(--rad1),.55),transparent 55%),
+  radial-gradient(circle at 90% 10%,rgba(var(--rad2),.42),transparent 50%),
+  linear-gradient(165deg,#141422,#07070d 70%)!important;
+  transition:background 1.6s var(--silk)}
+body{background:transparent!important}
+/* Retire static aurora — dynamic hero radiant is the one background */
+body::before{display:none!important;content:none!important}
+body::after{opacity:.08;-webkit-mask-image:none;mask-image:none}
+/* Radiant layer: fixed, full viewport, behind ALL content, everywhere */
+.ios-radiant{position:fixed!important;inset:0!important;z-index:0!important;
+  pointer-events:none;overflow:hidden}
+.ios-radiant-layer{inset:-18%!important;opacity:0;transition:opacity 1.6s var(--silk);
+  background:
+    radial-gradient(circle at 12% 6%,rgba(var(--rad1),.95),transparent 42%),
+    radial-gradient(circle at 90% 10%,rgba(var(--rad2),.82),transparent 40%),
+    radial-gradient(circle at 50% 48%,rgba(var(--rad3),.5),transparent 52%),
+    radial-gradient(circle at 86% 94%,rgba(var(--rad3),.78),transparent 44%),
+    radial-gradient(circle at 8% 96%,rgba(var(--rad2),.62),transparent 40%),
+    linear-gradient(160deg,rgba(var(--rad1),.34),#0a0a14 58%,rgba(var(--rad2),.26))!important;
+  filter:blur(46px) saturate(205%) brightness(1.02)}
+.ios-radiant-layer.on{opacity:1}
+.ios-radiant-img{inset:-10%!important;opacity:0;transition:opacity 1.6s var(--silk);
+  filter:blur(76px) saturate(200%) brightness(.82)}
+.ios-radiant-img.on{opacity:.68}
+/* Light readability veil only — colour must show through to footer */
+.ios-radiant::after{background:linear-gradient(180deg,
+  rgba(5,5,10,.10),rgba(5,5,10,.26) 46%,rgba(5,5,10,.38) 100%)!important}
+/* Kill every opaque wrapper band: main/sections/footer transparent */
+main,.main,.page,.page-wrap,.wrapper,section,article,footer,header,
+.content-section,.shelf,.shelf-section,.browse-page,.search-page,
+.settings-page,.catalogue-page,.collections-page,.genre-page,.anime-page,
+.footer-container,.footer-wrap,.studios-section,.networks-section{
+  background:transparent!important;background-color:transparent!important;
+  background-image:none!important;border-top:none!important;border-bottom:none!important;
+  box-shadow:none!important}
+body>*:not(.ios-radiant){position:relative;z-index:1}
+/* Shelves: lighter glass so radiant glows through, softer shadow */
+.content-section .container,.footer-grid,.footer-bottom-inner{
+  background:linear-gradient(155deg,rgba(255,255,255,.075),rgba(255,255,255,.022))!important;
+  border:1px solid rgba(255,255,255,.13)!important;
+  backdrop-filter:blur(24px) saturate(180%) brightness(1.06)!important;
+  -webkit-backdrop-filter:blur(24px) saturate(180%) brightness(1.06)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 24px 60px rgba(0,0,0,.34)!important}
+.settings-card,.auth-card,.collection-panel,.studio-panel,.catalogue-explorer{
+  background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.035))!important;
+  backdrop-filter:blur(34px) saturate(190%) brightness(1.08)!important;
+  -webkit-backdrop-filter:blur(34px) saturate(190%) brightness(1.08)!important}
+/* Detail modal + overlays tinted by same radiant */
+.modal-backdrop,.detail-overlay,.overlay,.modal-overlay{
+  background:
+    radial-gradient(circle at 15% 8%,rgba(var(--rad1),.5),transparent 46%),
+    radial-gradient(circle at 88% 92%,rgba(var(--rad3),.42),transparent 46%),
+    rgba(6,6,12,.62)!important;
+  backdrop-filter:blur(30px) saturate(185%)!important;
+  -webkit-backdrop-filter:blur(30px) saturate(185%)!important}
+.modal{background:linear-gradient(160deg,rgba(255,255,255,.11),rgba(255,255,255,.04))!important;
+  backdrop-filter:blur(38px) saturate(190%) brightness(1.08)!important;
+  -webkit-backdrop-filter:blur(38px) saturate(190%) brightness(1.08)!important}
+/* Text stays readable over brighter radiant */
+.section-title,.footer-title{text-shadow:0 6px 26px rgba(0,0,0,.55)}
+.section-subtitle,.footer-desc,.footer-links a{color:rgba(235,235,242,.86)!important}
+
+/* ============================================================
+   v8 — Calm silk (kill vibration/jitter) + ONE iOS card design
+   Causes fixed: section rise animations, scroll-snap fighting
+   scroll, will-change on ~200 cards, huge backdrop blurs
+   repainting on scroll, hover scale loops, hero drift.
+   ============================================================ */
+/* No entrance animation on sections/cards — page is calm */
+.content-section,.movie-card,.collection-card,.genre-card,.cw-card,
+.studio-card,.cast-card,.season-card,.collections-card{animation:none!important}
+.hero-content,.hero-title,.hero-overview,.hero-actions{animation:none!important;opacity:1!important;transform:none!important}
+.hero-slide.active .hero-backdrop,.detail-backdrop-wrap img,.detail-backdrop{animation:none!important;transform:none!important}
+/* No scroll-snap jitter, no will-change thrash */
+.shelf-track,.content-row,.cards-row,.movie-row,[class*="scroll"]{scroll-snap-type:none!important}
+.movie-card,.collection-card,.genre-card,.cw-card,.studio-card{will-change:auto!important;scroll-snap-align:none!important}
+/* Cheaper radiant paint: gradients already soft, small blur only */
+.ios-radiant-layer{filter:blur(18px) saturate(200%) brightness(1.02)!important}
+.ios-radiant-img{filter:blur(44px) saturate(195%) brightness(.85)!important}
+.ios-radiant-img.on{opacity:.6}
+/* Shelf containers: glass tint WITHOUT backdrop blur (scroll repaint) */
+.content-section .container,.footer-grid,.footer-bottom-inner{
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  background:linear-gradient(155deg,rgba(255,255,255,.085),rgba(255,255,255,.028))!important}
+/* ---------- ONE iOS glass card, every section/page ---------- */
+.movie-card,.collection-card,.collections-card,.genre-card,.cw-card,
+.studio-card,.cast-card,.season-card,.skeleton-card{
+  border-radius:20px!important;overflow:hidden!important;position:relative;
+  background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.035))!important;
+  border:1px solid rgba(255,255,255,.16)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 16px 38px rgba(0,0,0,.4)!important;
+  transition:transform .5s var(--silk),box-shadow .5s var(--silk),border-color .35s ease!important}
+.movie-card:hover,.collection-card:hover,.collections-card:hover,.genre-card:hover,
+.cw-card:hover,.studio-card:hover,.cast-card:hover,.season-card:hover{
+  transform:translateY(-6px)!important;border-color:rgba(255,255,255,.34)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 28px 60px rgba(0,0,0,.52),0 0 34px rgba(var(--rad1),.28)!important}
+.movie-card:active,.genre-card:active,.collection-card:active{transform:scale(.98)!important}
+.movie-card img,.collection-card img,.collections-card img,.genre-card img,
+.cw-card img,.studio-card img,.cast-card img,.season-card img,
+.poster-wrap,.poster-wrap img{border-radius:18px!important}
+.poster-wrap{overflow:hidden!important}
+.card-caption,.movie-card .card-info,.cw-card .card-info{
+  background:linear-gradient(180deg,transparent,rgba(8,8,14,.78))!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.card-caption-title,.card-title,.movie-title,.cw-title{
+  font-weight:660!important;letter-spacing:-.016em!important;color:#fff!important;
+  text-shadow:0 4px 18px rgba(0,0,0,.6)}
+.card-caption-meta,.card-meta,.card-genres,.movie-meta{color:rgba(235,235,242,.82)!important;font-weight:540!important}
+.card-flag,.card-badge,.badge,.rating-badge{
+  border-radius:999px!important;background:rgba(10,10,16,.55)!important;color:#fff!important;
+  border:1px solid rgba(255,255,255,.24)!important;font-weight:680!important;
+  backdrop-filter:blur(10px) saturate(160%)}
+.genre-card .genre-name,.studio-card-name{font-weight:740!important;letter-spacing:-.02em!important;color:#fff!important}
+@media (hover:none){
+  .movie-card:hover,.collection-card:hover,.genre-card:hover,.cw-card:hover{transform:none!important}
+}
+
+/* v7.1 tone: radiant everywhere but elegant, not neon rainbow */
+.ios-radiant-layer{background:
+    radial-gradient(circle at 12% 6%,rgba(var(--rad1),.62),transparent 44%),
+    radial-gradient(circle at 90% 10%,rgba(var(--rad2),.5),transparent 42%),
+    radial-gradient(circle at 50% 48%,rgba(var(--rad3),.3),transparent 54%),
+    radial-gradient(circle at 86% 94%,rgba(var(--rad3),.48),transparent 46%),
+    radial-gradient(circle at 8% 96%,rgba(var(--rad2),.38),transparent 42%),
+    linear-gradient(160deg,rgba(var(--rad1),.22),#0a0a14 60%,rgba(var(--rad2),.16))!important;
+  filter:blur(20px) saturate(165%) brightness(.96)!important}
+.ios-radiant-img{filter:blur(48px) saturate(165%) brightness(.72)!important}
+.ios-radiant-img.on{opacity:.46}
+.ios-radiant::after{background:linear-gradient(180deg,
+  rgba(5,5,10,.22),rgba(5,5,10,.42) 46%,rgba(5,5,10,.55) 100%)!important}
+html{background:linear-gradient(165deg,#10101c,#07070d 70%)!important}
+footer{margin-top:8px!important;padding-top:18px!important}
+.footer-grid{padding-top:34px!important}
+
+/* v8.1 card fixes from screenshot inspection */
+/* Genre/collection/studio cards keep their artwork backgrounds */
+.genre-card,.collection-card,.collections-card,.studio-card{
+  background-color:rgba(255,255,255,.06)!important;
+  box-shadow:inset 0 -90px 70px -30px rgba(5,5,12,.82),inset 0 1px 0 rgba(255,255,255,.24),0 16px 38px rgba(0,0,0,.4)!important}
+.genre-card{background-image:var(--genre-art,none)!important;background-size:cover!important;background-position:center 30%!important}
+/* Caption text inset, never clipped at card edge */
+.card-caption,.movie-card .card-info,.cw-card .card-info{
+  padding:14px 15px 13px!important;box-sizing:border-box!important}
+.card-caption-title,.card-title{margin:0 0 5px!important}
+.card-caption-meta,.card-meta{margin:0!important}
+
+/* v8.2 detail pages: no black band behind nav, radiant shows */
+.detail-page,.movie-detail-page,.tv-detail-page{background:transparent!important}
+.movie-detail-page .detail-backdrop-wrap{background:transparent!important}
+.detail-panel,.film-details,.detail-sidebar{
+  background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.035))!important;
+  border:1px solid rgba(255,255,255,.16)!important;border-radius:26px!important}
+
+/* ============================================================
+   v10 — Apple TV / App Store preview cards + section-by-section
+   creative premium pass (Mohamed: "movie cards are not very
+   good", footer text on edge, titles bigger/more visible,
+   cards attractive to tap, fix everything wrong).
+   Root cause of cheap look: v8 wrapped the pure-artwork card
+   in a tall dark glass BOX (border + gradient caption + empty
+   caption area + meta clipped at box edge). Apple TV cards
+   have NO box: poster IS the card, title/meta live below it
+   on the page background. That is restored here, bigger.
+   ============================================================ */
+
+/* ---------- Section rhythm: every shelf, top to footer ---------- */
+.content-section{padding:30px 0 6px!important}
+.content-section .container{padding:30px 34px 12px!important;border-radius:30px!important}
+.section-header{margin-bottom:20px!important;align-items:flex-end!important;gap:20px!important}
+.section-title{font-size:30px!important;font-weight:800!important;letter-spacing:-.032em!important;
+  line-height:1.08!important;padding-left:0!important;color:#fff!important}
+.section-title::before{display:none!important}
+.title-bar{display:none!important}
+.section-subtitle{display:none!important}
+.section-controls{gap:9px!important;flex:none}
+.scroll-btn{width:38px!important;height:38px!important;
+  background:rgba(255,255,255,.09)!important;border:1px solid rgba(255,255,255,.16)!important;
+  backdrop-filter:blur(14px) saturate(170%);-webkit-backdrop-filter:blur(14px) saturate(170%)}
+.scroll-btn:hover{background:rgba(255,255,255,.2)!important;transform:scale(1.06)}
+.see-all{font-size:14.5px!important;font-weight:640!important;color:rgba(255,255,255,.86)!important;
+  padding:9px 16px;border-radius:999px;background:rgba(255,255,255,.08);
+  border:1px solid rgba(255,255,255,.14);transition:background .3s ease,transform .45s var(--silk)}
+.see-all:hover{background:rgba(255,255,255,.18);opacity:1!important;transform:translateY(-1px)}
+
+/* Bigger posters / tap targets everywhere */
+.movies-row{grid-auto-columns:186px!important;gap:20px!important;padding:10px 4px 30px!important}
+.movies-row--wide{grid-auto-columns:296px!important;gap:20px!important}
+.movies-grid{grid-template-columns:repeat(auto-fill,minmax(176px,1fr))!important;gap:34px 22px!important}
+.genre-row{grid-auto-columns:292px!important;gap:18px!important;padding:10px 4px 30px!important}
+.collections-row{grid-auto-columns:clamp(252px,27vw,330px)!important;gap:18px!important;padding:10px 4px 30px!important}
+.studio-rail{grid-auto-columns:176px!important;gap:16px!important;padding:10px 4px 28px!important}
+
+/* ---------- THE CARD: poster is the card, no box ---------- */
+.movie-card,.cw-card{
+  background:transparent!important;border:0!important;box-shadow:none!important;
+  border-radius:0!important;overflow:visible!important;
+  transition:transform .55s var(--silk)!important;cursor:pointer}
+.movie-card::before,.movie-card::after{display:none!important;content:none!important}
+.movie-card:hover,.cw-card:hover{transform:translateY(-6px)!important;box-shadow:none!important;border-color:transparent!important}
+.movie-card:active,.cw-card:active{transform:scale(.965)!important;transition-duration:.16s!important}
+.card-link{display:block;border-radius:16px}
+.poster-wrap{
+  position:relative;aspect-ratio:2/3;border-radius:16px!important;overflow:hidden!important;
+  background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,.04))!important;
+  box-shadow:0 0 0 1px rgba(255,255,255,.15),0 14px 34px rgba(0,0,0,.42)!important;
+  transition:box-shadow .55s var(--silk)!important}
+.movie-card.wide .poster-wrap{aspect-ratio:16/9;border-radius:18px!important}
+.poster-wrap img,.poster-img{width:100%!important;height:100%!important;object-fit:cover!important;
+  border-radius:0!important;display:block;
+  transition:transform .8s var(--silk),opacity .4s ease!important}
+.movie-card:hover .poster-wrap,.movie-card:focus-within .poster-wrap{
+  box-shadow:0 0 0 1px rgba(255,255,255,.34),0 30px 62px rgba(0,0,0,.58),0 0 44px rgba(var(--rad1),.34)!important;
+  animation:none!important}
+.movie-card:hover .poster-img,.movie-card:focus-within .poster-img{transform:scale(1.05)}
+/* Inviting play affordance on hover (desktop): frosted circle */
+@media (hover:hover){
+  .poster-wrap::after{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;opacity:0;
+    transition:opacity .45s var(--silk);
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M8 5v14l11-7z'/%3E%3C/svg%3E") center/26px no-repeat,
+      radial-gradient(circle at center,rgba(12,12,20,.42) 0 30px,rgba(255,255,255,.22) 31px,transparent 32px),
+      linear-gradient(180deg,transparent 55%,rgba(5,5,12,.34))}
+  .movie-card:hover .poster-wrap::after,.movie-card:focus-within .poster-wrap::after{opacity:1}
+}
+/* Caption below artwork, on the radiant page — big bold SF */
+.card-caption,.movie-card .card-info,.cw-card .card-info{
+  background:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  padding:13px 3px 0!important;margin:0!important;box-sizing:border-box!important}
+.card-caption-title,.card-title,.movie-title,.cw-title{
+  font-size:16px!important;font-weight:700!important;letter-spacing:-.02em!important;
+  line-height:1.3!important;color:#fff!important;text-shadow:0 2px 14px rgba(0,0,0,.45)!important;
+  white-space:normal!important;display:-webkit-box!important;-webkit-line-clamp:2;
+  -webkit-box-orient:vertical;overflow:hidden;min-height:0!important;
+  opacity:1!important;transform:none!important;margin:0!important}
+.card-caption-meta,.card-meta,.movie-meta{
+  display:flex!important;align-items:center;gap:8px;margin:6px 0 0!important;
+  font-size:13px!important;font-weight:560!important;color:rgba(235,235,245,.78)!important;
+  white-space:nowrap;overflow:hidden;opacity:1!important;transform:none!important}
+.caption-studio{display:none!important}
+.card-genres{display:none!important}
+.caption-star{display:inline-flex;color:#ffd60a}
+.caption-star svg{width:12px;height:12px;fill:currentColor}
+.rating-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 9px 3px 7px;border-radius:999px;
+  background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.2);
+  backdrop-filter:blur(10px) saturate(170%);-webkit-backdrop-filter:blur(10px) saturate(170%);
+  color:#fff;font-weight:680;font-size:12.5px;line-height:1.25}
+.card-caption-meta .dot{width:3px;height:3px;border-radius:50%;background:rgba(255,255,255,.45);flex:none}
+/* Badges: frosted glass pills, never cheap red blocks */
+.card-flag,.top10-badge,.quality-badge,.zeus-lang-badge,.card-badge,.badge{
+  border-radius:999px!important;background:rgba(10,10,18,.52)!important;color:#fff!important;
+  border:1px solid rgba(255,255,255,.26)!important;font-weight:680!important;
+  backdrop-filter:blur(12px) saturate(170%);-webkit-backdrop-filter:blur(12px) saturate(170%);
+  box-shadow:0 8px 22px rgba(0,0,0,.35)!important}
+.card-flag{top:10px!important;left:10px!important;padding:5px 11px!important;font-size:10.5px!important;letter-spacing:.05em!important}
+.top10-badge{top:10px!important;left:10px!important;padding:6px 12px!important;display:flex;gap:6px;align-items:baseline}
+.top10-label{font-size:9px!important;letter-spacing:.14em!important;opacity:.75}
+.top10-number{font-size:16px!important;font-weight:800!important}
+.watchlist-btn{width:34px!important;height:34px!important;border-radius:50%!important;
+  background:rgba(10,10,18,.5)!important;border:1px solid rgba(255,255,255,.26)!important;
+  backdrop-filter:blur(12px) saturate(170%);-webkit-backdrop-filter:blur(12px) saturate(170%)}
+.cw-progress{height:4px!important;background:rgba(255,255,255,.22)!important}
+.cw-progress-fill{background:#fff!important;box-shadow:none!important;border-radius:0 4px 4px 0!important}
+.cw-meta-pct{color:#fff!important;font-weight:700!important}
+/* Top 10 keeps giant ranks, poster gets same premium frame */
+.ios-top10-row{gap:30px!important;padding:16px 6px 34px!important}
+.ios-top10-row .movie-card{width:216px!important;padding-left:70px}
+.ios-top10-row .movie-card:nth-child(10){width:258px!important;padding-left:112px}
+.ios-top10-row .poster-wrap{border-radius:16px!important}
+.ios-mood-row .movie-card{height:auto!important}
+
+/* ---------- Genre / collection / studio tiles: artwork tiles ---------- */
+.genre-card,.collection-card,.collections-card{
+  border:0!important;border-radius:18px!important;overflow:hidden!important;
+  box-shadow:0 0 0 1px rgba(255,255,255,.16),0 16px 38px rgba(0,0,0,.42)!important;
+  transition:transform .55s var(--silk),box-shadow .55s var(--silk)!important}
+.genre-card{aspect-ratio:16/9.4!important;padding:20px!important;align-items:flex-end!important;
+  background-image:
+    linear-gradient(180deg,transparent 34%,rgba(5,5,12,.72) 100%),
+    linear-gradient(135deg,rgba(10,10,18,.06),rgba(10,10,18,.34)),
+    var(--genre-art,none),
+    linear-gradient(135deg,var(--g1),var(--g2))!important;
+  background-size:cover!important;background-position:center 30%!important}
+.genre-card:hover,.collection-card:hover,.collections-card:hover{
+  transform:translateY(-5px)!important;
+  box-shadow:0 0 0 1px rgba(255,255,255,.32),0 28px 56px rgba(0,0,0,.55),0 0 38px rgba(var(--rad1),.3)!important;
+  filter:none!important}
+.genre-card:active,.collection-card:active{transform:scale(.97)!important}
+.genre-name,.genre-card .genre-name{font-size:21px!important;font-weight:760!important;letter-spacing:-.024em!important;
+  color:#fff!important;text-shadow:0 3px 18px rgba(0,0,0,.65)!important}
+.collection-card{aspect-ratio:16/10!important}
+.collection-card>img{transition:transform .8s var(--silk)!important}
+.collection-card:hover>img{transform:scale(1.05)!important}
+.collection-card-copy{left:20px!important;right:20px!important;bottom:17px!important;gap:4px!important}
+.collection-card-eyebrow{color:rgba(255,255,255,.72)!important;font-size:10.5px!important;letter-spacing:.14em!important}
+.collection-card-name{font-size:20px!important;font-weight:760!important;letter-spacing:-.026em!important;line-height:1.18!important}
+.collection-card-open{color:rgba(255,255,255,.85)!important;font-size:12.5px!important;font-weight:640!important}
+.collection-card[aria-expanded="true"]{box-shadow:0 0 0 2px #fff,0 24px 50px rgba(0,0,0,.5)!important}
+.studio-card{
+  background:linear-gradient(160deg,rgba(255,255,255,.11),rgba(255,255,255,.04))!important;
+  border:1px solid rgba(255,255,255,.15)!important;border-radius:18px!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 14px 32px rgba(0,0,0,.34)!important;
+  padding:16px 14px 14px!important;min-height:128px!important;
+  transition:transform .55s var(--silk),box-shadow .55s var(--silk),background .35s ease!important}
+.studio-card:hover,.studio-card[aria-expanded="true"]{
+  transform:translateY(-5px)!important;background:linear-gradient(160deg,rgba(255,255,255,.17),rgba(255,255,255,.06))!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 26px 52px rgba(0,0,0,.5),0 0 34px rgba(var(--rad1),.26)!important}
+.studio-logo-box{background:rgba(255,255,255,.94)!important;border-radius:12px!important;height:58px!important;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.05)!important}
+.studio-card-name{font-size:13.5px!important;font-weight:680!important;letter-spacing:-.01em!important;color:#fff!important}
+
+/* ---------- Cast: Apple TV circular portraits ---------- */
+.cast-row{grid-auto-columns:136px!important;gap:24px!important;padding:12px 4px 26px!important}
+.cast-card{background:transparent!important;border:0!important;box-shadow:none!important;
+  border-radius:0!important;overflow:visible!important;text-align:center!important;
+  transition:transform .55s var(--silk)!important}
+.cast-card:hover{transform:translateY(-4px)!important;box-shadow:none!important}
+.cast-photo{width:118px!important;height:118px!important;aspect-ratio:1;margin:0 auto 13px!important;
+  border-radius:50%!important;overflow:hidden!important;
+  background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.05))!important;
+  box-shadow:0 0 0 1px rgba(255,255,255,.2),0 16px 36px rgba(0,0,0,.44)!important}
+.cast-photo img{width:100%!important;height:100%!important;object-fit:cover!important;border-radius:0!important;
+  transition:transform .8s var(--silk)!important}
+.cast-card:hover .cast-photo img{transform:scale(1.06)}
+.cast-name{font-size:14.5px!important;font-weight:680!important;letter-spacing:-.014em!important;color:#fff!important;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0!important}
+.cast-character{font-size:12.5px!important;font-weight:540!important;color:rgba(235,235,245,.68)!important;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:3px 0 0!important}
+.skeleton-cast-photo{border-radius:50%!important;width:118px;height:118px;margin:0 auto 13px}
+.skeleton-card{border-radius:16px!important;border:0!important;
+  background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.04))!important;box-shadow:none!important}
+
+/* ---------- Seasons: clean glass rows ---------- */
+.seasons-row{grid-auto-columns:252px!important;gap:16px!important;padding:12px 4px 26px!important}
+.season-card{background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.04))!important;
+  border:1px solid rgba(255,255,255,.14)!important;border-radius:18px!important;padding:13px!important;gap:15px!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 14px 32px rgba(0,0,0,.32)!important;
+  transition:transform .55s var(--silk),background .35s ease,box-shadow .55s var(--silk)!important}
+.season-card:hover{transform:translateY(-4px)!important;background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.06))!important}
+.season-card.active{border-color:rgba(255,255,255,.55)!important;box-shadow:0 0 0 1px rgba(255,255,255,.55),0 18px 40px rgba(0,0,0,.42)!important}
+.season-poster{width:64px!important;border-radius:11px!important;box-shadow:0 8px 20px rgba(0,0,0,.4)}
+.season-poster img{border-radius:0!important}
+.season-name{font-size:15.5px!important;font-weight:700!important;letter-spacing:-.016em!important;color:#fff!important}
+.season-meta{font-size:12.5px!important;color:rgba(235,235,245,.7)!important;margin-top:3px}
+
+/* ---------- Catalogue explorer: organized, text off edges ---------- */
+.catalogue-disclosure{padding:24px!important;border-radius:22px!important}
+.catalogue-note{max-width:72ch}
+.catalogue-result-card{border-radius:16px!important;border:1px solid rgba(255,255,255,.14)!important;
+  background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.03))!important}
+.catalogue-result-copy{padding:14px 15px 15px!important;gap:5px!important}
+.catalogue-result-name{font-size:15px!important;font-weight:680!important}
+
+/* ---------- Footer: organized, generous padding, aligned ---------- */
+footer{padding:26px clamp(14px,3vw,34px) 30px!important;margin-top:18px!important}
+.footer-container{max-width:1320px!important;margin:0 auto!important;padding:0!important}
+.footer-grid{
+  display:grid!important;grid-template-columns:minmax(0,1.7fr) minmax(150px,.8fr) minmax(170px,.9fr)!important;
+  gap:clamp(36px,6vw,84px)!important;align-items:start!important;
+  padding:52px clamp(30px,4.5vw,58px) 44px!important;border-radius:32px!important;
+  background:linear-gradient(155deg,rgba(255,255,255,.1),rgba(255,255,255,.032))!important;
+  border:1px solid rgba(255,255,255,.15)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 30px 80px rgba(0,0,0,.42)!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.footer-brand{min-width:0}
+.footer-brand .nav-logo{display:inline-flex}
+.footer-desc{margin:20px 0 0!important;max-width:38ch!important;font-size:14.5px!important;line-height:1.68!important;
+  color:rgba(235,235,245,.78)!important}
+.footer-social{display:flex;gap:11px;margin-top:26px!important}
+.social-link{width:42px!important;height:42px!important;border-radius:50%!important;
+  background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.16)!important;color:#fff!important;
+  transition:transform .45s var(--silk),background .3s ease!important}
+.social-link:hover{background:rgba(255,255,255,.2)!important;transform:translateY(-2px)}
+.footer-col{min-width:0;padding-top:4px}
+.footer-title{font-size:12.5px!important;font-weight:740!important;letter-spacing:.13em!important;
+  text-transform:uppercase;color:rgba(255,255,255,.62)!important;margin:0 0 20px!important}
+.footer-links{margin:0!important;padding:0!important;list-style:none!important}
+.footer-links li{margin:0 0 13px!important}
+.footer-links a{font-size:15px!important;font-weight:560!important;color:rgba(255,255,255,.9)!important;
+  text-decoration:none;transition:color .25s ease,opacity .25s ease}
+.footer-links a:hover{color:#fff!important;opacity:.72}
+.footer-disclaimer{max-width:860px!important;margin:0 auto!important;padding:30px 28px 6px!important;
+  text-align:center;font-size:12.5px!important;line-height:1.7!important;color:rgba(235,235,245,.58)!important}
+.footer-bottom{max-width:1320px;margin:14px auto 0}
+.footer-bottom-inner{
+  display:flex!important;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px 28px!important;
+  padding:24px clamp(26px,4vw,44px)!important;border-radius:26px!important;
+  background:linear-gradient(155deg,rgba(255,255,255,.08),rgba(255,255,255,.026))!important;
+  border:1px solid rgba(255,255,255,.13)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 22px 56px rgba(0,0,0,.36)!important;
+  font-size:13.5px!important;color:rgba(235,235,245,.76)!important;backdrop-filter:none!important}
+.footer-legal{display:flex;align-items:center;gap:16px!important;flex-wrap:wrap}
+.footer-legal a{color:rgba(255,255,255,.88)!important;font-weight:580;text-decoration:none}
+.footer-legal a:hover{color:#fff!important;opacity:.72}
+.legal-sep{display:none!important}
+.tmdb-credit{display:inline-flex;align-items:center;gap:7px;color:rgba(235,235,245,.66)!important}
+
+/* ---------- Mobile: big tap targets, text never on edge ---------- */
+@media(max-width:760px){
+  .content-section{padding:20px 0 2px!important}
+  .content-section .container{padding:24px 20px 8px!important;border-radius:26px!important}
+  .section-title{font-size:24px!important}
+  .section-header{margin-bottom:16px!important}
+  .movies-row{grid-auto-columns:158px!important;gap:16px!important;padding:8px 2px 26px!important}
+  .movies-row--wide{grid-auto-columns:min(78vw,300px)!important}
+  .movies-grid{grid-template-columns:repeat(auto-fill,minmax(148px,1fr))!important;gap:28px 16px!important}
+  .genre-row{grid-auto-columns:min(76vw,300px)!important}
+  .collections-row{grid-auto-columns:min(78vw,310px)!important}
+  .studio-rail{grid-auto-columns:152px!important}
+  .card-caption-title{font-size:15px!important}
+  .card-caption{padding-top:11px!important}
+  .poster-wrap{border-radius:14px!important}
+  .ios-top10-row .movie-card{width:184px!important;padding-left:56px}
+  .ios-top10-row .movie-card:nth-child(10){width:220px!important;padding-left:92px}
+  .cast-row{grid-auto-columns:118px!important;gap:18px!important}
+  .cast-photo{width:104px!important;height:104px!important}
+  .footer-grid{grid-template-columns:1fr 1fr!important;gap:36px 28px!important;
+    padding:38px 28px 34px!important;border-radius:28px!important}
+  .footer-brand{grid-column:1/-1}
+  .footer-desc{max-width:46ch!important}
+  .footer-bottom-inner{justify-content:center!important;text-align:center;padding:22px 24px!important}
+  .footer-legal{justify-content:center}
+}
+@media (hover:none){
+  .movie-card:hover,.genre-card:hover,.collection-card:hover,.cast-card:hover,.studio-card:hover{transform:none!important}
+  .movie-card:hover .poster-img{transform:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .movie-card,.poster-img,.genre-card,.collection-card,.cast-card,.cast-photo img{transition:none!important}
+}
+
+/* v10.1 fixes from own screenshot inspection */
+/* Studio logos are white artwork: dark glass box, never white-on-white */
+.studio-logo-box{background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.03))!important;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)!important}
+.studio-logo{filter:drop-shadow(0 2px 10px rgba(0,0,0,.45))}
+/* Watchlist circle only on cards; detail pill keeps full width */
+.detail-actions .watchlist-btn,.watch-info-actions .watchlist-btn{
+  width:auto!important;height:auto!important;border-radius:999px!important}
+.movie-card .watchlist-btn{width:34px!important;height:34px!important}
+/* Footer brand: logo + socials visible, aligned with columns */
+.footer-brand .nav-logo{display:inline-flex!important;align-items:center;min-height:46px}
+.footer-brand .nav-logo-img{display:block!important;height:44px!important;width:auto!important;max-width:230px;object-fit:contain}
+.footer-social{display:flex!important}
+.footer-col{padding-top:10px!important}
+/* Cast character one clean line */
+.cast-name,.cast-character{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+/* Top 10 posters as big as shelf posters */
+.ios-top10-row .movie-card{width:254px!important;padding-left:76px}
+.ios-top10-row .movie-card:nth-child(10){width:300px!important;padding-left:122px}
+.ios-rank{font-size:164px!important}
+@media(max-width:760px){
+  .ios-top10-row .movie-card{width:208px!important;padding-left:60px}
+  .ios-top10-row .movie-card:nth-child(10){width:246px!important;padding-left:98px}
+  .ios-rank{font-size:124px!important}
+}
+/* Catalogue disclosure: light glass, not dark slab */
+.catalogue-disclosure,.catalogue-inspector{
+  background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.035))!important;
+  border:1px solid rgba(255,255,255,.15)!important;color:#fff!important}
+.catalogue-disclosure>summary{font-size:16px!important;font-weight:680!important;padding:4px 2px;cursor:pointer}
+@media(max-width:760px){footer{padding-bottom:118px!important}}
+/* Footer logo = navbar orb + wordmark (old bolt logo.svg retired here) */
+.footer-brand .nav-logo{gap:13px!important;text-decoration:none!important}
+.footer-brand .nav-logo-img{display:none!important}
+.footer-brand .nav-logo::before{content:"";width:40px;height:40px;border-radius:50%;flex:none;
+  background:radial-gradient(circle at 32% 28%,#fff 0,#9be7ff 26%,#5e8bff 58%,#b45cff 100%);
+  box-shadow:0 0 30px rgba(var(--rad1),.65),inset 0 -6px 14px rgba(0,0,0,.28)}
+.footer-brand .nav-logo::after{content:"L U M O R A";font-size:23px;font-weight:800;letter-spacing:.14em;color:#fff}
+.footer-brand .nav-logo{overflow:visible!important;width:auto!important;height:auto!important}
+.footer-brand .nav-logo::before{display:block!important;min-width:40px!important;width:40px!important;height:40px!important}
+.footer-brand .nav-logo::after{background:linear-gradient(92deg,#fff 20%,#dbeafe 55%,#fbcfe8 90%);
+  -webkit-background-clip:text;background-clip:text;color:transparent!important}
+.footer-brand .nav-logo::before{position:static!important;inset:auto!important;transform:none!important;opacity:1!important;animation:none!important}
+.footer-brand .nav-logo::before{-webkit-mask-image:none!important;mask-image:none!important;filter:none!important;z-index:auto!important}
+
+/* ============================================================
+   v11 — Section title identity + typography/spacing/rating
+   audit + scroll smoothness (H + V).
+   Baseline audit (headless): 590 backdrop-blur elements,
+   shelf scroll-snap ON, shelf scroll-behavior:smooth fighting
+   wheel input, ragged caption meta, repeated champagne kickers.
+   ============================================================ */
+
+/* ---------- Section titles: own glass chip + accent, cohesive ---------- */
+.zm-kicker{display:none!important} /* repeated champagne eyebrow retired */
+.section-header{align-items:center!important;margin-bottom:18px!important}
+.section-title.lum-sec-title{
+  display:flex!important;align-items:center;gap:15px;
+  font-size:29px!important;font-weight:800!important;letter-spacing:-.032em!important;
+  line-height:1.1!important;color:#fff!important;margin:0!important;min-width:0}
+.lum-sec-chip{
+  flex:none;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;color:#fff;
+  background:linear-gradient(150deg,var(--sec-a,#7d5cff),var(--sec-b,#64d2ff));
+  border:1px solid rgba(255,255,255,.42);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -10px 18px rgba(0,0,0,.18),
+    0 12px 28px rgba(0,0,0,.38),0 0 26px color-mix(in srgb,var(--sec-a,#7d5cff) 42%,transparent)}
+.lum-sec-chip svg{width:23px;height:23px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))}
+/* accent hairline trailing the title toward the controls */
+.section-title.lum-sec-title::after{
+  content:"";flex:1 1 40px;min-width:24px;height:1px;margin-left:6px;
+  background:linear-gradient(90deg,color-mix(in srgb,var(--sec-a,#7d5cff) 65%,transparent),rgba(255,255,255,.06))}
+.section-controls{margin-left:auto}
+/* Top 10 title keeps flame identity, ranks already carry the drama */
+.ios-mood-chips{margin-top:2px}
+/* Page H1s that received a chip */
+h1.lum-sec-title{font-size:34px!important}
+
+/* ---------- Spacing rhythm: one organized cadence ---------- */
+.content-section{padding:24px 0 2px!important}
+.content-section .container{padding:28px 34px 8px!important}
+.movies-row,.genre-row,.collections-row,.studio-rail,.cast-row,.seasons-row{
+  padding-top:6px!important;padding-bottom:26px!important}
+.ios-top10-row{padding-top:12px!important;padding-bottom:30px!important}
+main{padding-bottom:10px}
+
+/* ---------- Typography hierarchy ---------- */
+/* Card title: reserved 2-line block so meta/rating align shelf-wide */
+.card-caption-title,.card-title,.movie-title,.cw-title{
+  font-size:15.5px!important;font-weight:700!important;line-height:1.32!important;
+  min-height:2.64em!important}
+.movie-card.wide .card-caption-title{min-height:0!important;font-size:17px!important}
+.card-caption{padding-top:12px!important}
+.card-caption-meta,.card-meta,.movie-meta{
+  font-size:13px!important;font-weight:560!important;color:rgba(235,235,245,.72)!important;
+  font-variant-numeric:tabular-nums;min-height:22px}
+.genre-name,.genre-card .genre-name{font-size:20px!important}
+.collection-card-name{font-size:19px!important}
+.cast-name{font-size:14.5px!important}
+.season-name{font-size:15px!important}
+
+/* ---------- Rating: one placement, tiered, no per-pill blur ---------- */
+.rating-pill{
+  height:22px;padding:0 9px 0 7px!important;box-sizing:border-box;
+  background:rgba(255,255,255,.12)!important;border:1px solid rgba(255,255,255,.18)!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  font-size:12.5px!important;font-weight:700!important;font-variant-numeric:tabular-nums;
+  color:#fff!important;box-shadow:none!important}
+.caption-star{color:#ffd60a!important}
+.caption-star svg{width:12px;height:12px}
+.rating-pill.is-great{
+  background:linear-gradient(150deg,rgba(255,214,10,.28),rgba(255,159,10,.18))!important;
+  border-color:rgba(255,214,10,.5)!important;color:#ffe98a!important}
+.rating-pill.is-low{color:rgba(235,235,245,.62)!important;background:rgba(255,255,255,.07)!important}
+.rating-pill.is-low .caption-star{color:rgba(255,214,10,.55)!important}
+
+/* ---------- Scroll smoothness: kill friction + repaint ---------- */
+/* Shelves: native 1:1 scroll; buttons still animate via scrollBy smooth.
+   No snap fighting the finger/wheel, no CSS smooth lag on user input. */
+.movies-row,.genre-row,.collections-row,.studio-rail,.cast-row,.seasons-row,
+.shelf-track,.content-row,.cards-row,.movie-row,.ios-top10-row,.ios-mood-row{
+  scroll-behavior:auto!important;scroll-snap-type:none!important;
+  overscroll-behavior-x:contain;scrollbar-width:none;
+  -webkit-overflow-scrolling:touch}
+.movie-card,.genre-card,.collection-card,.cast-card,.studio-card{scroll-snap-align:none!important}
+/* Vertical: anchor jumps smooth, wheel/touch stay native */
+html{scroll-behavior:smooth;overscroll-behavior-y:none}
+/* Per-card blur was the repaint killer (590 blurred els baseline):
+   blur stays only on nav / modals / profiles / hero chrome. */
+.card-flag,.top10-badge,.quality-badge,.zeus-lang-badge,.card-badge,.badge,
+.watchlist-btn,.scroll-btn,.see-all,.ios-mood-chip,.filter-tab,.btn-glass,.ios-glass-btn{
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.card-flag,.watchlist-btn,.zeus-lang-badge{background:rgba(10,10,18,.62)!important}
+.scroll-btn,.see-all,.ios-mood-chip,.filter-tab{background:rgba(255,255,255,.1)!important}
+.btn-glass,.ios-glass-btn{background:rgba(255,255,255,.14)!important}
+/* Cheaper card paint: lighter shadow, no transition on shadow */
+.poster-wrap{box-shadow:0 0 0 1px rgba(255,255,255,.15),0 10px 26px rgba(0,0,0,.4)!important;
+  transition:none!important}
+.movie-card:hover .poster-wrap,.movie-card:focus-within .poster-wrap{
+  box-shadow:0 0 0 1px rgba(255,255,255,.34),0 22px 46px rgba(0,0,0,.52),0 0 36px rgba(var(--rad1),.3)!important}
+.movie-card,.cw-card{transition:transform .5s var(--silk)!important}
+.genre-card,.collection-card,.collections-card{
+  box-shadow:0 0 0 1px rgba(255,255,255,.16),0 12px 30px rgba(0,0,0,.4)!important}
+.studio-card,.season-card{box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 10px 26px rgba(0,0,0,.3)!important}
+/* Mood swap animation kept but short; no other ambient animation */
+.ios-mood-in{animation-duration:.45s}
+/* Images: async decode already set; avoid layout shift via aspect boxes (existing) */
+.poster-img{content-visibility:auto}
+
+@media(max-width:760px){
+  .content-section{padding:18px 0 0!important}
+  .content-section .container{padding:22px 20px 6px!important}
+  .section-header{margin-bottom:14px!important;gap:12px!important}
+  .section-title.lum-sec-title{font-size:23px!important;gap:12px}
+  .lum-sec-chip{width:38px;height:38px;border-radius:12px}
+  .lum-sec-chip svg{width:20px;height:20px}
+  .section-title.lum-sec-title::after{display:none}
+  h1.lum-sec-title{font-size:27px!important}
+  .card-caption-title{font-size:14.5px!important}
+  .movies-row,.genre-row,.collections-row,.studio-rail,.cast-row,.seasons-row{padding-bottom:22px!important}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .ios-mood-in{animation:none}
+}
+
+/* v11.1 fix from own screenshot: title text must never wrap on desktop */
+.section-heading{flex:1 1 auto!important;min-width:0!important}
+.section-title.lum-sec-title{width:100%}
+.lum-sec-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:760px){.lum-sec-text{white-space:normal}}
+
+/* v11.2 scroll paint: remaining per-item blur off; off-screen shelves
+   skip rendering until near viewport (intrinsic size remembered) */
+.studio-card,.rating-badge,input,select,textarea,.catalogue-query,.catalogue-button,
+.catalogue-disclosure,.catalogue-inspector,.back-to-top,.btn-outline{
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.content-section{content-visibility:auto;contain-intrinsic-size:auto 640px}
+@media(max-width:760px){.content-section{contain-intrinsic-size:auto 560px}}
+
+/* v11.3: content-visibility blanked bands on fast scroll (own anime
+   screenshot) — removed; blur/snap fixes carry the smoothness */
+.content-section{content-visibility:visible;contain-intrinsic-size:none}
+
+/* v11.4: restore content-visibility — audit proved it is the main
+   scroll win (mobile V 24->49fps, shelf 10.6->23.5fps headless) */
+.content-section{content-visibility:auto;contain-intrinsic-size:auto 640px}
+@media(max-width:760px){.content-section{contain-intrinsic-size:auto 560px}}
+
+/* v11.5 fix from own detail screenshot: "More Like ..." truncation —
+   heading wrapper (not .section-heading there) must take free width */
+.section-header>*:first-child{flex:1 1 auto;min-width:0}
+.lum-sec-text{flex:0 1 auto}
+
+/* v12 — Mohamed: no icons on section titles, looks cheap.
+   Clean big SF title text only: no chip, no hairline. */
+.lum-sec-chip{display:none!important}
+.section-title.lum-sec-title{gap:0!important}
+.section-title.lum-sec-title::after{content:none!important;display:none!important}
+
+/* v12.1 — premium audit + cinematic entrance (Mohamed: never cheap;
+   every tab/section/button appears smoothly, cinematically) */
+/* titles: no dark highlight slab behind text */
+.section-title,.lum-sec-text{text-shadow:none!important;background:none!important}
+.tmdb-credit svg{display:none!important} /* old bolt glyph retired */
+/* page/tab entrance */
+@keyframes lum-page-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+main{animation:lum-page-in .65s var(--silk,cubic-bezier(.22,1,.36,1)) both}
+@keyframes lum-nav-in{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
+header,.zeus-header{animation:lum-nav-in .7s var(--silk,cubic-bezier(.22,1,.36,1)) both}
+@keyframes lum-dock-in{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translate(-50%,0)}}
+/* section reveal: once, calm rise+fade like choose-profile pop.
+   Only below-fold sections get .lum-pre (JS), so no flash, no loop. */
+.lum-pre{opacity:0;transform:translateY(26px)}
+.lum-pre.lum-in{opacity:1;transform:none;
+  transition:opacity .85s cubic-bezier(.22,1,.36,1),transform .85s cubic-bezier(.22,1,.36,1)}
+/* buttons/controls inside a revealing section settle with a soft stagger */
+.lum-pre .section-controls,.lum-pre .ios-mood-chips{opacity:0;transform:translateY(10px)}
+.lum-pre.lum-in .section-controls,.lum-pre.lum-in .ios-mood-chips{opacity:1;transform:none;
+  transition:opacity .7s cubic-bezier(.22,1,.36,1) .12s,transform .7s cubic-bezier(.22,1,.36,1) .12s}
+@media (prefers-reduced-motion:reduce){
+  main,header,.zeus-header{animation:none}
+  .lum-pre,.lum-pre .section-controls,.lum-pre .ios-mood-chips{opacity:1;transform:none;transition:none}
+}
+.tmdb-credit img{display:none!important}
+
+/* ============================================================
+   v13 — Mohamed idea: section titles carry the LOGO's moving
+   colours. Same radiant palette as the orb/wordmark (cyan ->
+   violet -> pink, anchored in white for readability) flowing
+   slowly inside the title text itself. Titles only: no icons,
+   no chips, no hairline. Logo untouched.
+   ============================================================ */
+@keyframes lum-title-flow{
+  0%{background-position-x:0%}
+  50%{background-position-x:100%}
+  100%{background-position-x:0%}
+}
+@supports ((-webkit-background-clip:text) or (background-clip:text)){
+  .lum-sec-text,
+  .section-title:not(.lum-sec-title){
+    background-image:linear-gradient(100deg,
+      #ffffff 0%,
+      #eaf6ff 14%,
+      rgb(var(--rad3,100,210,255)) 30%,
+      #ffffff 46%,
+      color-mix(in srgb,rgb(var(--rad1,94,92,230)) 72%,#ffffff) 62%,
+      color-mix(in srgb,rgb(var(--rad2,255,55,95)) 66%,#ffffff) 78%,
+      #ffffff 100%)!important;
+    background-size:240% 100%!important;
+    background-position:0% 50%;
+    -webkit-background-clip:text!important;
+            background-clip:text!important;
+    -webkit-text-fill-color:transparent!important;
+    color:transparent!important;
+    text-shadow:none!important;
+    padding-bottom:.09em;margin-bottom:-.09em; /* descenders never clipped */
+    animation:lum-title-flow 16s cubic-bezier(.45,0,.55,1) infinite;
+    animation-delay:var(--lum-delay,0s);
+  }
+  /* page H1s decorated the same way, slightly richer */
+  h1.lum-sec-title .lum-sec-text{animation-duration:18s}
+}
+@media (prefers-reduced-motion:reduce){
+  .lum-sec-text,.section-title:not(.lum-sec-title){animation:none!important}
+}
+
+/* ============================================================
+   v13.1 — ONE spacing system, header -> footer, every page.
+   Mohamed: fix spacing in everything; every navbar page must
+   feel like the main interface (same radiant, buttons, decor).
+   Audit before: browse/search/settings main pad-top 172/248,
+   container pad 0/50.4 no glass, H1 34/42/62 mixed, anime hero
+   full-bleed square vs home inset rounded panel.
+   System: panel top gap 24 (18 mobile) under header, panel =
+   home section glass (28/34/34, radius 30), H1 40/30 with the
+   logo-colour flow, header block 24, grid 32/22, footer 24.
+   ============================================================ */
+:root{
+  --lum-gap:24px; --lum-panel-pad:28px 34px 34px;
+  --lum-panel-radius:30px; --lum-h1:40px;
+}
+/* --- page top: same gap under header on every navbar page --- */
+main.browse-page,main.search-page,main.settings-page{
+  padding-top:76px!important;padding-bottom:var(--lum-gap)!important}
+main.collections-page{padding-top:130px!important} /* no disclaimer flow there: panel lands at same absolute top */
+main.settings-page{padding-bottom:var(--lum-gap)!important}
+/* --- page panel = home section panel --- */
+main.browse-page>.container,main.search-page>.container{
+  background:linear-gradient(155deg,rgba(255,255,255,.085),rgba(255,255,255,.025))!important;
+  border:1px solid rgba(255,255,255,.13)!important;
+  border-radius:var(--lum-panel-radius)!important;
+  padding:var(--lum-panel-pad)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 24px 60px rgba(0,0,0,.34)!important}
+main.settings-page>.container{padding:0!important}
+/* --- page header block: one rhythm, clean title only --- */
+.zm-page-kicker{display:none!important}
+.browse-header,.search-hero,.settings-header{margin:0 0 var(--lum-gap)!important;padding:0!important}
+.browse-header h1,.search-hero h1,.settings-header h1,
+#browse-title,#genre-title,#collections-page-title,#watchlist-title{
+  font-size:var(--lum-h1)!important;font-weight:800!important;
+  letter-spacing:-.032em!important;line-height:1.08!important;margin:0!important}
+.browse-subtitle,.search-hero p,.settings-subtitle{
+  font-size:16px!important;color:rgba(235,235,245,.72)!important;margin:8px 0 0!important}
+/* page H1 carries the same moving logo colours as section titles */
+@supports ((-webkit-background-clip:text) or (background-clip:text)){
+  .browse-header h1,.search-hero h1,.settings-header h1{
+    background-image:linear-gradient(100deg,#ffffff 0%,#eaf6ff 14%,
+      rgb(var(--rad3,100,210,255)) 30%,#ffffff 46%,
+      color-mix(in srgb,rgb(var(--rad1,94,92,230)) 72%,#ffffff) 62%,
+      color-mix(in srgb,rgb(var(--rad2,255,55,95)) 66%,#ffffff) 78%,#ffffff 100%)!important;
+    background-size:240% 100%!important;
+    -webkit-background-clip:text!important;background-clip:text!important;
+    -webkit-text-fill-color:transparent!important;color:transparent!important;
+    animation:lum-title-flow 18s cubic-bezier(.45,0,.55,1) infinite}
+  .browse-header h1 .lum-sec-text,.search-hero h1 span{
+    -webkit-text-fill-color:transparent!important;color:transparent!important}
+}
+/* --- toolbar / controls: same iOS glass pills as home --- */
+.zm-toolbar,.browse-controls,.filter-tabs{gap:12px!important;margin:0 0 var(--lum-gap)!important}
+main select,.zm-select{
+  height:44px!important;border-radius:999px!important;padding:0 40px 0 18px!important;
+  background:rgba(255,255,255,.1)!important;border:1px solid rgba(255,255,255,.18)!important;
+  color:#fff!important;font-size:15px!important;font-weight:620!important}
+.collections-back,.btn-outline{
+  display:inline-flex!important;align-items:center;gap:8px;
+  border-radius:999px!important;padding:12px 22px!important;
+  background:rgba(255,255,255,.1)!important;border:1px solid rgba(255,255,255,.18)!important;
+  color:#fff!important;font-size:15px!important;font-weight:640!important;text-decoration:none!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 12px 30px rgba(0,0,0,.28)!important;
+  transition:transform .4s var(--silk),background .3s ease!important}
+.collections-back:hover,.btn-outline:hover{transform:translateY(-2px);background:rgba(255,255,255,.16)!important}
+.search-box{
+  background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.2)!important;
+  border-radius:999px!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 18px 44px rgba(0,0,0,.32)!important;
+  margin:var(--lum-gap) auto 16px!important}
+.search-input{background:transparent!important;border:none!important;box-shadow:none!important}
+.filter-tabs{justify-content:center}
+.results-count{margin:0 0 18px!important;color:rgba(235,235,245,.72)!important}
+.load-more-wrap{margin-top:28px!important;text-align:center}
+/* --- grids: one gap rhythm --- */
+.movies-grid{gap:32px 22px!important}
+.collections-grid{gap:22px!important}
+.genre-grid{gap:22px!important}
+/* --- home/anime sections: same cadence incl. Continue Watching --- */
+.content-section,.cw-section{padding:var(--lum-gap) 0 2px!important}
+.section-header{margin-bottom:18px!important}
+/* --- anime hero = home hero panel (inset, rounded, same top) --- */
+.hero:not(.home-hero){
+  width:calc(100% - clamp(24px,5vw,68px))!important;box-sizing:border-box!important;
+  margin:104px auto 8px!important;border-radius:34px!important;overflow:hidden!important;
+  border:1px solid rgba(255,255,255,.24)!important;
+  box-shadow:0 40px 110px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.18)!important;
+  min-height:min(78vh,720px)!important}
+/* --- footer: same top gap + side rhythm everywhere --- */
+footer{margin-top:var(--lum-gap)!important;padding:0 clamp(14px,3vw,43px) 34px!important}
+.footer-grid{padding:34px!important}
+@media(max-width:760px){
+  :root{--lum-gap:18px;--lum-panel-pad:22px 20px 26px;--lum-panel-radius:26px;--lum-h1:30px}
+  main.browse-page,main.search-page,main.settings-page{padding-top:106px!important}
+  main.collections-page{padding-top:176px!important}
+  .browse-header,.search-hero,.settings-header{margin-bottom:var(--lum-gap)!important}
+  .movies-grid{gap:26px 16px!important}
+  .collections-grid,.genre-grid{gap:16px!important}
+  .content-section,.cw-section{padding:var(--lum-gap) 0 0!important}
+  .section-header{margin-bottom:14px!important}
+  .hero:not(.home-hero){width:calc(100% - 20px)!important;margin-top:88px!important;border-radius:28px!important;min-height:68vh!important}
+  footer{padding:0 0 118px!important}
+  .footer-grid{padding:26px 20px!important;border-radius:26px!important}
+}
+@media (prefers-reduced-motion:reduce){
+  .browse-header h1,.search-hero h1,.settings-header h1{animation:none!important}
+}
+
+/* v13.2 fix loop from own screenshots/audit */
+.search-hero{max-width:760px;margin-left:auto!important;margin-right:auto!important;text-align:center}
+.cw-section .container{margin-top:0!important}
+
+/* v13.3 scroll stability: title colour flow runs only when the
+   title is on screen and the page is not scrolling (no repaint
+   fight with scroll, no vibration). */
+.lum-sec-text{animation-play-state:paused}
+.lum-sec-text.lum-flow-on{animation-play-state:running}
+html.lum-scrolling .lum-sec-text,html.lum-scrolling .browse-header h1,
+html.lum-scrolling .search-hero h1,html.lum-scrolling .settings-header h1{
+  animation-play-state:paused!important}
