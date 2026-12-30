@@ -15,27 +15,54 @@
   /* ---------- Dynamic radiant frosty background ---------- */
   var radiant = document.createElement('div');
   radiant.className = 'ios-radiant'; radiant.setAttribute('aria-hidden', 'true');
-  radiant.innerHTML = '<div class="ios-radiant-img"></div><div class="ios-radiant-layer on"></div><div class="ios-radiant-layer"></div>';
+  radiant.innerHTML = '<div class="ios-radiant-img"></div><div class="ios-radiant-img"></div><div class="ios-radiant-layer on"></div><div class="ios-radiant-layer"></div>';
   document.body.prepend(radiant);
   var layers = radiant.querySelectorAll('.ios-radiant-layer');
-  var imgLayer = radiant.querySelector('.ios-radiant-img');
-  var front = 0, lastArt = '';
-
-  function setRadiant(colors, art) {
-    var back = layers[1 - front];
+  var imgLayers = radiant.querySelectorAll('.ios-radiant-img');
+  var front = 0, imgFront = 0, lastArt = '';
+  /* v15: colours glide, never jump. Root --rad vars (html bg,
+     title flow, glows) are interpolated in JS because CSS
+     cannot transition gradient/custom-property colours; the
+     art image crossfades between two layers. */
+  var curCols = [[94, 92, 230], [255, 55, 95], [100, 210, 255]], radAnim = 0;
+  function parseCol(s) { return String(s).split(',').map(function (v) { return +v || 0; }); }
+  function applyCols(cols) {
     ['--rad1', '--rad2', '--rad3'].forEach(function (v, i) {
-      back.style.setProperty(v, colors[i]);
-      document.documentElement.style.setProperty(v, colors[i]);
+      var s = cols[i].map(function (n) { return Math.round(n); }).join(',');
+      document.documentElement.style.setProperty(v, s);
+      layers[0].style.setProperty(v, s); layers[1].style.setProperty(v, s);
     });
-    back.classList.add('on'); layers[front].classList.remove('on'); front = 1 - front;
-    if (art) { imgLayer.style.backgroundImage = 'url("' + art + '")'; imgLayer.classList.add('on'); }
   }
-  function boost(r, g, b) { // lift dark poster colours into radiant glow
-    var m = Math.max(r, g, b, 1), s = Math.min(2.1, 215 / m);
-    return [Math.min(255, r * s + 28), Math.min(255, g * s + 28), Math.min(255, b * s + 28)]
-      .map(function (v) { return Math.round(v); }).join(',');
+  function setRadiant(colors, art) {
+    var target = colors.map(parseCol), from = curCols.map(function (c) { return c.slice(); });
+    cancelAnimationFrame(radAnim);
+    var t0 = performance.now(), DUR = 1800;
+    (function step(t) {
+      var k = Math.min(1, (t - t0) / DUR), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      curCols = target.map(function (c, i) {
+        return c.map(function (n, j) { return from[i][j] + (n - from[i][j]) * e; });
+      });
+      applyCols(curCols);
+      if (k < 1) radAnim = requestAnimationFrame(step);
+    })(t0);
+    layers[front].classList.add('on');
+    if (art) {
+      var backImg = imgLayers[1 - imgFront];
+      backImg.style.backgroundImage = 'url("' + art + '")';
+      backImg.classList.add('on'); imgLayers[imgFront].classList.remove('on');
+      imgFront = 1 - imgFront;
+    }
+  }
+  function boost(r, g, b) { // gentle lift: movie colour, not neon
+    var m = Math.max(r, g, b, 1), s = Math.min(1.45, 175 / m);
+    var c = [r * s + 12, g * s + 12, b * s + 12], avg = (c[0] + c[1] + c[2]) / 3;
+    return c.map(function (v) { return Math.round(Math.min(255, v + (avg - v) * .28)); }).join(',');
   }
   function sampleArt(art, title) {
+    /* sample a small size, never decode the 1.7MB original;
+       radiant art layer uses w780 (blurred anyway) */
+    var small = art.replace(/\/t\/p\/(original|w1280|w780|w500)\//, '/t/p/w300/');
+    var glow = art.replace(/\/t\/p\/(original|w1280)\//, '/t/p/w780/');
     var img = new Image(); img.crossOrigin = 'anonymous';
     img.onload = function () {
       try {
@@ -58,11 +85,11 @@
           sums[z][0] += d[j] * w2; sums[z][1] += d[j + 1] * w2; sums[z][2] += d[j + 2] * w2; counts[z] += w2;
         }
         var colors = sums.map(function (s, i) { return boost(s[0] / counts[i], s[1] / counts[i], s[2] / counts[i]); });
-        setRadiant(colors, art);
-      } catch (e) { fallbackPalette(title, art); }
+        setRadiant(colors, glow);
+      } catch (e) { fallbackPalette(title, glow); }
     };
-    img.onerror = function () { fallbackPalette(title, art); };
-    img.src = art;
+    img.onerror = function () { fallbackPalette(title, glow); };
+    img.src = small;
   }
   function fallbackPalette(title, art) {
     var h = 0, t = String(title || 'zeus');
@@ -79,16 +106,26 @@
     var bd = slide && slide.querySelector('.hero-backdrop');
     var bg = bd && bd.style.backgroundImage;
     var m = bg && bg.match(/url\(["']?([^"')]+)["']?\)/);
+    if (!m) { /* detail page: sample the selected movie backdrop */
+      var art = document.getElementById('detail-backdrop') ||
+        document.querySelector('.detail-backdrop-wrap img,.detail-backdrop,#watch-info-poster-img');
+      var src = art && (art.currentSrc || art.src);
+      if (!src) { var cine = document.getElementById('cine-backdrop');
+        var cm = cine && cine.style.backgroundImage.match(/url\(["']?([^"')]+)["']?\)/);
+        if (cm) src = cm[1]; }
+      if (src && /^https:\/\/image\.tmdb\.org\//.test(src)) m = [src, src];
+    }
     if (!m || m[1] === lastArt) return;
     lastArt = m[1];
-    var title = slide.querySelector('.hero-title');
+    var title = (slide && slide.querySelector('.hero-title')) ||
+      document.querySelector('.detail-title,h1');
     sampleArt(m[1], title && title.textContent);
   }
   var heroEl = document.getElementById('hero');
   if (heroEl) {
     new MutationObserver(syncRadiant).observe(heroEl, { subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
-    syncRadiant(); setTimeout(syncRadiant, 1500); setTimeout(syncRadiant, 4000);
   }
+  syncRadiant(); setTimeout(syncRadiant, 1500); setTimeout(syncRadiant, 4000); setTimeout(syncRadiant, 8000);
 
   /* ---------- Local profiles (Netflix-style, this browser only) ---------- */
   function getProfiles() { var p = lsGet(PROFILES_KEY, []); return Array.isArray(p) ? p : []; }

@@ -1527,3 +1527,142 @@ html.lum-scrolling .search-hero h1,html.lum-scrolling .settings-header h1{
   backdrop-filter:blur(34px) saturate(185%);-webkit-backdrop-filter:blur(34px) saturate(185%)}
 .server-modal-backdrop{background:rgba(6,6,11,.52)!important;
   backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%)}
+
+/* ============================================================
+   v15 — Mohamed live verdict: scroll lagging, site too zoomed
+   in, background colour changes hard (hero + card hover).
+   Surgical: ~13% scale-down + one spacing rhythm every page,
+   FPS first (stacked full-screen blurs cut), radiant/hover
+   colour crossfades smooth. Identity/background preserved,
+   working functions untouched. No zoom hack.
+   ============================================================ */
+:root{--lum-gap:18px;--lum-panel-pad:22px 26px 26px;--lum-panel-radius:26px;--lum-h1:34px}
+html{scroll-behavior:auto} /* native scroll, no hijack feel */
+/* ---------- scale: hero ---------- */
+.hero.home-hero,.hero:not(.home-hero){min-height:min(64vh,600px)!important;border-radius:28px!important}
+.hero-title{font-size:clamp(32px,4.6vw,62px)!important;margin-bottom:12px!important}
+.hero-overview{font-size:15px!important;line-height:1.5!important;max-width:56ch}
+.hero-content{padding-bottom:76px!important}
+.detail-title{font-size:clamp(30px,4.4vw,54px)!important}
+/* ---------- scale: sections / panels / titles ---------- */
+.content-section,.cw-section{padding:var(--lum-gap) 0 2px!important}
+.content-section .container{padding:22px 26px 6px!important;border-radius:26px!important}
+.section-header{margin-bottom:14px!important;gap:16px!important}
+.section-title,.section-title.lum-sec-title{font-size:25px!important}
+.browse-header h1,.search-hero h1,.settings-header h1,
+#browse-title,#genre-title,#collections-page-title,#watchlist-title{font-size:var(--lum-h1)!important}
+.browse-subtitle,.search-hero p,.settings-subtitle{font-size:15px!important;margin-top:6px!important}
+.browse-header,.search-hero,.settings-header{margin-bottom:var(--lum-gap)!important}
+.zm-toolbar,.browse-controls,.filter-tabs{gap:10px!important;margin-bottom:var(--lum-gap)!important}
+main select,.zm-select{height:40px!important;font-size:14px!important;padding:0 36px 0 16px!important}
+.scroll-btn{width:34px!important;height:34px!important}
+.see-all{font-size:13.5px!important;padding:8px 14px!important}
+.btn,.btn-primary,.btn-glass,.btn-watchnow{padding:11px 22px!important;font-size:14.5px!important}
+/* ---------- scale: cards / shelves / grids ---------- */
+.movies-row{grid-auto-columns:164px!important;gap:16px!important;padding:6px 4px 22px!important}
+.movies-row--wide{grid-auto-columns:264px!important;gap:16px!important}
+.movies-grid{grid-template-columns:repeat(auto-fill,minmax(156px,1fr))!important;gap:26px 18px!important}
+.genre-row{grid-auto-columns:256px!important;gap:16px!important;padding:6px 4px 22px!important}
+.collections-row{grid-auto-columns:clamp(224px,24vw,288px)!important;gap:16px!important;padding:6px 4px 22px!important}
+.studio-rail{grid-auto-columns:156px!important;gap:14px!important;padding:6px 4px 22px!important}
+.cast-row{grid-auto-columns:120px!important;gap:20px!important;padding:8px 4px 22px!important}
+.cast-photo{width:104px!important;height:104px!important;margin-bottom:10px!important}
+.seasons-row{grid-auto-columns:228px!important;gap:14px!important;padding:8px 4px 22px!important}
+.ios-top10-row{gap:24px!important;padding:10px 6px 26px!important}
+.ios-top10-row .movie-card{width:224px!important;padding-left:66px}
+.ios-top10-row .movie-card:nth-child(10){width:264px!important;padding-left:106px}
+.ios-rank{font-size:140px!important}
+.card-caption{padding-top:10px!important}
+.card-caption-title,.card-title,.movie-title,.cw-title{font-size:14.5px!important;line-height:1.3!important}
+.movie-card.wide .card-caption-title{font-size:15.5px!important}
+.card-caption-meta,.card-meta,.movie-meta{font-size:12.5px!important;margin-top:5px!important}
+.genre-name,.genre-card .genre-name{font-size:18px!important}
+.collection-card-name{font-size:17px!important}
+.genre-card{padding:16px!important}
+.collection-card-copy{left:16px!important;right:16px!important;bottom:14px!important}
+.studio-card{padding:14px 12px 12px!important;min-height:112px!important}
+.studio-logo-box{height:50px!important}
+.ios-mood-chip{padding:9px 17px!important;font-size:13.5px!important}
+.ios-mood-chips{gap:8px!important;margin-bottom:14px!important}
+.collections-grid,.genre-grid{gap:18px!important}
+/* ---------- scale: nav / settings / footer / player ---------- */
+.zeus-topbar{padding:12px clamp(16px,3vw,36px) 6px!important;gap:14px!important}
+.zeus-nav-item{padding:8px 14px!important;font-size:13.5px!important}
+.settings-row{padding:12px 0!important;gap:14px!important}
+.settings-card{padding:6px 20px 12px!important}
+.settings-card-head{padding:14px 0 6px!important}
+footer{margin-top:var(--lum-gap)!important;padding:0 clamp(14px,3vw,36px) 28px!important}
+.footer-grid{padding:30px!important;gap:clamp(28px,5vw,64px)!important;border-radius:28px!important}
+.footer-desc{margin-top:16px!important;font-size:14px!important}
+.footer-social{margin-top:20px!important}
+.social-link{width:38px!important;height:38px!important}
+.footer-title{margin-bottom:16px!important}
+.footer-links li{margin-bottom:11px!important}
+.footer-links a{font-size:14.5px!important}
+.footer-disclaimer{padding:24px 24px 4px!important}
+.footer-bottom-inner{padding:20px clamp(22px,3.5vw,38px)!important;border-radius:22px!important}
+.watch-page>.container,.watch-page .container{padding-inline:clamp(14px,3vw,36px)!important}
+.movie-detail-page .movie-hero{border-radius:28px!important}
+/* ---------- FPS: cut stacked full-screen blur paint ----------
+   Legacy .zeus-bg-blur (blur32 + infinite bg animation) sat
+   under the radiant layer; it now only hosts the hover art
+   wash. Radiant stays the one approved background. */
+.zeus-bg-blur{background:none!important;filter:none!important;animation:none!important;
+  transform:none!important;opacity:1!important;transition:none!important}
+#ambient-bg,.ambient-bg{display:none!important}
+body::after{display:none!important;content:none!important} /* star dust repaint */
+.ios-radiant-layer{inset:-8%!important;filter:blur(14px) saturate(190%) brightness(1.02)!important;
+  transition:opacity 1.8s cubic-bezier(.45,0,.55,1)!important}
+.ios-radiant-img{inset:-6%!important;filter:blur(32px) saturate(160%) brightness(.74)!important;
+  transition:opacity 1.8s cubic-bezier(.45,0,.55,1)!important}
+/* hover colour: keep it, make it a slow cinematic crossfade
+   (core CSS had transition:none here = the hard jump) */
+.zeus-art-wash{inset:-6%!important;filter:blur(48px) saturate(1.15)!important;
+  transition:opacity 1.15s cubic-bezier(.45,0,.55,1)!important}
+/* chrome blur cheaper; panels/settings rows: tint, no blur */
+.zeus-navpill,.zeus-header-actions>a,.ios-profile-chip{
+  backdrop-filter:blur(18px) saturate(170%) brightness(1.08)!important;
+  -webkit-backdrop-filter:blur(18px) saturate(170%) brightness(1.08)!important}
+.settings-card,.auth-card,.collection-panel,.studio-panel,.catalogue-explorer,
+.settings-card-icon,.movie-facts,.watch-page .player-chrome-top,.watch-page .episode-controls{
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.content-section{contain-intrinsic-size:auto 540px}
+@media(max-width:760px){
+  :root{--lum-gap:14px;--lum-panel-pad:18px 16px 22px;--lum-panel-radius:22px;--lum-h1:26px}
+  .hero.home-hero,.hero:not(.home-hero){min-height:56vh!important;border-radius:24px!important}
+  .hero-title{font-size:clamp(28px,8.4vw,38px)!important}
+  .hero-overview{font-size:14px!important}
+  .hero-content{padding-bottom:60px!important}
+  .detail-title{font-size:clamp(26px,7.6vw,36px)!important}
+  .content-section .container{padding:18px 16px 4px!important;border-radius:22px!important}
+  .section-header{margin-bottom:12px!important;gap:10px!important}
+  .section-title,.section-title.lum-sec-title{font-size:21px!important}
+  .movies-row{grid-auto-columns:140px!important;gap:13px!important;padding:6px 2px 20px!important}
+  .movies-row--wide{grid-auto-columns:min(72vw,264px)!important}
+  .movies-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))!important;gap:22px 13px!important}
+  .genre-row{grid-auto-columns:min(70vw,260px)!important}
+  .collections-row{grid-auto-columns:min(72vw,272px)!important}
+  .studio-rail{grid-auto-columns:136px!important}
+  .cast-row{grid-auto-columns:106px!important;gap:16px!important}
+  .cast-photo{width:92px!important;height:92px!important}
+  .ios-top10-row .movie-card{width:186px!important;padding-left:54px}
+  .ios-top10-row .movie-card:nth-child(10){width:220px!important;padding-left:88px}
+  .ios-rank{font-size:108px!important}
+  .card-caption-title{font-size:13.5px!important}
+  .zeus-nav-item{padding:7px 11px!important;font-size:12.5px!important}
+  .settings-card{padding:4px 14px 10px!important}
+  .footer-grid{padding:24px 18px!important;gap:28px 22px!important;border-radius:22px!important}
+  .content-section{contain-intrinsic-size:auto 470px}
+}
+@media (prefers-reduced-motion:reduce){
+  .ios-radiant-layer,.ios-radiant-img,.zeus-art-wash{transition:none!important}
+}
+/* v15.1 radiant paint cheaper (profile: radiant = biggest scroll cost) */
+.ios-radiant-layer{filter:blur(10px) saturate(185%) brightness(1.02)!important}
+.ios-radiant-img{filter:blur(24px) saturate(155%) brightness(.74)!important}
+.zeus-art-wash{filter:blur(36px) saturate(1.12)!important}
+/* v15.2 hero height is height:85vh in core, min-height alone did nothing */
+.hero.home-hero,.hero:not(.home-hero){height:min(64vh,600px)!important}
+@media(max-width:760px){.hero.home-hero,.hero:not(.home-hero){height:56vh!important;min-height:430px!important}}
+/* empty Continue Watching panel never shows (no history yet) */
+.cw-section:not(:has(.cw-card)){display:none!important}
