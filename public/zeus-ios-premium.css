@@ -1452,3 +1452,78 @@ footer{margin-top:var(--lum-gap)!important;padding:0 clamp(14px,3vw,43px) 34px!i
 html.lum-scrolling .lum-sec-text,html.lum-scrolling .browse-header h1,
 html.lum-scrolling .search-hero h1,html.lum-scrolling .settings-header h1{
   animation-play-state:paused!important}
+
+/* v14 surgical fix (Mohamed 2026-12-29): Settings must open as a
+   premium glass card like choose-profile, not scroll to footer.
+   Cause: body>*:not(.ios-radiant){position:relative} outranked
+   .zeus-modal-backdrop{position:fixed}, leaving the backdrop
+   in-flow at the end of body; focus() then scrolled to it.
+   Also .zeus-glass pill radius (999px) made the card an ellipse.
+   Restore only the modal backdrop/card — nothing else. */
+.zeus-modal-backdrop{position:fixed!important;inset:0!important;z-index:10000!important}
+.zeus-modal.zeus-glass{border-radius:36px!important}
+
+/* v14 audit fix: back-to-top lost position:fixed to the same
+   body>* rule as the modal backdrop — restore only that. */
+.back-to-top{position:fixed!important}
+
+/* v14 detail hero (Mohamed: all black, picture in middle — make it
+   matchy-matchy with main interface): inset rounded radiant panel
+   like home hero, brighter artwork, radiant-tinted veil instead
+   of black, glass facts card. Design only. */
+.movie-detail-page .movie-hero{
+  width:calc(100% - 40px);margin:18px auto 0;border-radius:34px;
+  border:1px solid rgba(255,255,255,.20);overflow:hidden;
+  box-shadow:0 40px 110px rgba(0,0,0,.55),0 0 90px rgba(var(--rad1),.30),inset 0 1px 0 rgba(255,255,255,.25)}
+.movie-detail-page .detail-backdrop{filter:saturate(1.18) brightness(1.04)!important}
+.movie-detail-page .detail-backdrop-wrap::after{
+  background:
+    radial-gradient(60% 80% at 85% 10%,rgba(var(--rad2),.28),transparent 60%),
+    radial-gradient(55% 75% at 8% 90%,rgba(var(--rad1),.30),transparent 62%),
+    linear-gradient(90deg,rgba(6,6,12,.74) 0%,rgba(6,6,12,.42) 42%,rgba(6,6,12,.10) 72%,rgba(6,6,12,.22) 100%),
+    linear-gradient(180deg,rgba(6,6,12,.16) 0%,transparent 34%,rgba(6,6,12,.38) 100%)!important}
+.movie-facts{background:linear-gradient(160deg,rgba(255,255,255,.13),rgba(255,255,255,.04))!important;
+  border:1px solid rgba(255,255,255,.22)!important;border-radius:26px!important;
+  backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%)}
+@media (max-width:760px){
+  .movie-detail-page .movie-hero{width:calc(100% - 20px);margin-top:12px;border-radius:28px}
+  .movie-detail-page .detail-backdrop-wrap::after{
+    background:
+      radial-gradient(70% 60% at 85% 8%,rgba(var(--rad2),.30),transparent 62%),
+      linear-gradient(180deg,rgba(6,6,12,.20) 0%,rgba(6,6,12,.34) 42%,rgba(6,6,12,.72) 100%)!important}
+}
+
+/* v14 player page (Mohamed: still old version, everything feel
+   LUMORA): radiant background shows, glass chrome/buttons,
+   rounded glowing player shell. No blur over the iframe itself
+   (scroll/FPS), design only — playback untouched. */
+.watch-page{background:transparent!important}
+.watch-page .player-shell{border-radius:28px!important;overflow:hidden;
+  border:1px solid rgba(255,255,255,.20)!important;
+  box-shadow:0 40px 110px rgba(0,0,0,.60),0 0 90px rgba(var(--rad1),.28),inset 0 1px 0 rgba(255,255,255,.22)!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.watch-page .player-chrome-top,.watch-page .episode-controls{
+  background:linear-gradient(160deg,rgba(255,255,255,.11),rgba(255,255,255,.035))!important;
+  border:1px solid rgba(255,255,255,.17)!important;border-radius:24px!important;
+  backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%)}
+.watch-page .chrome-btn,.watch-page .ep-nav-btn,.watch-page .episode-trigger{
+  background:rgba(255,255,255,.12)!important;border:1px solid rgba(255,255,255,.20)!important;
+  border-radius:999px!important;color:#fff!important;font-weight:660!important;
+  transition:transform .45s var(--silk),background .35s ease!important}
+.watch-page .chrome-btn:hover,.watch-page .ep-nav-btn:hover,.watch-page .episode-trigger:hover{
+  background:rgba(255,255,255,.22)!important;transform:translateY(-1px)}
+.watch-page .chrome-btn:active,.watch-page .ep-nav-btn:active{transform:scale(.96)!important}
+.watch-page .server-group,.watch-page .episode-picker{
+  background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.03))!important;
+  border:1px solid rgba(255,255,255,.16)!important;border-radius:24px!important}
+.watch-page .content-section{content-visibility:auto;contain-intrinsic-size:auto 600px}
+
+/* v14 player audit: Servers modal lost position:fixed to the
+   same body>* rule (opened in-flow, off-screen). Restore fixed
+   + premium glass panel like Settings card. */
+.server-modal{position:fixed!important;inset:0!important;z-index:10001!important}
+.server-modal-panel{background:linear-gradient(160deg,rgba(42,42,58,.78),rgba(16,16,24,.82))!important;
+  border:1px solid rgba(255,255,255,.20)!important;border-radius:30px!important;
+  backdrop-filter:blur(34px) saturate(185%);-webkit-backdrop-filter:blur(34px) saturate(185%)}
+.server-modal-backdrop{background:rgba(6,6,11,.52)!important;
+  backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%)}
