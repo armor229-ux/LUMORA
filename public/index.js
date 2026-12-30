@@ -556,10 +556,13 @@ function heroArtwork(item) {
 function heroOverviewText(text) {
   const clean = (text || '').trim();
   if (!clean) return 'No description available.';
-  if (clean.length <= 200) return clean;
-  const cut = clean.slice(0, 200);
+  /* v21 reference: one short tagline sentence */
+  const first = clean.match(/^[^.!?]+[.!?]/);
+  if (first && first[0].length <= 110) return first[0].trim();
+  if (clean.length <= 95) return clean;
+  const cut = clean.slice(0, 95);
   const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
-  if (end > 80) return cut.slice(0, end + 1);
+  if (end > 40) return cut.slice(0, end + 1);
   return cut.replace(/\s+\S*$/, '') + '…';
 }
 
@@ -576,26 +579,37 @@ function renderHeroSlides() {
 
   const slidesHtml = heroSlides.map((item, index) => {
     const title = getMediaTitle(item);
-    const year = getMediaYear(item);
     const rating = Number.isFinite(item.vote_average) && item.vote_average > 0 ? item.vote_average.toFixed(1) : '';
-    const studio = getProductionName(item);
     const overview = heroOverviewText(item.overview);
+    /* v21 reference clone: first word white, rest violet */
+    const words = title.split(/\s+/).filter(Boolean);
+    const titleHtml = words.length > 1
+      ? `<span class="hero-title-a">${escapeHtml(words[0])}</span> <span class="hero-title-b">${escapeHtml(words.slice(1).join(' '))}</span>`
+      : `<span class="hero-title-a">${escapeHtml(title)}</span>`;
+    const genreNames = (Array.isArray(item.genre_ids) ? item.genre_ids : [])
+      .map((id) => GENRE_MAP[id] || (typeof TV_GENRE_NAMES !== 'undefined' ? TV_GENRE_NAMES[id] : null))
+      .filter(Boolean).slice(0, 3)
+      .map((g) => g === 'Science Fiction' ? 'Sci-Fi' : g);
+    const inList = typeof isInWatchlist === 'function' && isInWatchlist(item.id, getMediaType(item));
     return `
       <div class="hero-slide ${index === 0 ? 'active' : ''}" aria-hidden="${index !== 0}" ${index === 0 ? '' : 'inert'}>
         <div class="hero-backdrop"></div>
         <div class="hero-trailer" aria-hidden="true"></div>
         <div class="hero-overlay"></div>
         <div class="hero-content"><div class="container"><div class="hero-text">
-          <h1 class="hero-title">${escapeHtml(title)}</h1>
-          <div class="hero-meta">
-            ${rating ? `<span class="rating-badge"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg><span>${rating}</span></span>` : ''}
-            ${year !== 'N/A' ? `<span>${escapeHtml(year)}</span>` : ''}
-            <span class="hero-studio" ${studio ? '' : 'hidden'}>${escapeHtml(studio)}</span>
-          </div>
+          <span class="hero-trending"><span aria-hidden="true">🔥</span> Trending Now</span>
+          <h1 class="hero-title">${titleHtml}</h1>
           <p class="hero-overview">${escapeHtml(overview)}</p>
+          <div class="hero-meta">
+            ${rating ? `<span class="hero-rating"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>${rating}/10</span>` : ''}
+            <span class="hero-runtime" hidden></span>
+            <span class="hero-cert" hidden></span>
+            ${genreNames.length ? `<span class="hero-genres">${escapeHtml(genreNames.join(' • '))}</span>` : ''}
+          </div>
           <div class="hero-buttons">
-            <a class="btn btn-primary btn-watchnow" href="${getWatchHref(item)}"><svg class="btn-watchnow-bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4.5 13.5h5.2L8.6 22l8.9-11.8h-5.4L13 2z"/></svg>Play Now</a>
-            <a class="btn btn-glass" href="${getMediaHref(item)}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 7h2v2h2v2h-2v2h-2v-2H9V9h2V7zm7 3c0 4-3.1 7.4-7 8.9-3.9-1.5-7-4.9-7-8.9V6l7-3 7 3v4z"/></svg>More Details</a>
+            <a class="btn btn-primary btn-watchnow" href="${getWatchHref(item)}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Watch Now</a>
+            <a class="btn btn-glass" href="${getMediaHref(item)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5" stroke-linecap="round"/><circle cx="12" cy="8" r="1" fill="currentColor" stroke="none"/></svg>More Info</a>
+            <button class="btn btn-glass hero-add-btn${inList ? ' in-list' : ''}" type="button" data-hero-add="${index}" aria-label="${inList ? 'Remove from' : 'Add to'} My List" aria-pressed="${inList}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
           </div>
         </div></div></div>
       </div>`;
@@ -624,6 +638,17 @@ function renderHeroSlides() {
     btn.querySelector('.icon-play').style.display = heroPaused ? '' : 'none';
     if (heroPaused) stopAutoSlide(); else startAutoSlide();
   });
+  hero.querySelectorAll('[data-hero-add]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const item = heroSlides[Number(btn.getAttribute('data-hero-add'))];
+      if (!item || typeof toggleWatchlist !== 'function') return;
+      toggleWatchlist(item);
+      const now = typeof isInWatchlist === 'function' && isInWatchlist(item.id, getMediaType(item));
+      btn.classList.toggle('in-list', now);
+      btn.setAttribute('aria-pressed', String(now));
+      btn.setAttribute('aria-label', (now ? 'Remove from' : 'Add to') + ' My List');
+    });
+  });
   setHeroArtwork(0);
   preloadNextHeroArtwork();
   loadHeroStudio(heroSlides[0], $$('.hero-slide', hero)[0]);
@@ -649,14 +674,28 @@ function preloadNextHeroArtwork() {
 // asynchronously, using TMDB's existing details endpoint; never delay
 // display and never issue a request per card.
 function loadHeroStudio(item, slide) {
-  if (!item || !slide || getProductionName(item)) return;
+  if (!item || !slide) return;
   const type = getMediaType(item) === 'tv' ? 'tv' : 'movie';
-  fetchFromTMDB(`/${type}/${item.id}`).then((detail) => {
-    const studio = getProductionName(detail);
-    const field = slide.querySelector('.hero-studio');
-    if (!studio || !field || !slide.isConnected) return;
-    field.textContent = studio;
-    field.hidden = false;
+  const append = type === 'movie' ? { append_to_response: 'release_dates' } : { append_to_response: 'content_ratings' };
+  fetchFromTMDB(`/${type}/${item.id}`, append).then((detail) => {
+    if (!slide.isConnected) return;
+    const runtime = detail.runtime || (Array.isArray(detail.episode_run_time) ? detail.episode_run_time[0] : 0);
+    const rt = slide.querySelector('.hero-runtime');
+    if (rt && runtime) {
+      rt.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2" stroke-linecap="round"/></svg>' + runtime + ' min';
+      rt.hidden = false;
+    }
+    let cert = '';
+    if (type === 'movie' && detail.release_dates && Array.isArray(detail.release_dates.results)) {
+      const us = detail.release_dates.results.find((r) => r.iso_3166_1 === 'US');
+      const entry = us && (us.release_dates || []).find((d) => d.certification);
+      cert = entry ? entry.certification : '';
+    } else if (detail.content_ratings && Array.isArray(detail.content_ratings.results)) {
+      const us = detail.content_ratings.results.find((r) => r.iso_3166_1 === 'US');
+      cert = us ? us.rating : '';
+    }
+    const ce = slide.querySelector('.hero-cert');
+    if (ce && cert) { ce.textContent = cert; ce.hidden = false; }
   }).catch(() => {});
 }
 

@@ -1138,3 +1138,165 @@
     if (!e.target.closest || !e.target.closest('.search-box')) box.hidden = true;
   });
 })();
+
+/* ============================================================
+   v21 — IDENTICAL clone of Mohamed's approved screenshot.
+   Nav restructure, section reorder (Studio -> Popular under
+   hero), studio heading, popular landscape card overlays.
+   Playback/search/settings/profiles logic untouched.
+   ============================================================ */
+(function () {
+  'use strict';
+  var ICONS = {
+    home: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l9 8h-3v9a1 1 0 0 1-1 1h-4v-6h-2v6H7a1 1 0 0 1-1-1v-9H3z"/></svg>',
+    movies: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.6"/><circle cx="12" cy="6.2" r="1.5"/><circle cx="17" cy="15" r="1.5"/><circle cx="7" cy="15" r="1.5"/></svg>',
+    series: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8.5 3.5L12 7l3.5-3.5"/></svg>',
+    categories: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.8"/><rect x="13" y="4" width="7" height="7" rx="1.8"/><rect x="4" y="13" width="7" height="7" rx="1.8"/><rect x="13" y="13" width="7" height="7" rx="1.8"/></svg>'
+  };
+  function navClone() {
+    var bar = document.querySelector('.zeus-topbar');
+    if (!bar || bar.classList.contains('lum21-nav')) return;
+    bar.classList.add('lum21-nav');
+    var pill = bar.querySelector('.zeus-navpill');
+    var actions = bar.querySelector('.zeus-header-actions');
+    if (pill) {
+      pill.querySelectorAll('.zeus-nav-item').forEach(function (a) {
+        var key = a.getAttribute('data-nav-icon');
+        if (ICONS[key] && !a.querySelector('.lum21-nav-ico')) {
+          var s = document.createElement('span');
+          s.className = 'lum21-nav-ico'; s.innerHTML = ICONS[key];
+          a.prepend(s);
+        }
+        if (key === 'mylist') a.classList.add('lum21-nav-mylist');
+        if (key === 'search') a.classList.add('lum21-nav-searchitem');
+      });
+      /* divider + search pill (real form -> search.html?query=) */
+      var wrap = document.createElement('div');
+      wrap.className = 'lum21-nav-mid';
+      pill.parentNode.insertBefore(wrap, pill);
+      wrap.appendChild(pill);
+      var div = document.createElement('span');
+      div.className = 'lum21-nav-divider'; div.setAttribute('aria-hidden', 'true');
+      var form = document.createElement('form');
+      form.className = 'lum21-search-pill';
+      form.setAttribute('action', 'search.html'); form.setAttribute('method', 'get');
+      form.setAttribute('role', 'search');
+      form.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>' +
+        '<input type="search" name="query" placeholder="Search..." aria-label="Search titles" autocomplete="off">';
+      wrap.append(div, form);
+    }
+    if (actions && !actions.querySelector('.lum21-theme-pill')) {
+      var theme = document.createElement('button');
+      theme.type = 'button'; theme.className = 'lum21-theme-pill';
+      theme.setAttribute('aria-label', 'Toggle light and dark theme');
+      theme.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5 5l1.7 1.7M17.3 17.3L19 19M19 5l-1.7 1.7M6.7 17.3L5 19"/></svg>' +
+        '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 1 0 11 11z"/></svg>';
+      theme.addEventListener('click', function () {
+        var root = document.documentElement;
+        var next = root.getAttribute('data-theme') === 'bright' ? 'dark' : 'bright';
+        root.setAttribute('data-theme', next);
+        try {
+          var saved = JSON.parse(localStorage.getItem('zeus_settings') || '{}');
+          saved.theme = next;
+          localStorage.setItem('zeus_settings', JSON.stringify(saved));
+        } catch (e) {}
+        window.dispatchEvent(new CustomEvent('zeus-theme-change', { detail: { theme: next } }));
+      });
+      actions.prepend(theme);
+      var chev = document.createElement('span');
+      chev.className = 'lum21-profile-chev'; chev.setAttribute('aria-hidden', 'true');
+      chev.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>';
+      actions.appendChild(chev);
+    }
+  }
+  navClone();
+
+  /* Settings + My List stay reachable from the profile picker
+     (reference nav has no gear / My List on desktop). */
+  new MutationObserver(function () {
+    var acts = document.querySelector('.ios-profiles-actions');
+    if (!acts || acts.querySelector('.lum21-picker-links')) return;
+    var span = document.createElement('span');
+    span.className = 'lum21-picker-links';
+    span.innerHTML = '<a class="ios-glass-btn" href="watchlist.html">My List</a> ' +
+      '<a class="ios-glass-btn" href="settings.html">Settings</a>';
+    acts.appendChild(span);
+  }).observe(document.body, { childList: true, subtree: true });
+
+  /* Disclaimer: keep, but only after scrolling past the hero
+     (reference first screen is clean). */
+  var banner = document.getElementById('disclaimer-banner');
+  if (banner) {
+    var onScroll = function () {
+      banner.classList.toggle('lum21-show', window.scrollY > innerHeight * 0.85);
+    };
+    addEventListener('scroll', onScroll, { passive: true }); onScroll();
+  }
+
+  if (!document.querySelector('.home-hero')) return;
+
+  /* ---- Homepage order: hero -> Studio Network -> Popular ---- */
+  function reorder() {
+    var main = document.getElementById('main-content');
+    var studios = document.getElementById('section-studios');
+    var popular = document.querySelector('[aria-labelledby="popular-title"]');
+    if (!main || !studios || !popular) return;
+    if (main.firstElementChild !== studios) main.prepend(studios);
+    if (studios.nextElementSibling !== popular) studios.after(popular);
+    studios.classList.add('lum21-studio');
+    popular.classList.add('lum21-popular');
+  }
+  reorder();
+  /* studios.js re-places its section on DOMContentLoaded + when
+     Continue Watching toggles — keep reference order winning. */
+  document.addEventListener('DOMContentLoaded', reorder);
+  [300, 900, 2000, 4000].forEach(function (t) { setTimeout(reorder, t); });
+  var resume = document.getElementById('section-continue');
+  if (resume && window.MutationObserver) {
+    new MutationObserver(function () { setTimeout(reorder, 0); })
+      .observe(resume, { attributes: true, attributeFilter: ['hidden'] });
+  }
+
+  /* Studio heading -> reference star + Studio Network + sub */
+  function studioHead() {
+    var sec = document.getElementById('section-studios');
+    if (!sec || sec.querySelector('.lum21-studio-head')) return;
+    var head = sec.querySelector('.section-header');
+    if (!head) return;
+    var h = document.createElement('div');
+    h.className = 'lum21-studio-head';
+    h.innerHTML = '<span class="lum21-studio-star" aria-hidden="true">' +
+      '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg></span>' +
+      '<span class="lum21-studio-text"><strong>Studio Network</strong>' +
+      '<small>World-class studios, premium content.</small></span>';
+    head.prepend(h);
+  }
+  studioHead(); setTimeout(studioHead, 800);
+
+  /* Popular subtitle -> reference copy */
+  var popSub = document.querySelector('[aria-labelledby="popular-title"] .section-subtitle');
+  if (popSub) popSub.textContent = 'Most watched this week';
+
+  /* Popular cards: play circle + star rating overlay (reference),
+     caption hidden by CSS. Cards render async — observe row. */
+  function decoratePopular() {
+    document.querySelectorAll('#popular-row .movie-card:not(.lum21-card)').forEach(function (card) {
+      card.classList.add('lum21-card');
+      var wrap = card.querySelector('.poster-wrap');
+      if (!wrap) return;
+      var ratingEl = card.querySelector('.rating-pill');
+      var rating = ratingEl ? ratingEl.textContent.replace(/\s+/g, ' ').trim() : '';
+      var ov = document.createElement('span');
+      ov.className = 'lum21-card-ov';
+      ov.innerHTML = '<span class="lum21-card-play" aria-hidden="true">' +
+        '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>' +
+        (rating ? '<span class="lum21-card-rating"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>' + rating + '</span>' : '');
+      wrap.appendChild(ov);
+    });
+  }
+  var row = document.getElementById('popular-row');
+  if (row) {
+    decoratePopular();
+    new MutationObserver(decoratePopular).observe(row, { childList: true });
+  }
+})();
