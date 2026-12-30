@@ -2665,3 +2665,22 @@ html body .zeus-topbar .lum21-nav-ico{display:inline-flex!important}
 .home-hero .hero-meta>*:nth-child(n+5){display:none!important}
 .home-hero .btn-watchnow svg:first-of-type{display:none!important}
 @media(min-width:1024px){.home-hero .hero-arrow{display:grid!important;opacity:1!important;visibility:visible!important}}
+
+/* v23 fidelity+perf layer */
+@media(min-width:1024px){
+ html body .zeus-topbar .lum21-nav-ico{display:inline-flex!important;width:19px;height:19px;margin-right:8px;vertical-align:-3px}
+ html body .home-hero .hero-title{color:#fff!important;opacity:1!important}
+ html body .home-hero .hero-title .hero-title-a{color:#fff!important;-webkit-text-fill-color:#fff!important}
+ html body .home-hero .hero-title .hero-title-b{color:#a855f7!important;-webkit-text-fill-color:#a855f7!important}
+ html body .home-hero .hero-overview{color:rgba(255,255,255,.92)!important;max-width:34vw}
+ .lum21-popular .section-title{margin-left:14px!important}
+ .lum21-popular .section-subtitle{display:block!important;margin:4px 0 0 14px!important;color:rgba(255,255,255,.66)!important;font-size:14px!important}
+ .lum21-studio .studio-logo{max-height:2.6vw!important}
+ .z-word{font-size:31px!important;letter-spacing:-.02em!important}
+}
+
+@media(min-width:1024px){
+ html body .zeus-topbar .lum21-nav-ico svg{width:19px!important;height:19px!important;display:block!important}
+ html body .lum21-popular .section-subtitle{display:block!important}
+ html body .lum21-popular .section-title{padding-left:16px!important;margin-left:0!important}
+}

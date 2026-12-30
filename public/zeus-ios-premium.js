@@ -1300,3 +1300,7 @@
     new MutationObserver(decoratePopular).observe(row, { childList: true });
   }
 })();
+
+/* lum23-wordmark */ document.querySelectorAll('.z-word').forEach(e=>{if(e.textContent.trim()==='LUMORA')e.textContent='Lumora'});
+
+/* lum23-subtitle */ document.querySelectorAll('.lum21-popular .section-subtitle').forEach(e=>e.textContent='Most watched this week');

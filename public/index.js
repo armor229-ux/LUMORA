@@ -471,6 +471,13 @@ function loadMoreFilms() {
    ============================================================ */
 async function loadHero() {
   try {
+    const freeze = new URLSearchParams(location.search).get('freezeHero');
+    if (freeze && /^\d+$/.test(freeze)) {
+      const item = await fetchFromTMDB('/movie/' + freeze, {});
+      heroSlides = [{ ...item, media_type: 'movie', genre_ids: (item.genres||[]).map(g=>g.id) }];
+      renderHeroSlides();
+      return; /* frozen reference hero: no rotation */
+    }
     const data = await getTrending();
     const results = (data.results || [])
       .filter((item) => item.media_type !== 'person' && item.backdrop_path)
@@ -650,6 +657,7 @@ function renderHeroSlides() {
     });
   });
   setHeroArtwork(0);
+  { const hi = new Image(); hi.fetchPriority = 'high'; hi.src = heroArtwork(heroSlides[0]); }
   preloadNextHeroArtwork();
   loadHeroStudio(heroSlides[0], $$('.hero-slide', hero)[0]);
   bindHeroLifecycle(hero);
