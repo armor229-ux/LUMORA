@@ -47,7 +47,7 @@
 
 
   <!-- Styles -->
-  <link rel="stylesheet" href="zeus-core.min.css?v=13">
+  <link rel="stylesheet" href="lumora-bundle.css?v=1">
 
   <!-- First-visit intro: returning visitors skip the overlay before first paint -->
   <script>
@@ -86,11 +86,9 @@
   </script>
   <!-- Subtitle colour + timing preferences (saved locally, applied globally) -->
   <script src="subtitle-prefs.js?v=1.4" defer></script>
-  <link rel="stylesheet" href="zeus-sections.min.css?v=8">
-  <link rel="stylesheet" href="zeus-flagship.css?v=1">
-  <link rel="stylesheet" href="zeus-master.css?v=1">
   <script src="zeus-theme.js?v=7"></script>
-  <link rel="stylesheet" href="zeus-ios-premium.css?v=19">
+  
+<style>/*v18 critical: dock never pops from top*/@media(max-width:760px){.zeus-topbar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;filter:none!important;transform:none!important }html body .zeus-topbar .zeus-navpill,html:has(.home-hero) body .zeus-topbar .zeus-navpill{position:fixed!important;top:auto!important;bottom:calc(12px + env(safe-area-inset-bottom))!important;left:50%!important;transform:translateX(-50%)!important;z-index:9998!important;max-width:calc(100vw - 16px)!important}}</style>
 </head>
 <body>
 
@@ -406,7 +404,7 @@
           <div class="collection-panel-header">
             <div>
               <p class="collection-panel-kicker">Selected collection</p>
-              <h3 id="collection-panel-title"></h3>
+              <h3 id="collection-panel-title">Collection</h3>
             </div>
             <button class="collection-close" id="collection-close" type="button">Close</button>
           </div>
@@ -437,7 +435,7 @@
           <div class="studio-panel-head">
             <div class="studio-panel-title-wrap">
               <p class="studio-panel-overline">Productions</p>
-              <h3 id="studio-panel-title" tabindex="-1"></h3>
+              <h3 id="studio-panel-title" tabindex="-1">Studio</h3>
             </div>
             <div class="studio-panel-actions">
               <label class="studio-filter">Show <select id="studio-media-filter" aria-label="Production type"></select></label>
@@ -586,7 +584,7 @@
           <button class="catalogue-button catalogue-more" id="catalogue-more" type="button" hidden>Load more</button>
           <section class="catalogue-inspector" id="catalogue-inspector" aria-labelledby="catalogue-inspector-title" hidden>
             <div class="catalogue-panel-heading">
-              <h3 id="catalogue-inspector-title" tabindex="-1"></h3>
+              <h3 id="catalogue-inspector-title" tabindex="-1">Catalogue</h3>
               <button class="catalogue-button" id="catalogue-inspector-close" type="button">Close</button>
             </div>
             <div id="catalogue-inspector-body"></div>
@@ -710,15 +708,15 @@
   </button>
 
   <!-- Scripts -->
-  <script src="config.js?v=2.9"></script>
-  <script src="api.js?v=2.22"></script>
-  <script src="watchlist.js?v=2.7"></script>
-  <script src="continue-watching.js?v=1.3"></script>
+  <script src="config.js?v=2.9" defer></script>
+  <script src="api.js?v=2.24" defer></script>
+  <script src="watchlist.js?v=2.7" defer></script>
+  <script src="continue-watching.js?v=1.3" defer></script>
   <script src="genre-cards.js?v=1" defer></script>
   <script src="collections.js?v=1" defer></script>
-  <script src="studios.js?v=1" defer></script>
+  <script src="studios.js?v=2" defer></script>
   <script src="catalog-browse.js?v=2" defer></script>
-  <script src="index.js?v=2.19"></script>
+  <script src="index.js?v=2.22" defer></script>
   <script src="auth.js?v=3.1" defer></script>
   <script src="library.js?v=3.1" defer></script>
   <script src="header-autohide.js?v=2.3" defer></script>
@@ -728,6 +726,6 @@
   <script src="https://pl31074980.profitableratecpmnetwork.com/53/a6/6e/53a66e7f76455d567a95800c6705deda.js"></script>
   <script src="zeus-master.js?v=1" defer></script>
   <div class="ios-preview-badge" aria-hidden="true">iOS PREVIEW</div>
-  <script src="zeus-ios-premium.js?v=19" defer></script>
+  <script src="zeus-ios-premium.js?v=28" defer></script>
 </body>
 </html>
