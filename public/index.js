@@ -10,7 +10,11 @@
    STATE
    ============================================================ */
 let heroSlides = [];
-const HERO_BACKDROP_SIZE = 'original'; // TMDB's source artwork, without an upscaling service
+/* v16 perf: 'original' hero art was 0.5–1.1MB per slide (2.1MB of
+   3.3MB initial images) and a multi-megapixel decode/paint on every
+   slide change. w1280 (w780 on phones) is the config standard and
+   indistinguishable under the cinematic veil. */
+const HERO_BACKDROP_SIZE = (window.matchMedia && matchMedia('(max-width:760px)').matches) ? 'w780' : 'w1280';
 let heroPreload = null;
 let heroHovered = false;
 let heroFocused = false;

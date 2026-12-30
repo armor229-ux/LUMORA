@@ -24,28 +24,29 @@
      title flow, glows) are interpolated in JS because CSS
      cannot transition gradient/custom-property colours; the
      art image crossfades between two layers. */
-  var curCols = [[94, 92, 230], [255, 55, 95], [100, 210, 255]], radAnim = 0;
-  function parseCol(s) { return String(s).split(',').map(function (v) { return +v || 0; }); }
-  function applyCols(cols) {
-    ['--rad1', '--rad2', '--rad3'].forEach(function (v, i) {
-      var s = cols[i].map(function (n) { return Math.round(n); }).join(',');
-      document.documentElement.style.setProperty(v, s);
-      layers[0].style.setProperty(v, s); layers[1].style.setProperty(v, s);
-    });
-  }
+  /* v16 perf root fix: the old glide wrote --rad1/2/3 on <html>
+     every animation frame for 1.8s. Every title/panel/switch using
+     var(--rad*) was style-invalidated + repainted each frame —
+     during hero rotation AND while scrolling below. Now the two
+     gradient layers crossfade by OPACITY only (compositor work,
+     zero repaint): target colours go on the back layer, it fades
+     in over the front. <html> vars (titles/switches) update ONCE,
+     mid-fade, so the whole-page recalc happens a single time. */
+  var radTimer = 0;
   function setRadiant(colors, art) {
-    var target = colors.map(parseCol), from = curCols.map(function (c) { return c.slice(); });
-    cancelAnimationFrame(radAnim);
-    var t0 = performance.now(), DUR = 1800;
-    (function step(t) {
-      var k = Math.min(1, (t - t0) / DUR), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-      curCols = target.map(function (c, i) {
-        return c.map(function (n, j) { return from[i][j] + (n - from[i][j]) * e; });
+    var back = layers[1 - front];
+    ['--rad1', '--rad2', '--rad3'].forEach(function (v, i) {
+      back.style.setProperty(v, colors[i]);
+    });
+    back.classList.add('on');
+    layers[front].classList.remove('on');
+    front = 1 - front;
+    clearTimeout(radTimer);
+    radTimer = setTimeout(function () {
+      ['--rad1', '--rad2', '--rad3'].forEach(function (v, i) {
+        document.documentElement.style.setProperty(v, colors[i]);
       });
-      applyCols(curCols);
-      if (k < 1) radAnim = requestAnimationFrame(step);
-    })(t0);
-    layers[front].classList.add('on');
+    }, 900);
     if (art) {
       var backImg = imgLayers[1 - imgFront];
       backImg.style.backgroundImage = 'url("' + art + '")';
@@ -53,31 +54,28 @@
       imgFront = 1 - imgFront;
     }
   }
-  function boost(r, g, b) { // gentle lift: movie colour, not neon
-    var m = Math.max(r, g, b, 1), s = Math.min(1.45, 175 / m);
-    var c = [r * s + 12, g * s + 12, b * s + 12], avg = (c[0] + c[1] + c[2]) / 3;
-    return c.map(function (v) { return Math.round(Math.min(255, v + (avg - v) * .28)); }).join(',');
+  function boost(r, g, b) { // v16 cinematic tone-map: keep the movie
+    // hue, kill saturation/brightness so no page turns blue-magenta
+    // or orange; one identity everywhere.
+    var avg = (r + g + b) / 3;
+    var c = [r, g, b].map(function (v) { return avg + (v - avg) * .42; });
+    var m = Math.max(c[0], c[1], c[2], 1), s = Math.min(1.15, 138 / m);
+    return c.map(function (v) {
+      return Math.round(Math.max(26, Math.min(150, v * s + 14)));
+    }).join(',');
   }
   function sampleArt(art, title) {
     /* sample a small size, never decode the 1.7MB original;
        radiant art layer uses w780 (blurred anyway) */
     var small = art.replace(/\/t\/p\/(original|w1280|w780|w500)\//, '/t/p/w300/');
-    var glow = art.replace(/\/t\/p\/(original|w1280)\//, '/t/p/w780/');
+    var glow = art.replace(/\/t\/p\/(original|w1280|w780|w500)\//, '/t/p/w300/');
     var img = new Image(); img.crossOrigin = 'anonymous';
     img.onload = function () {
       try {
         var c = document.createElement('canvas'); c.width = 48; c.height = 27;
         var x = c.getContext('2d'); x.drawImage(img, 0, 0, 48, 27);
-        var d = x.getImageData(0, 0, 48, 27).data, zones = [[0, 0], [0, 0], [0, 0]], counts = [0, 0, 0];
-        for (var i = 0; i < d.length; i += 4) {
-          var px = (i / 4) % 48, zone = px < 16 ? 0 : px < 32 ? 1 : 2;
-          var sat = Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]);
-          var w = 1 + sat / 40; // favour colourful pixels
-          zones[zone][0] += 0; counts[zone] += w;
-          zones[zone] = zones[zone] || [0, 0, 0];
-        }
-        // second pass accumulating rgb per zone (kept simple + safe)
-        var sums = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; counts = [0, 0, 0];
+        var d = x.getImageData(0, 0, 48, 27).data;
+        var sums = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], counts = [0, 0, 0];
         for (var j = 0; j < d.length; j += 4) {
           var px2 = (j / 4) % 48, z = px2 < 16 ? 0 : px2 < 32 ? 1 : 2;
           var sat2 = Math.max(d[j], d[j + 1], d[j + 2]) - Math.min(d[j], d[j + 1], d[j + 2]);
@@ -107,15 +105,20 @@
     var bg = bd && bd.style.backgroundImage;
     var m = bg && bg.match(/url\(["']?([^"')]+)["']?\)/);
     if (!m) { /* detail page: sample the selected movie backdrop */
-      var art = document.getElementById('detail-backdrop') ||
-        document.querySelector('.detail-backdrop-wrap img,.detail-backdrop,#watch-info-poster-img');
-      var src = art && (art.currentSrc || art.src);
-      if (!src) { var cine = document.getElementById('cine-backdrop');
-        var cm = cine && cine.style.backgroundImage.match(/url\(["']?([^"')]+)["']?\)/);
-        if (cm) src = cm[1]; }
+      var cine = document.getElementById('cine-backdrop');
+      var cm = cine && cine.style.backgroundImage.match(/url\(["']?([^"')]+)["']?\)/);
+      var src = cm && cm[1];
+      if (!src) { var art = document.getElementById('detail-backdrop') ||
+          document.querySelector('.detail-backdrop-wrap img,.detail-backdrop,#watch-info-poster-img');
+        src = art && (art.currentSrc || art.src); }
       if (src && /^https:\/\/image\.tmdb\.org\//.test(src)) m = [src, src];
     }
-    if (!m || m[1] === lastArt) return;
+    if (!m) { /* non-hero page: subtle identity palette, never default neon */
+      if (!heroEl && lastArt !== 'subtle') { lastArt = 'subtle';
+        setRadiant(['64,70,110', '92,64,98', '54,88,110'], null); }
+      return;
+    }
+    if (m[1] === lastArt) return;
     lastArt = m[1];
     var title = (slide && slide.querySelector('.hero-title')) ||
       document.querySelector('.detail-title,h1');
@@ -126,6 +129,11 @@
     new MutationObserver(syncRadiant).observe(heroEl, { subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
   }
   syncRadiant(); setTimeout(syncRadiant, 1500); setTimeout(syncRadiant, 4000); setTimeout(syncRadiant, 8000);
+  ['detail-backdrop', 'cine-backdrop', 'watch-info-poster-img'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) new MutationObserver(syncRadiant).observe(el,
+      { attributes: true, attributeFilter: ['src', 'style'] });
+  });
 
   /* ---------- Local profiles (Netflix-style, this browser only) ---------- */
   function getProfiles() { var p = lsGet(PROFILES_KEY, []); return Array.isArray(p) ? p : []; }
@@ -529,17 +537,29 @@
   }
   arm(); setTimeout(arm, 1500); setTimeout(arm, 4000);
   /* safety: anchor jumps / fast scroll can skip IO with
-     content-visibility — reveal anything near viewport on scroll */
-  var ticking = false;
-  addEventListener('scroll', function () {
+     content-visibility — reveal anything near viewport on scroll.
+     v16 perf: cache the pending list (was querySelectorAll +
+     getBoundingClientRect on EVERY scroll frame = layout thrash);
+     drop revealed items and remove the listener when done. */
+  var ticking = false, pending = null;
+  function onScrollReveal() {
     if (ticking) return; ticking = true;
     requestAnimationFrame(function () {
       ticking = false;
-      document.querySelectorAll('.lum-pre:not(.lum-in)').forEach(function (el) {
-        if (el.getBoundingClientRect().top < innerHeight * 1.12) el.classList.add('lum-in');
+      if (!pending) pending = Array.prototype.slice.call(
+        document.querySelectorAll('.lum-pre:not(.lum-in)'));
+      pending = pending.filter(function (el) {
+        if (el.getBoundingClientRect().top < innerHeight * 1.12) {
+          el.classList.add('lum-in'); return false;
+        }
+        return true;
       });
+      if (!pending.length && performance.now() > 6000)
+        removeEventListener('scroll', onScrollReveal);
+      else if (!pending.length) pending = null; /* late-armed sections */
     });
-  }, { passive: true });
+  }
+  addEventListener('scroll', onScrollReveal, { passive: true });
 })();
 
 /* v13.2: pages outside navbar (anime/genre/detail) must not show a
@@ -559,10 +579,225 @@
   function arm() { document.querySelectorAll('.lum-sec-text:not(.lum-flow-armed)').forEach(function (el) {
     el.classList.add('lum-flow-armed'); io.observe(el); }); }
   arm(); setTimeout(arm, 1500); setTimeout(arm, 4000);
-  var t;
+  var t, scrolling = false;
   addEventListener('scroll', function () {
-    document.documentElement.classList.add('lum-scrolling');
-    clearTimeout(t); t = setTimeout(function () {
+    if (!scrolling) { scrolling = true;
+      document.documentElement.classList.add('lum-scrolling'); }
+    clearTimeout(t); t = setTimeout(function () { scrolling = false;
       document.documentElement.classList.remove('lum-scrolling'); }, 160);
   }, { passive: true, capture: true });
+})();
+
+/* ============================================================
+   v16 — Mohamed complete directive (preview only):
+   nav truth, genre filters with real data, search relevance,
+   settings initial scroll, lazy below-fold images, empty
+   detail facts hidden. Append-only; playback/profiles/
+   account/ads untouched.
+   ============================================================ */
+/* Hover wash surface must exist before api.js init (DOMContentLoaded) */
+(function () {
+  if (!document.querySelector('.zeus-bg-blur')) {
+    var d = document.createElement('div');
+    d.className = 'zeus-bg-blur'; d.setAttribute('aria-hidden', 'true');
+    document.body.prepend(d);
+  }
+  if (!document.getElementById('ambient-bg')) {
+    var a = document.createElement('div');
+    a.className = 'ambient-bg'; a.id = 'ambient-bg'; a.setAttribute('aria-hidden', 'true');
+    document.body.prepend(a);
+  }
+})();
+
+/* Nav active = actual destination (Series highlighted Movies:
+   browse.js targeted .nav-link[data-nav], nav is .zeus-nav-item) */
+(function () {
+  function apply() {
+    var path = location.pathname.replace(/\/+$/, '');
+    var type = new URLSearchParams(location.search).get('type');
+    var want = null;
+    if (path === '' || /\/(index\.html)?$/.test(path) && !/\.html$/.test(path)) want = 'Home';
+    else if (/\/index\.html$/.test(path)) want = 'Home';
+    else if (/\/browse\.html$/.test(path)) want = type === 'tv' ? 'Series' : 'Movies';
+    else if (/\/collections\.html$/.test(path)) want = 'Categories';
+    else if (/\/watchlist\.html$/.test(path)) want = 'My List';
+    else if (/\/search\.html$/.test(path)) want = 'Search';
+    document.querySelectorAll('.zeus-nav-item').forEach(function (a) {
+      var label = (a.textContent || '').replace(/\s+/g, ' ').trim();
+      a.classList.toggle('active', !!want && label === want);
+      if (want && label === want) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    });
+  }
+  apply();
+  document.addEventListener('DOMContentLoaded', apply);
+  setTimeout(apply, 600);
+})();
+
+/* Genre filter on Movies/Series: real TMDB genre data, real results.
+   Root cause of "empty": browse page had no filter UI at all and
+   browse.js only honoured ?genre= for movies. */
+(function () {
+  var grid = document.getElementById('browse-grid');
+  var header = document.querySelector('.browse-header');
+  if (!grid || !header || !/\/browse\.html$/.test(location.pathname)) return;
+  var type = new URLSearchParams(location.search).get('type') === 'tv' ? 'tv' : 'movie';
+  var TV_FALLBACK = [
+    { id: 10759, name: 'Action & Adventure' }, { id: 16, name: 'Animation' },
+    { id: 35, name: 'Comedy' }, { id: 80, name: 'Crime' }, { id: 99, name: 'Documentary' },
+    { id: 18, name: 'Drama' }, { id: 10751, name: 'Family' }, { id: 10762, name: 'Kids' },
+    { id: 9648, name: 'Mystery' }, { id: 10765, name: 'Sci-Fi & Fantasy' },
+    { id: 37, name: 'Western' }];
+  var row = document.createElement('div');
+  row.className = 'lum-genre-row'; row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', 'Filter by genre');
+  header.after(row);
+  var state = { genre: null, page: 1, total: 1, busy: false };
+  var loadWrap = document.getElementById('load-more-wrap');
+  var loadBtn = document.getElementById('load-more');
+  function chip(label, id) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'lum-genre-chip' + (id === null ? ' active' : '');
+    b.textContent = label; b.dataset.genre = id === null ? '' : String(id);
+    b.addEventListener('click', function () { select(id, label, b); });
+    row.appendChild(b); return b;
+  }
+  function render(items, append) {
+    if (!append) grid.innerHTML = '';
+    var frag = document.createDocumentFragment();
+    items.filter(function (i) { return i && i.poster_path; }).forEach(function (item) {
+      if (!item.media_type) item.media_type = type;
+      frag.appendChild(createMovieCard(item));
+    });
+    grid.appendChild(frag);
+    if (loadWrap) loadWrap.hidden = state.page >= state.total;
+  }
+  function fetchGenre(page) {
+    state.busy = true;
+    return discoverByGenre(state.genre, page, type).then(function (data) {
+      state.total = data.total_pages || 1; state.page = page;
+      render(data.results || [], page > 1);
+    }).catch(function () {
+      if (page === 1) grid.innerHTML = '<p class="results-count">No titles found for this genre right now.</p>';
+    }).then(function () { state.busy = false; });
+  }
+  function select(id, label, btn) {
+    row.querySelectorAll('.lum-genre-chip').forEach(function (c) {
+      c.classList.toggle('active', c === btn);
+    });
+    var title = document.getElementById('browse-title-text');
+    if (id === null) { /* All = the page's own popular list */
+      location.href = 'browse.html?type=' + type; return;
+    }
+    state.genre = id; state.page = 1;
+    if (title) title.textContent = label + (type === 'tv' ? ' Series' : ' Movies');
+    grid.innerHTML = '';
+    fetchGenre(1);
+  }
+  if (loadBtn) loadBtn.addEventListener('click', function (e) {
+    if (state.genre === null) return; /* browse.js owns All paging */
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (!state.busy && state.page < state.total) fetchGenre(state.page + 1);
+  }, true);
+  chip('All genres', null);
+  var load = type === 'tv'
+    ? (typeof fetchFromTMDB === 'function'
+        ? fetchFromTMDB('/genre/tv/list').then(function (d) { return d.genres; })
+        : Promise.reject())
+    : (typeof getGenres === 'function'
+        ? getGenres().then(function (d) { return d.genres; })
+        : Promise.reject());
+  load.catch(function () {
+    return type === 'tv' ? TV_FALLBACK
+      : (typeof GENRE_LIST !== 'undefined' ? GENRE_LIST : []);
+  }).then(function (genres) {
+    (genres || []).forEach(function (g) { if (g && g.id && g.name) chip(g.name, g.id); });
+    var pre = new URLSearchParams(location.search).get('genre');
+    if (pre && /^\d+$/.test(pre)) {
+      var btn = row.querySelector('[data-genre="' + pre + '"]');
+      if (btn) select(Number(pre), btn.textContent, btn);
+    }
+  });
+})();
+
+/* Search: query always visible in the box; suggestions relevant
+   (title must match the typed words), capped, compact. */
+(function () {
+  var input = document.getElementById('search-input');
+  var box = document.getElementById('search-suggestions');
+  if (!input) return;
+  var q = new URLSearchParams(location.search).get('query');
+  if (q && !input.value) input.value = q;
+  if (!box) return;
+  var norm = function (s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  };
+  var busy = false;
+  new MutationObserver(function () {
+    if (busy || box.hidden) return;
+    var words = norm(input.value).split(/\s+/).filter(Boolean);
+    if (!words.length) return;
+    busy = true;
+    var kept = 0;
+    box.querySelectorAll('.search-suggestion').forEach(function (el) {
+      var t = norm((el.querySelector('.sugg-title') || el).textContent);
+      var ok = words.some(function (w) { return t.indexOf(w) > -1; }) && kept < 5;
+      el.style.display = ok ? '' : 'none';
+      if (ok) kept++;
+    });
+    if (!kept) box.hidden = true;
+    busy = false;
+  }).observe(box, { childList: true, attributes: true, attributeFilter: ['hidden'] });
+})();
+
+/* Settings: always opens at the top (page + modal card),
+   one scrollbar (CSS), no mid-scroll restore. */
+(function () {
+  if (/\/settings\.html$/.test(location.pathname) && !location.hash) {
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+    scrollTo(0, 0);
+    addEventListener('load', function () { scrollTo(0, 0); });
+  }
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href*="settings"]');
+    if (!a) return;
+    setTimeout(function () {
+      var card = document.querySelector('.zeus-modal-backdrop.zeus-modal-open .zeus-modal');
+      if (card) card.scrollTop = 0;
+    }, 60);
+  }, true);
+})();
+
+/* Lazy below-fold images (hero/detail/player art stays eager);
+   async cards included via batched observer. */
+(function () {
+  function mark(img) {
+    if (img.hasAttribute('loading')) return;
+    if (img.closest('.hero,.movie-hero,.player-shell,.detail-backdrop-wrap')) return;
+    img.loading = 'lazy'; img.decoding = 'async';
+  }
+  document.querySelectorAll('img').forEach(mark);
+  /* v16 perf: only inspect ADDED nodes (was a full-document
+     img:not([loading]) query on every DOM mutation batch). */
+  new MutationObserver(function (muts) {
+    muts.forEach(function (m) {
+      m.addedNodes.forEach(function (n) {
+        if (n.nodeType !== 1) return;
+        if (n.tagName === 'IMG') mark(n);
+        else if (n.querySelectorAll) n.querySelectorAll('img').forEach(mark);
+      });
+    });
+  }).observe(document.body, { childList: true, subtree: true });
+})();
+
+/* Detail: hide empty fact rows (no blank/— placeholders) */
+(function () {
+  function clean() {
+    document.querySelectorAll('.movie-fact').forEach(function (row) {
+      var v = row.querySelector('.movie-meta-value') || row.lastElementChild;
+      var t = v ? v.textContent.replace(/\s+/g, ' ').trim() : '';
+      if (!t || t === '—' || t === '-' || /^n\/a$/i.test(t)) row.hidden = true;
+    });
+  }
+  clean(); setTimeout(clean, 1500); setTimeout(clean, 4000);
 })();
