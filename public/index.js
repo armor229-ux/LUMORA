@@ -178,7 +178,8 @@ function loadHomeRows() {
   });
 
   loadSection($('#popular-row'), getPopularMovies, {
-    requirePoster: true,
+    requireBackdrop: true,
+    wide: true,
     horizontal: true,
     emptyMessage: 'No popular movies available right now.'
   });

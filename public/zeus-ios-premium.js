@@ -1304,3 +1304,6 @@
 /* lum23-wordmark */ document.querySelectorAll('.z-word').forEach(e=>{if(e.textContent.trim()==='LUMORA')e.textContent='Lumora'});
 
 /* lum23-subtitle */ document.querySelectorAll('.lum21-popular .section-subtitle').forEach(e=>e.textContent='Most watched this week');
+
+/* v25 nav prefetch on intent */
+document.addEventListener('pointerover',function(e){var a=e.target.closest&&e.target.closest('a[href$=".html"],a[href*=".html?"]');if(!a||a.dataset.lumPrefetch)return;a.dataset.lumPrefetch='1';var l=document.createElement('link');l.rel='prefetch';l.href=a.href;document.head.appendChild(l);},{passive:true});

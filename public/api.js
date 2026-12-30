@@ -1462,7 +1462,7 @@ const ambientBackdrop = {
     clearTimeout(this.resetTimer);
     if (url === this.activeUrl) return true;
     const next = (this.activeLayer + 1) % this.layers.length;
-    this.layers[next].style.backgroundImage = `url("${url.replace(/["\\]/g, '')}")`;
+    this.layers[next].style.backgroundImage = `url("${url.replace(/\/t\/p\/w\d+\//,'/t/p/w300/').replace(/["\\]/g, '')}")`; // v25 cheap wash decode
     this.layers[next].classList.add('is-active');
     if (this.activeLayer >= 0) this.layers[this.activeLayer].classList.remove('is-active');
     this.activeLayer = next;
@@ -1504,7 +1504,7 @@ const ambientBackdrop = {
    Keyboard focus and touch share the light without starting a trailer.
    ============================================================ */
 
-const CARD_TRAILER_DELAY_MS = 850; // v17: intentional hover only — sweeping the cursor must not mount embeds (shake root cause) // dwell time before the trailer fades in
+const CARD_TRAILER_DELAY_MS = 1100; // v25: deliberate dwell only // v17: intentional hover only — sweeping the cursor must not mount embeds (shake root cause) // dwell time before the trailer fades in
 const CARD_HOVER_GRACE_MS = 160;   // grace when the mouse dips off a card
 
 /* Feature state (single active card at a time). */
