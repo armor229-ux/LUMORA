@@ -1307,3 +1307,9 @@
 
 /* v25 nav prefetch on intent */
 document.addEventListener('pointerover',function(e){var a=e.target.closest&&e.target.closest('a[href$=".html"],a[href*=".html?"]');if(!a||a.dataset.lumPrefetch)return;a.dataset.lumPrefetch='1';var l=document.createElement('link');l.rel='prefetch';l.href=a.href;document.head.appendChild(l);},{passive:true});
+
+/* v26 roving tabindex for shelves: one tab stop per shelf, arrows move */
+(function(){var SHELF='.movies-row,.genre-row,.collections-row,.studio-rail,.cast-row,.seasons-row,.shelf-track,.content-row,.ios-top10-row,.ios-mood-row';
+function apply(){document.querySelectorAll(SHELF).forEach(function(sh){var links=sh.querySelectorAll('.card-link');links.forEach(function(a,i){a.tabIndex=i===0?0:-1;});sh.querySelectorAll('.watchlist-btn,button').forEach(function(b){if(b.closest('.movie-card'))b.tabIndex=-1;});});}
+apply();new MutationObserver(function(){clearTimeout(window.__lumRove);window.__lumRove=setTimeout(apply,300);}).observe(document.body,{childList:true,subtree:true});
+document.addEventListener('keydown',function(e){if(!/ArrowRight|ArrowLeft|Home|End/.test(e.key))return;var a=e.target.closest&&e.target.closest('.card-link');if(!a)return;var sh=a.closest(SHELF);if(!sh)return;var links=[].slice.call(sh.querySelectorAll('.card-link'));var i=links.indexOf(a);var n=e.key==='Home'?0:e.key==='End'?links.length-1:i+(e.key==='ArrowRight'?1:-1);if(n<0||n>=links.length)return;e.preventDefault();links.forEach(function(x){x.tabIndex=-1;});links[n].tabIndex=0;links[n].focus();links[n].scrollIntoView({block:'nearest',inline:'nearest'});});})();

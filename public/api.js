@@ -865,7 +865,7 @@ function createMovieCard(item, { wide = false, rank = null, badge = null, metaNo
     ? (item.backdrop_path || item.poster_path)
     : (item.poster_path || item.backdrop_path);
   const artSrc = artPath
-    ? IMAGE_BASE_URL + (wide ? BACKDROP_MD_SIZE : POSTER_CARD_SIZE) + artPath
+    ? IMAGE_BASE_URL + (wide ? 'w500' : POSTER_CARD_SIZE) + artPath
     : FALLBACK_POSTER;
 
   const rankHtml = rank
@@ -915,7 +915,10 @@ function createMovieCard(item, { wide = false, rank = null, badge = null, metaNo
     <a href="${href}" class="card-link" title="${escapeHtml(title)} (${year})">
       <div class="poster-wrap">
         <img class="poster-img"
-             src="${artSrc}"
+             src="${artSrc}"${artPath ? `
+             srcset="${IMAGE_BASE_URL}${wide ? 'w300' : 'w185'}${artPath} ${wide ? '300w' : '185w'}, ${IMAGE_BASE_URL}${wide ? 'w500' : 'w342'}${artPath} ${wide ? '500w' : '342w'}"
+             sizes="${wide ? '(max-width:760px) 72vw, 252px' : '(max-width:760px) 38vw, 165px'}"
+             width="${wide ? 500 : 342}" height="${wide ? 281 : 513}"` : ''}
              alt="${escapeHtml(title)} ${wide ? 'backdrop' : 'poster'}"
              loading="lazy"
              decoding="async"
