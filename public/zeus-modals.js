@@ -501,8 +501,12 @@
   function openSettings(opener) {
     build();
     syncSettingsControls();
+    settingsCard.scrollTop = 0;
     openBackdrop(settingsBackdrop, opener);
-    settingsCard.querySelector('.zeus-modal-close').focus();
+    settingsCard.scrollTop = 0;
+    try { settingsCard.querySelector('.zeus-modal-close').focus({ preventScroll: true }); }
+    catch (e) { settingsCard.querySelector('.zeus-modal-close').focus(); }
+    settingsCard.scrollTop = 0;
   }
 
   /* ESC + focus trap (single open modal at a time) */

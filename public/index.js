@@ -660,9 +660,17 @@ function loadHeroStudio(item, slide) {
   }).catch(() => {});
 }
 
+let heroVisible = true;
 function bindHeroLifecycle(hero) {
   if (heroLifecycleBound) return;
   heroLifecycleBound = true;
+  /* v18: never rotate (or repaint radiant) while scrolled away */
+  if (window.IntersectionObserver) {
+    new IntersectionObserver((entries) => {
+      heroVisible = entries[0].isIntersecting;
+      if (heroVisible) startAutoSlide(); else stopAutoSlide();
+    }, { rootMargin: '80px 0px' }).observe(hero);
+  }
   const mute = $('#hero-mute-btn');
   if (mute) mute.addEventListener('click', toggleHeroTrailerMute);
   heroHovered = hero.matches(':hover');
@@ -734,7 +742,7 @@ function goToSlide(index) {
 
 function startAutoSlide() {
   stopAutoSlide();
-  if (heroSlides.length < 2 || document.hidden || heroHovered || heroFocused || heroPaused || heroReducedMotion()) return;
+  if (heroSlides.length < 2 || document.hidden || !heroVisible || heroHovered || heroFocused || heroPaused || heroReducedMotion()) return;
   heroTimer = setInterval(() => goToSlide(currentSlide + 1), CONFIG.heroAutoPlayInterval);
 }
 
@@ -901,6 +909,7 @@ function initSectionArrows() {
       if (state.ticking) return;
       state.ticking = true;
       window.requestAnimationFrame(() => {
+        cacheRowMetrics(); /* v18: cachedMax was 0 from content-visibility period */
         if (prevBtn) prevBtn.disabled = row.scrollLeft <= 4;
         if (nextBtn) nextBtn.disabled = row.scrollLeft >= state.cachedMax - 4;
         state.ticking = false;

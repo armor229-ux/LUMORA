@@ -1504,7 +1504,7 @@ const ambientBackdrop = {
    Keyboard focus and touch share the light without starting a trailer.
    ============================================================ */
 
-const CARD_TRAILER_DELAY_MS = 400; // dwell time before the trailer fades in
+const CARD_TRAILER_DELAY_MS = 850; // v17: intentional hover only — sweeping the cursor must not mount embeds (shake root cause) // dwell time before the trailer fades in
 const CARD_HOVER_GRACE_MS = 160;   // grace when the mouse dips off a card
 
 /* Feature state (single active card at a time). */

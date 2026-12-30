@@ -181,7 +181,7 @@
     }, 100);
   }
   function syncHomeLocation() {
-    if (!homeLocations.length) return;
+    if (!homeLocations.length) return; /* v18: URL owns active off-home */
     var selected = homeLocations.find(function (item) { return item.hash === window.location.hash; });
     if (selected) {
       activate(selected, true);
@@ -261,7 +261,7 @@
   window.addEventListener('resize', schedulePlace, { passive: true });
   window.addEventListener('pageshow', function () {
     if (homeLocations.length) restoreHomeLocation();
-    else syncHomeLocation();
+    else if (homeLocations.length) syncHomeLocation();
     schedulePlace();
   });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(schedulePlace);

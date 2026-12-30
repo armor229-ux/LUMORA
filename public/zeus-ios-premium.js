@@ -741,7 +741,8 @@
     var kept = 0;
     box.querySelectorAll('.search-suggestion').forEach(function (el) {
       var t = norm((el.querySelector('.sugg-title') || el).textContent);
-      var ok = words.some(function (w) { return t.indexOf(w) > -1; }) && kept < 5;
+      var hits = words.filter(function (w) { return t.indexOf(w) > -1; }).length;
+      var ok = t.indexOf(words[0]) > -1 && hits >= Math.ceil(words.length / 2) && kept < 5;
       el.style.display = ok ? '' : 'none';
       if (ok) kept++;
     });
@@ -800,4 +801,340 @@
     });
   }
   clean(); setTimeout(clean, 1500); setTimeout(clean, 4000);
+})();
+
+/* ============================================================
+   v18 — Chrome live fixes (preview only, playback untouched)
+   ============================================================ */
+/* 1+2 arrows truth + drag-to-scroll shelves.
+   Arrows were measured while content-visibility sections were
+   skipped (scrollWidth==clientWidth) and never re-measured. */
+(function () {
+  var SHELF = '.movies-row,.genre-row,.collections-row,.studio-rail,.cast-row,.seasons-row,.shelf-track,.content-row,.ios-top10-row,.ios-mood-row';
+  function update(btn, row) {
+    var max = row.scrollWidth - row.clientWidth;
+    if (btn.classList.contains('prev')) btn.disabled = row.scrollLeft <= 4;
+    else btn.disabled = max <= 4 || row.scrollLeft >= max - 4;
+  }
+  document.querySelectorAll('.scroll-btn').forEach(function (btn) {
+    var sel = btn.dataset.target || btn.dataset.detailScroll;
+    var row = sel && document.querySelector(sel);
+    if (!row) return;
+    var tick = false;
+    function refresh() {
+      if (tick) return; tick = true;
+      requestAnimationFrame(function () { tick = false; update(btn, row); });
+    }
+    refresh();
+    row.addEventListener('scroll', refresh, { passive: true });
+    row.addEventListener('zeus-row-content', refresh);
+    if (window.ResizeObserver) new ResizeObserver(refresh).observe(row);
+    if (window.IntersectionObserver) new IntersectionObserver(function (es) {
+      if (es.some(function (e) { return e.isIntersecting; })) {
+        refresh(); setTimeout(refresh, 120); setTimeout(refresh, 600);
+      }
+    }, { rootMargin: '240px 0px' }).observe(row);
+    new MutationObserver(refresh).observe(row, { childList: true });
+    addEventListener('resize', refresh, { passive: true });
+    [800, 2000, 4500].forEach(function (t) { setTimeout(refresh, t); });
+  });
+  /* v18.6 premium iOS horizontal browsing.
+     Root causes of cheap/mechanical feel: drag was rigid 1:1
+     with zero momentum and died on pointerleave (no capture);
+     arrows used native scroll-behavior:smooth (fixed-speed,
+     abrupt stop, unaligned landing); Top10/Mood rows were not
+     in the drag system at all; no edge fade, hard clip.
+     System: pointer-capture drag with velocity tracking +
+     exponential-decay momentum (iOS scroll physics), damped
+     rubber-band at edges, arrows glide easeOutQuint landing
+     aligned to a card edge, shift+wheel accumulates into the
+     same glide, trackpad/touch keep native momentum. Any new
+     input cancels a running glide. No libraries. */
+  var REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function maxL(row) { return Math.max(0, row.scrollWidth - row.clientWidth); }
+  function cancelGlide(row) {
+    if (row._lumRaf) { cancelAnimationFrame(row._lumRaf); row._lumRaf = 0; }
+    row._lumTarget = null;
+  }
+  function glideTo(row, target, dur) {
+    target = Math.max(0, Math.min(maxL(row), target));
+    cancelGlide(row);
+    if (REDUCED || Math.abs(target - row.scrollLeft) < 2) { row.scrollLeft = target; return; }
+    var from = row.scrollLeft, dist = target - from, t0 = performance.now();
+    dur = dur || 680;
+    (function step(now) {
+      var t = Math.min(1, (now - t0) / dur);
+      row.scrollLeft = from + dist * (1 - Math.pow(1 - t, 5));
+      row._lumRaf = t < 1 ? requestAnimationFrame(step) : 0;
+    })(t0);
+  }
+  function momentum(row, vel) { /* vel: px/ms of scrollLeft */
+    cancelGlide(row);
+    if (REDUCED || Math.abs(vel) < 0.06) return;
+    var last = performance.now();
+    (function step(now) {
+      var dt = Math.min(50, now - last); last = now;
+      vel *= Math.exp(-dt / 460); /* iOS-like deceleration */
+      var next = row.scrollLeft + vel * dt, max = maxL(row);
+      if (next <= 0 || next >= max) { row.scrollLeft = Math.max(0, Math.min(max, next)); row._lumRaf = 0; return; }
+      row.scrollLeft = next;
+      row._lumRaf = Math.abs(vel) > 0.02 ? requestAnimationFrame(step) : 0;
+    })(last);
+  }
+  function initShelf(row) {
+    if (row.dataset.lumShelf) return; row.dataset.lumShelf = '1';
+    /* edge fades follow scroll position (44px, rAF-throttled) */
+    var fadeTick = false;
+    function fades() {
+      fadeTick = false;
+      var max = maxL(row);
+      row.style.setProperty('--lum-fade-l', Math.min(44, row.scrollLeft) + 'px');
+      row.style.setProperty('--lum-fade-r', Math.min(44, Math.max(0, max - row.scrollLeft)) + 'px');
+    }
+    row.addEventListener('scroll', function () {
+      if (!fadeTick) { fadeTick = true; requestAnimationFrame(fades); }
+    }, { passive: true });
+    fades(); setTimeout(fades, 900); setTimeout(fades, 2600);
+    if (window.ResizeObserver) new ResizeObserver(fades).observe(row);
+    new MutationObserver(fades).observe(row, { childList: true });
+
+    /* drag with capture + velocity + rubber-band */
+    var down = false, startX = 0, startL = 0, dragged = false, samples = [];
+    row.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'touch' || e.button !== 0) return;
+      if (e.target.closest('button,select,input,a.watchlist-btn')) return;
+      cancelGlide(row);
+      down = true; dragged = false; startX = e.clientX; startL = row.scrollLeft;
+      samples = [{ x: e.clientX, t: performance.now() }];
+    });
+    row.addEventListener('pointermove', function (e) {
+      if (!down) return;
+      var dx = e.clientX - startX, now = performance.now();
+      if (!dragged && Math.abs(dx) > 5) {
+        dragged = true; row.classList.add('lum-dragging');
+        try { row.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+      if (!dragged) return;
+      samples.push({ x: e.clientX, t: now });
+      while (samples.length > 2 && now - samples[0].t > 110) samples.shift();
+      var want = startL - dx, max = maxL(row);
+      if (want < 0 || want > max) { /* damped rubber-band:
+         CONTENT only (CSS var on children) — transforming the
+         shelf frame itself shook the whole section sideways */
+        var over = want < 0 ? -want : max - want;
+        row.scrollLeft = want < 0 ? 0 : max;
+        row.classList.add('lum-rubber');
+        row.style.setProperty('--lum-rubber',
+          Math.max(-30, Math.min(30, over * 0.32)) + 'px');
+      } else {
+        row.scrollLeft = want;
+        if (row.classList.contains('lum-rubber')) {
+          row.classList.remove('lum-rubber');
+          row.style.removeProperty('--lum-rubber');
+        }
+      }
+      e.preventDefault();
+    });
+    function end(e) {
+      if (!down) return; down = false;
+      row.classList.remove('lum-dragging');
+      if (row.classList.contains('lum-rubber')) { /* spring back */
+        if (REDUCED) {
+          row.classList.remove('lum-rubber');
+          row.style.removeProperty('--lum-rubber');
+        } else {
+          row.classList.add('lum-rubber-spring');
+          row.style.setProperty('--lum-rubber', '0px');
+          setTimeout(function () {
+            row.classList.remove('lum-rubber', 'lum-rubber-spring');
+            row.style.removeProperty('--lum-rubber');
+          }, 540);
+        }
+      }
+      if (!dragged) return;
+      var suppress = function (ev) { ev.preventDefault(); ev.stopPropagation(); };
+      row.addEventListener('click', suppress, { capture: true, once: true });
+      setTimeout(function () { row.removeEventListener('click', suppress, { capture: true }); }, 350);
+      /* release velocity from the last ~110ms of travel */
+      if (samples.length > 1) {
+        var a = samples[0], b = samples[samples.length - 1], dt = b.t - a.t;
+        if (dt > 16 && performance.now() - b.t < 90) momentum(row, -(b.x - a.x) / dt);
+      }
+    }
+    row.addEventListener('pointerup', end);
+    row.addEventListener('pointercancel', end);
+    row.addEventListener('dragstart', function (e) { e.preventDefault(); });
+    row.addEventListener('touchstart', function () { cancelGlide(row); }, { passive: true });
+
+    /* shift+wheel -> horizontal glide; plain wheel/trackpad
+       deltaX stays native (predictable, OS momentum intact) */
+    row.addEventListener('wheel', function (e) {
+      if (!e.shiftKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) { cancelGlide(row); return; }
+      e.preventDefault();
+      var d = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? row.clientWidth : 1);
+      var base = row._lumTarget != null ? row._lumTarget : row.scrollLeft;
+      row._lumTarget = Math.max(0, Math.min(maxL(row), base + d));
+      if (!row._lumRaf) (function step() {
+        var diff = row._lumTarget - row.scrollLeft;
+        if (Math.abs(diff) < 0.6) { row.scrollLeft = row._lumTarget; row._lumTarget = null; row._lumRaf = 0; return; }
+        row.scrollLeft += diff * 0.16;
+        row._lumRaf = requestAnimationFrame(step);
+      })();
+    }, { passive: false });
+  }
+  document.querySelectorAll(SHELF).forEach(initShelf);
+  new MutationObserver(function (muts) {
+    muts.forEach(function (m) { m.addedNodes.forEach(function (n) {
+      if (n.nodeType !== 1) return;
+      if (n.matches && n.matches(SHELF)) initShelf(n);
+      else if (n.querySelectorAll) n.querySelectorAll(SHELF).forEach(initShelf);
+    }); });
+  }).observe(document.body, { childList: true, subtree: true });
+
+  /* arrows: one card-aligned easeOutQuint glide, replacing
+     native smooth-scroll in index.js/anime.js (capture phase) */
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('.scroll-btn');
+    if (!btn || btn.disabled) return;
+    var sel = btn.dataset.target || btn.dataset.detailScroll;
+    var row = sel && document.querySelector(sel);
+    if (!row) return;
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    initShelf(row);
+    var dir = btn.classList.contains('next') ? 1 : -1;
+    var desired = row.scrollLeft + dir * row.clientWidth * 0.82, best = desired, bd = 1e9;
+    Array.prototype.forEach.call(row.children, function (c) {
+      var off = c.offsetLeft - 4, d = Math.abs(off - desired);
+      if (d < bd) { bd = d; best = off; }
+    });
+    glideTo(row, best, 700);
+  }, true);
+})();
+
+/* 5 ambient fades deep in page (hero rotation pause: index.js) */
+(function () {
+  var tick = false;
+  function check() {
+    tick = false;
+    document.documentElement.classList.toggle('lum-deep', scrollY > Math.max(560, innerHeight * 0.72));
+  }
+  addEventListener('scroll', function () {
+    if (!tick) { tick = true; requestAnimationFrame(check); }
+  }, { passive: true });
+  check();
+})();
+
+/* 6 studio logos: sample each authentic logo; dark artwork
+   gets inverted on the dark glass tile, light/colour stays. */
+(function () {
+  /* deterministic: black artwork must invert even if the
+     sampling probe fails (proxy/CORS flake left Pixar black) */
+  var KNOWN_DARK = { 'Apple TV':1, 'HBO Max':1, 'Walt Disney Pictures':1,
+    'Pixar':1, 'Studio Ghibli':1, 'Paramount Pictures':1 };
+  function sample(img) {
+    if (!img || img.dataset.lumChecked || !img.src) return;
+    img.dataset.lumChecked = '1'; img.loading = 'eager';
+    var card = img.closest('.studio-card');
+    var name = card && card.querySelector('.studio-card-name');
+    if (name && KNOWN_DARK[name.textContent.trim()]) {
+      img.classList.add('lum-logo-invert'); img.dataset.lumLuminance = 'known-dark'; return;
+    }
+    var probe = new Image(); probe.crossOrigin = 'anonymous';
+    probe.onload = function () {
+      try {
+        var c = document.createElement('canvas'); c.width = 48; c.height = 24;
+        var x = c.getContext('2d'); x.drawImage(probe, 0, 0, 48, 24);
+        var d = x.getImageData(0, 0, 48, 24).data, lum = 0, w = 0;
+        for (var i = 0; i < d.length; i += 4) {
+          var a = d[i + 3] / 255; if (a < 0.25) continue;
+          lum += a * (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255; w += a;
+        }
+        var avg = w ? lum / w : 1;
+        img.dataset.lumLuminance = avg.toFixed(3);
+        if (avg < 0.34) img.classList.add('lum-logo-invert');
+      } catch (e) { /* tainted: dark tile + shadow still readable */ }
+    };
+    probe.src = img.src;
+  }
+  if (!document.getElementById('studio-featured')) return;
+  function scan() { document.querySelectorAll('.studio-logo').forEach(sample); }
+  scan(); setTimeout(scan, 1200); setTimeout(scan, 3500);
+  new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
+})();
+
+/* 10 settings always opens at top (modal retains scrollTop
+   between opens; focus() without preventScroll re-scrolled) */
+(function () {
+  function reset() {
+    document.querySelectorAll('.zeus-modal-backdrop.zeus-modal-open .zeus-modal')
+      .forEach(function (m) { m.scrollTop = 0; });
+  }
+  new MutationObserver(function (muts) {
+    if (muts.some(function (m) { return m.target.classList &&
+        m.target.classList.contains('zeus-modal-open'); })) {
+      reset(); requestAnimationFrame(reset); setTimeout(reset, 80);
+    }
+  }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  if (/\/settings\.html$/.test(location.pathname) && !location.hash) {
+    var userMoved = false;
+    ['wheel', 'touchstart', 'keydown'].forEach(function (t) {
+      addEventListener(t, function () { userMoved = true; }, { passive: true, once: true });
+    });
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+    [0, 300].forEach(function (t) {
+      setTimeout(function () { if (!userMoved) scrollTo(0, 0); }, t);
+    });
+    addEventListener('load', function () { if (!userMoved) scrollTo(0, 0); });
+  }
+})();
+
+/* 8 back-to-top hides at footer (never overlaps it/dock) */
+(function () {
+  var btn = document.getElementById('back-to-top');
+  var footer = document.querySelector('footer');
+  if (!btn || !footer || !window.IntersectionObserver) return;
+  new IntersectionObserver(function (es) {
+    btn.classList.toggle('lum-near-footer', es[0].isIntersecting);
+  }, { rootMargin: '0px 0px -40px 0px' }).observe(footer);
+})();
+
+/* Nav truth: label -> destination, active -> URL. Root cause
+   of Series showing Movies: header-autohide pageshow restored
+   the static .active (Movies on browse.html) over the URL. */
+(function () {
+  var MAP = { 'Home': '/', 'Movies': 'browse.html?type=movie',
+    'Series': 'browse.html?type=tv', 'Categories': 'collections.html',
+    'My List': 'watchlist.html', 'Search': 'search.html' };
+  function apply() {
+    var path = location.pathname, type = new URLSearchParams(location.search).get('type');
+    var want = null;
+    if (/\/(index\.html)?$/.test(path)) want = 'Home';
+    else if (/\/browse\.html$/.test(path)) want = type === 'tv' ? 'Series' : 'Movies';
+    else if (/\/collections\.html$/.test(path)) want = 'Categories';
+    else if (/\/watchlist\.html$/.test(path)) want = 'My List';
+    else if (/\/search\.html$/.test(path)) want = 'Search';
+    document.querySelectorAll('.zeus-nav-item').forEach(function (a) {
+      var label = (a.textContent || '').replace(/\s+/g, ' ').trim();
+      if (MAP[label]) a.setAttribute('href', MAP[label]);
+      var on = !!want && label === want;
+      a.classList.toggle('active', on);
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+  }
+  apply();
+  document.addEventListener('DOMContentLoaded', apply);
+  addEventListener('pageshow', function () { apply(); setTimeout(apply, 60); });
+  setTimeout(apply, 600);
+})();
+
+/* 9 search ghosting: stale suggestions hide the moment the
+   query changes or focus leaves the search box. */
+(function () {
+  var input = document.getElementById('search-input');
+  var box = document.getElementById('search-suggestions');
+  if (!input || !box) return;
+  input.addEventListener('input', function () { box.hidden = true; });
+  document.addEventListener('focusin', function (e) {
+    if (!e.target.closest || !e.target.closest('.search-box')) box.hidden = true;
+  });
 })();
