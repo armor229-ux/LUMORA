@@ -36,11 +36,11 @@ const released = m => { const d = m.release_date || m.first_air_date || ''; retu
    as "Popular" with a rating looks fake (Mohamed screenshot 2026-12-31). */
 const ESTABLISHED = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
 const established = m => { const d = m.release_date || m.first_air_date || ''; return !d || d <= ESTABLISHED; };
-const curate = (items, minVotes = 50, homeRail = false) => (items || [])
+const curate = (items, minVotes = 50, homeRail = false, allowAnimFamily = false) => (items || [])
   .filter(m => m && released(m) && (!homeRail || established(m)) && (m.backdrop_path || m.poster_path) && (m.vote_average || 0) > 0
     && (m.vote_count == null || m.vote_count >= minVotes)
     && !(m.genre_ids || []).some(g => JUNK_GENRES.has(g))
-    && !((m.genre_ids || []).includes(16) && (m.genre_ids || []).includes(10751))) // Animation+Family = kids leakage
+    && (allowAnimFamily || !((m.genre_ids || []).includes(16) && (m.genre_ids || []).includes(10751)))) // Animation+Family = kids leakage on general rails
   .sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
 /* No title repeats across home rails: each rail claims its titles. */
 const dedupeRails = (...rails) => {
@@ -116,7 +116,7 @@ function toggleWatchlist(m) {
 function markContinue(m) {
   let list = store.get('zeus_continue_watching_v1', []);
   list = list.filter(x => x.id !== m.id);
-  list.unshift({ id: m.id, title: titleOf(m), poster_path: m.poster_path, backdrop_path: m.backdrop_path, vote_average: m.vote_average, media_type: typeOf(m), at: Date.now() });
+  list.unshift({ id: m.id, title: titleOf(m), poster_path: m.poster_path, backdrop_path: m.backdrop_path, vote_average: m.vote_average, media_type: typeOf(m), genre_ids: m.genre_ids || (m.genres || []).map(g => g.id), original_language: m.original_language, release_date: m.release_date, first_air_date: m.first_air_date, at: Date.now() });
   store.set('zeus_continue_watching_v1', list.slice(0, 20));
 }
 
@@ -129,7 +129,7 @@ function landscapeCard(m, i = 0, badge = false) {
     <div class="card-shade"><div class="card-title">${esc(displayTitle(m))}</div>
     <div class="card-sub">${rating(m)}<span>${yearOf(m)}</span></div></div></a>`;
 }
-function top10Shelf(items, pool = []) {
+function top10Shelf(items, pool = [], seeAll = '#/trending') {
   const top = items.filter(m => m.poster_path).slice(0, 10);
   /* Rail dedupe can starve this row to 9 (Chrome audit P0): fill to a real
      10 from the trending pool, unique by type+id. */
@@ -142,7 +142,7 @@ function top10Shelf(items, pool = []) {
   if (!top.length) return '';
   return `<section class="section top10"><div class="section-head"><div><h2>Top 10 Today</h2><p>The biggest titles right now</p></div>
     <div class="section-actions">
-      <a class="see-all" href="#/trending">See All →</a>
+      <a class="see-all" href="${seeAll}">See All →</a>
     </div></div>
     <div class="shelf-wrap"><button class="shelf-arrow prev" aria-label="Scroll back">‹</button><button class="shelf-arrow next" aria-label="Scroll forward">›</button><div class="shelf">${top.map((m, i) => `<a class="top-card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="#${i + 1} ${esc(displayTitle(m))}" title="${esc(displayTitle(m))}"><span class="top-num" aria-hidden="true">${i + 1}</span><span class="top-art"><img draggable="false" loading="lazy" decoding="async" width="342" height="513" src="${IMG}w342${m.poster_path}" alt=""><span class="card-play">${playSvg}</span></span></a>`).join('')}</div></div></section>`;
 }
@@ -241,44 +241,12 @@ const loading = `<section class="hero" aria-busy="true"><div class="hero-shade">
   <div class="shelf">${skelCards}</div></section>`;
 const fail = e => `<div class="empty"><h2>Something went wrong</h2><p>${esc(e.message)}</p><p style="margin-top:16px"><button class="btn btn-primary" onclick="location.reload()">Retry</button></p></div>`;
 
-/* ---------- Home ---------- */
+/* ---------- Hero (shared: Home / Anime / K-Drama) ---------- */
 let heroTimer = null;
-async function viewHome() {
-  setTitle('');
-  const today = new Date().toISOString().slice(0, 10);
-  app.innerHTML = loading;
-  const [trending, popular, series, top] = await Promise.all([
-    Promise.all([tmdb('/trending/all/week'), tmdb('/trending/all/week', { page: 2 })])
-      .then(([a, b]) => ({ results: [...a.results, ...b.results] })),
-    tmdb('/discover/movie', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'primary_release_date.gte': '2018-01-01', 'primary_release_date.lte': today, without_genres: '99' }),
-    tmdb('/discover/tv', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'first_air_date.gte': '2015-01-01', 'first_air_date.lte': today, without_genres: '10762,10763,10764,10766,10767' }),
-    tmdb('/discover/movie', { sort_by: 'vote_average.desc', 'vote_count.gte': 5000, 'primary_release_date.lte': today })
-  ]);
-  const [popRail, trendRail, seriesRail, topRail] = dedupeRails(
-    curate(popular.results, 300, true), curate(trending.results, 20, true),
-    curate(series.results, 300, true), curate(top.results, 5000, true));
-  const heroes = curate(trending.results.filter(m => m.backdrop_path), 20).slice(0, 4);
-  const cont = store.get('zeus_continue_watching_v1', []);
-  const watch = store.get('streamverse_watchlist', []);
-  app.innerHTML = `
-    <section class="hero" id="hero"></section>
-    <div class="studio">
-      <div class="studio-copy"><h2>✦ Studio <em>Network</em></h2><p>World-class studios, premium content.</p></div>
-      <div class="studio-logos">${STUDIOS.map(s => `<button data-studio="${s.kind}:${s.id}:${esc(s.name)}" data-name="${esc(s.name)}" title="${esc(s.name)}" aria-label="Browse ${esc(s.name)}"><img draggable="false" loading="lazy" src="${IMG}w300${s.logo}" alt="${esc(s.name)}"></button>`).join('')}</div>
-    </div>
-    ${shelf('Popular Movies', 'Most watched this week', popRail, '#/movies/popular', true)}
-    ${top10Shelf(trendRail, curate(trending.results, 20))}
-    ${cont.length ? shelf('Continue Watching', 'Pick up where you left off', cont) : ''}
-    ${shelf('Popular Series', 'Binge-worthy shows', seriesRail, '#/series/popular')}
-    ${watch.length ? shelf('My List', 'Saved by you', watch) : ''}
-    ${shelf('Top Rated', 'The all-time greats', topRail, '#/movies/top-rated')}`;
-  document.querySelectorAll('[data-studio]').forEach(b => b.onclick = () => {
-    const [kind, id, name] = b.dataset.studio.split(':');
-    location.hash = `#/studio/${kind}/${id}/${encodeURIComponent(name)}`;
-  });
-  wireShelves();
-  let i = 0;
+function wireHero(heroes, eyebrow) {
   const heroEl = document.getElementById('hero');
+  if (!heroEl || !heroes.length) return;
+  let i = 0;
   const paint = () => {
     const m = heroes[i];
     const words = titleOf(m).split(/\s+/).filter(Boolean);
@@ -288,7 +256,7 @@ async function viewHome() {
       <div class="hero-art hero-fade"><img fetchpriority="high" src="${IMG}w1280${m.backdrop_path}" srcset="${IMG}w780${m.backdrop_path} 780w, ${IMG}w1280${m.backdrop_path} 1280w" sizes="100vw" alt=""></div>
       <div class="hero-shade"></div>
       <div class="hero-body">
-        <span class="pill eyebrow">✦ Trending Now</span>
+        <span class="pill eyebrow">✦ ${esc(eyebrow)}</span>
         <h1>${t}</h1>
         <p class="hero-tag">${esc(cleanSynopsis(m.overview))}</p>
         <div class="meta">${rating(m)}<span>${yearOf(m)}</span>${genres ? `<span>${esc(genres)}</span>` : ''}</div>
@@ -316,7 +284,7 @@ async function viewHome() {
     heroTimer = setInterval(() => {
       if (pauseReasons.size || Date.now() < manualHoldUntil) return;
       if (window.scrollY > 80 || document.hidden) return;
-      if (location.hash !== '#/' && location.hash !== '') return;
+      if (!['', '#/', '#/anime', '#/kdrama'].includes(location.hash)) return;
       if (!heroEl.isConnected) { clearInterval(heroTimer); return; }
       go(i + 1);
     }, 6500); };
@@ -327,9 +295,211 @@ async function viewHome() {
     if (!heroEl.contains(e.relatedTarget)) pauseReasons.delete('focus');
   });
   paint(); restart();
-  /* Warm the next hero artwork so rotation never flashes black. */
   heroes.slice(1).forEach(m => { const im = new Image(); im.src = `${IMG}w1280${m.backdrop_path}`; });
 }
+const studioPanel = () => `
+    <div class="studio">
+      <div class="studio-copy"><h2>✦ Studio <em>Network</em></h2><p>World-class studios, premium content.</p></div>
+      <div class="studio-logos">${STUDIOS.map(s => `<button data-studio="${s.kind}:${s.id}:${esc(s.name)}" data-name="${esc(s.name)}" title="${esc(s.name)}" aria-label="Browse ${esc(s.name)}"><img draggable="false" loading="lazy" src="${IMG}w300${s.logo}" alt="${esc(s.name)}"></button>`).join('')}</div>
+    </div>`;
+function wireStudio() {
+  document.querySelectorAll('[data-studio]').forEach(b => b.onclick = () => {
+    const [kind, id, name] = b.dataset.studio.split(':');
+    location.hash = `#/studio/${kind}/${id}/${encodeURIComponent(name)}`;
+  });
+}
+/* Anime & Animation tabbed shelf: Anime | Cartoon | Family (real TMDB) */
+function animShelf(id, anime, cartoon, family) {
+  const tabs = [['Anime', anime], ['Cartoon', cartoon], ['Family', family]].filter(([, v]) => v.length);
+  if (!tabs.length) return '';
+  return `<section class="section" id="${id}"><div class="section-head"><div><h2>Anime &amp; Animation</h2><p>Japanese anime, cartoons and family favourites</p></div>
+    <div class="section-actions"><div class="tabs" role="tablist" aria-label="Animation type">${tabs.map(([n], i) => `<button type="button" role="tab" class="tab-btn${i === 0 ? ' active' : ''}" data-anim-tab="${i}" aria-selected="${i === 0}">${n}</button>`).join('')}</div>
+    <a class="see-all" href="#/anime">See All →</a></div></div>
+    <div class="shelf-wrap"><button class="shelf-arrow prev" aria-label="Scroll back">‹</button><button class="shelf-arrow next" aria-label="Scroll forward">›</button><div class="shelf" data-anim-shelf>${tabs[0][1].map((m, i) => landscapeCard(m, i)).join('')}</div></div></section>`;
+}
+function wireAnimShelf(id, anime, cartoon, family) {
+  const root = document.getElementById(id);
+  if (!root) return;
+  const sets = [anime, cartoon, family].filter(v => v.length);
+  root.querySelectorAll('[data-anim-tab]').forEach(b => b.onclick = () => {
+    root.querySelectorAll('[data-anim-tab]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-selected', String(x === b)); });
+    const sh = root.querySelector('[data-anim-shelf]');
+    sh.innerHTML = sets[+b.dataset.animTab].map((m, i) => landscapeCard(m, i)).join('');
+    sh.scrollLeft = 0;
+  });
+}
+const moodSection = () => `<section class="section mood"><div class="section-head"><div><h2>Browse by Mood</h2><p>Pick a feeling, we will do the rest</p></div></div>
+  <div class="mood-chips">${[['Feel-Good', 'comedy'], ['Adrenaline', 'action'], ['Cozy Night', 'romance'], ['Mind-Bending', 'sci-fi'], ['Dark &amp; Gritty', 'crime'], ['Family Time', 'family'], ['True Stories', 'documentary'], ['Scary', 'horror']].map(([n, slug]) => `<a class="mood-chip" href="#/categories/${slug}">${n}</a>`).join('')}</div></section>`;
+const genreChips = pairs => `<section class="section mood"><div class="section-head"><div><h2>Browse by Genre</h2><p>Jump straight to what you love</p></div></div>
+  <div class="mood-chips">${pairs.map(([n, slug]) => `<a class="mood-chip" href="#/categories/${slug}">${n}</a>`).join('')}</div></section>`;
+
+/* ---------- Home ---------- */
+async function viewHome() {
+  setTitle('');
+  const today = new Date().toISOString().slice(0, 10);
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  app.innerHTML = loading;
+  const cont0 = store.get('zeus_continue_watching_v1', []);
+  const [trending, popular, series, top, anime, cartoon, family, newMovies, newSeries, kdrama, gems, because] = await Promise.all([
+    Promise.all([tmdb('/trending/all/week'), tmdb('/trending/all/week', { page: 2 })])
+      .then(([a, b]) => ({ results: [...a.results, ...b.results] })),
+    tmdb('/discover/movie', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'primary_release_date.gte': '2018-01-01', 'primary_release_date.lte': today, without_genres: '99' }),
+    tmdb('/discover/tv', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'first_air_date.gte': '2015-01-01', 'first_air_date.lte': today, without_genres: '10762,10763,10764,10766,10767' }),
+    tmdb('/discover/movie', { sort_by: 'vote_average.desc', 'vote_count.gte': 5000, 'primary_release_date.lte': today }),
+    tmdb('/discover/tv', { sort_by: 'popularity.desc', with_genres: 16, with_original_language: 'ja', 'vote_count.gte': 100 }),
+    tmdb('/discover/tv', { sort_by: 'popularity.desc', with_genres: 16, without_genres: '10762', with_original_language: 'en', 'vote_count.gte': 100 }),
+    tmdb('/discover/movie', { sort_by: 'popularity.desc', with_genres: '16,10751', 'vote_count.gte': 200 }),
+    tmdb('/discover/movie', { sort_by: 'popularity.desc', 'primary_release_date.gte': weekAgo, 'primary_release_date.lte': today, 'vote_count.gte': 10 }),
+    tmdb('/discover/tv', { sort_by: 'popularity.desc', 'air_date.gte': weekAgo, 'air_date.lte': today, 'vote_count.gte': 50, without_genres: '10762,10763,10764,10766,10767' }),
+    tmdb('/discover/tv', { sort_by: 'popularity.desc', with_original_language: 'ko', with_origin_country: 'KR', 'vote_count.gte': 100, without_genres: '10762,10763,10764,10766,10767' }),
+    tmdb('/discover/movie', { sort_by: 'vote_average.desc', 'vote_count.gte': 800, 'vote_average.gte': 7.8, 'primary_release_date.lte': today }),
+    cont0.length ? tmdb(`/${cont0[0].media_type === 'tv' ? 'tv' : 'movie'}/${cont0[0].id}/recommendations`).catch(() => ({ results: [] })) : Promise.resolve({ results: [] })
+  ]);
+  const newRailRaw = curate([...newMovies.results, ...newSeries.results.map(m => ({ ...m, media_type: 'tv' }))], 10);
+  const [trendRail, popRail, animeRail, seriesRail, newRail, kdramaRail, becauseRail, topRail, gemsRail] = dedupeRails(
+    curate(trending.results, 20, true), curate(popular.results, 300, true),
+    curate(anime.results, 100, false, true), curate(series.results, 300, true),
+    newRailRaw, curate(kdrama.results, 100, true),
+    curate((because.results || []).map(m => ({ ...m, media_type: cont0[0]?.media_type })), 20),
+    curate(top.results, 5000, true), curate(gems.results, 800, true));
+  const cartoonRail = curate(cartoon.results, 100, false, true);
+  const familyRail = curate(family.results, 200, false, true);
+  const heroes = curate(trending.results.filter(m => m.backdrop_path), 20).slice(0, 4);
+  const cont = cont0;
+  const watch = store.get('streamverse_watchlist', []);
+  /* Big-company order (Mohamed approved): personal first, then social
+     proof, then worldwide-demand rails. Studio panel stays after hero. */
+  app.innerHTML = `
+    <section class="hero" id="hero"></section>
+    ${studioPanel()}
+    ${cont.length ? shelf('Continue Watching', 'Pick up where you left off', cont) : ''}
+    ${top10Shelf(trendRail, curate(trending.results, 20))}
+    ${shelf('Popular Movies', 'Most watched this week', popRail, '#/movies/popular', true)}
+    ${animShelf('home-anim', animeRail, cartoonRail, familyRail)}
+    ${shelf('Popular Series', 'Binge-worthy shows', seriesRail, '#/series/popular')}
+    ${shelf('New This Week', 'Fresh releases and new episodes', newRail, '#/trending')}
+    ${shelf('K-Drama & International', 'Korean dramas the world is watching', kdramaRail, '#/kdrama')}
+    ${becauseRail.length && cont.length ? shelf(`Because You Watched ${displayTitle(cont[0])}`, 'More like your last watch', becauseRail) : ''}
+    ${moodSection()}
+    ${watch.length ? shelf('My List', 'Saved by you', watch) : ''}
+    ${shelf('Top Rated', 'The all-time greats', topRail, '#/movies/top-rated')}
+    ${shelf('Hidden Gems', 'Loved by critics, missed by many', gemsRail, '#/movies/top-rated')}`;
+  wireStudio();
+  wireAnimShelf('home-anim', animeRail, cartoonRail, familyRail);
+  wireShelves();
+  wireHero(heroes, 'Trending Now');
+}
+
+/* ---------- Anime page (whole page, only anime/animation) ---------- */
+async function viewAnime() {
+  setTitle('Anime');
+  const today = new Date().toISOString().slice(0, 10);
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  app.innerHTML = loading;
+  const base = { with_genres: 16, with_original_language: 'ja' };
+  const [trending, cartoon, family, newEps, shonen, movies, greats] = await Promise.all([
+    tmdb('/discover/tv', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 200, 'first_air_date.gte': '2008-01-01' }),
+    tmdb('/discover/tv', { sort_by: 'popularity.desc', with_genres: 16, without_genres: '10762', with_original_language: 'en', 'vote_count.gte': 100 }),
+    tmdb('/discover/movie', { sort_by: 'popularity.desc', with_genres: '16,10751', 'vote_count.gte': 200 }),
+    tmdb('/discover/tv', { ...base, sort_by: 'popularity.desc', 'air_date.gte': weekAgo, 'air_date.lte': today, 'vote_count.gte': 20 }),
+    tmdb('/discover/tv', { sort_by: 'popularity.desc', with_genres: '16,10759', with_original_language: 'ja', 'vote_count.gte': 100 }),
+    tmdb('/discover/movie', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 100 }),
+    tmdb('/discover/tv', { ...base, sort_by: 'vote_average.desc', 'vote_count.gte': 500 })
+  ]);
+  const [trendRail, newRail, shonenRail, movieRail, greatRail] = dedupeRails(
+    curate(trending.results, 100, false, true), curate(newEps.results, 20, false, true),
+    curate(shonen.results, 100, false, true), curate(movies.results, 100, false, true),
+    curate(greats.results, 500, false, true));
+  const cartoonRail = curate(cartoon.results, 100, false, true);
+  const familyRail = curate(family.results, 200, false, true);
+  const heroes = curate(trending.results.filter(m => m.backdrop_path), 100, false, true).slice(0, 4);
+  const cont = store.get('zeus_continue_watching_v1', [])
+    .filter(m => (m.genre_ids || []).includes(16) || m.original_language === 'ja');
+  const watch = store.get('streamverse_watchlist', [])
+    .filter(m => (m.genre_ids || []).includes(16) || m.original_language === 'ja');
+  app.innerHTML = `
+    <section class="hero" id="hero"></section>
+    ${cont.length ? shelf('Continue Watching', 'Pick up where you left off', cont) : ''}
+    ${top10Shelf(trendRail, curate(trending.results, 100, false, true), '#/anime/trending')}
+    ${shelf('Trending Anime', 'What anime fans are watching now', trendRail, '#/anime/trending')}
+    ${animShelf('anime-anim', trendRail, cartoonRail, familyRail)}
+    ${shelf('New Episodes This Week', 'Fresh episodes, just aired', newRail, '#/anime/new')}
+    ${shelf('Action & Shonen', 'Big battles, bigger heart', shonenRail, '#/anime/shonen')}
+    ${shelf('Anime Movies', 'Feature-length anime cinema', movieRail, '#/anime/movies')}
+    ${watch.length ? shelf('My List', 'Saved by you', watch) : ''}
+    ${shelf('All-Time Greats', 'The highest-rated anime ever', greatRail, '#/anime/greats')}
+    ${genreChips([['Animation', 'animation'], ['Action', 'action'], ['Adventure', 'adventure'], ['Fantasy', 'fantasy'], ['Sci-Fi', 'sci-fi'], ['Comedy', 'comedy'], ['Drama', 'drama'], ['Family', 'family']])}`;
+  wireAnimShelf('anime-anim', trendRail, cartoonRail, familyRail);
+  wireShelves();
+  wireHero(heroes, 'Anime');
+}
+const viewAnimeGrid = (kind = 'trending') => {
+  const today = new Date().toISOString().slice(0, 10);
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const conf = {
+    trending: ['Trending Anime', 'What anime fans are watching now', p => tmdb('/discover/tv', { page: p, sort_by: 'popularity.desc', with_genres: 16, with_original_language: 'ja', 'vote_count.gte': 50 })],
+    new: ['New Episodes This Week', 'Fresh anime episodes, just aired', p => tmdb('/discover/tv', { page: p, sort_by: 'popularity.desc', with_genres: 16, with_original_language: 'ja', 'air_date.gte': weekAgo, 'air_date.lte': today, 'vote_count.gte': 10 })],
+    shonen: ['Action & Shonen', 'Big battles, bigger heart', p => tmdb('/discover/tv', { page: p, sort_by: 'popularity.desc', with_genres: '16,10759', with_original_language: 'ja', 'vote_count.gte': 50 })],
+    movies: ['Anime Movies', 'Feature-length anime cinema', p => tmdb('/discover/movie', { page: p, sort_by: 'popularity.desc', with_genres: 16, with_original_language: 'ja', 'vote_count.gte': 50 })],
+    greats: ['All-Time Great Anime', 'The highest-rated anime ever', p => tmdb('/discover/tv', { page: p, sort_by: 'vote_average.desc', with_genres: 16, with_original_language: 'ja', 'vote_count.gte': 300 })]
+  }[kind] || null;
+  if (!conf) return viewAnime();
+  return gridPage({ heading: conf[0], lede: conf[1], minVotes: 0, fetcher: conf[2] });
+};
+
+/* ---------- K-Drama page (whole page, only Korean drama) ---------- */
+async function viewKdrama() {
+  setTitle('K-Drama');
+  const today = new Date().toISOString().slice(0, 10);
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  app.innerHTML = loading;
+  const base = { with_original_language: 'ko', with_origin_country: 'KR', without_genres: '10762,10763,10764,10766,10767' };
+  const [trending, romance, newWeek, thriller, comedy, greats] = await Promise.all([
+    tmdb('/discover/tv', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 100 }),
+    tmdb('/discover/tv', { ...base, sort_by: 'popularity.desc', with_genres: 18, 'vote_count.gte': 100 }),
+    tmdb('/discover/tv', { ...base, sort_by: 'popularity.desc', 'air_date.gte': new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10), 'air_date.lte': today, 'vote_count.gte': 5 }),
+    tmdb('/discover/tv', { ...base, sort_by: 'popularity.desc', with_genres: '9648|80', 'vote_count.gte': 50 }),
+    tmdb('/discover/tv', { ...base, sort_by: 'popularity.desc', with_genres: 35, 'vote_count.gte': 50 }),
+    tmdb('/discover/tv', { ...base, sort_by: 'vote_average.desc', 'vote_count.gte': 300 })
+  ]);
+  const [trendRail, thrillerRail, comedyRail, greatRail] = dedupeRails(
+    curate(trending.results, 100, true), curate(thriller.results, 50, true),
+    curate(comedy.results, 50, true), curate(greats.results, 300, true));
+  const romanceRail = curate(romance.results, 100, true).slice(0, 18);
+  const newRail = curate(newWeek.results, 5).slice(0, 18);
+  const heroes = curate(trending.results.filter(m => m.backdrop_path), 100).slice(0, 4);
+  const cont = store.get('zeus_continue_watching_v1', []).filter(m => m.original_language === 'ko');
+  const watch = store.get('streamverse_watchlist', []).filter(m => m.original_language === 'ko');
+  app.innerHTML = `
+    <section class="hero" id="hero"></section>
+    ${cont.length ? shelf('Continue Watching', 'Pick up where you left off', cont) : ''}
+    ${top10Shelf(trendRail, curate(trending.results, 100), '#/kdrama/trending')}
+    ${shelf('Trending K-Drama', 'Korean dramas the world is watching', trendRail, '#/kdrama/trending')}
+    ${shelf('Romance & Melodrama', 'Love stories that stay with you', romanceRail, '#/kdrama/romance')}
+    ${shelf('New This Week', 'Fresh episodes, just aired', newRail, '#/kdrama/new')}
+    ${shelf('Thriller & Crime', 'Twists you will not see coming', thrillerRail, '#/kdrama/thriller')}
+    ${shelf('Comedy & Feel-Good', 'Light, warm and funny', comedyRail, '#/kdrama/comedy')}
+    ${watch.length ? shelf('My List', 'Saved by you', watch) : ''}
+    ${shelf('All-Time Greats', 'The highest-rated K-dramas ever', greatRail, '#/kdrama/greats')}
+    ${genreChips([['Drama', 'drama'], ['Romance', 'romance'], ['Comedy', 'comedy'], ['Crime', 'crime'], ['Mystery', 'mystery'], ['Action', 'action'], ['Family', 'family']])}`;
+  wireShelves();
+  wireHero(heroes, 'K-Drama');
+}
+const viewKdramaGrid = (kind = 'trending') => {
+  const today = new Date().toISOString().slice(0, 10);
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const base = { with_original_language: 'ko', with_origin_country: 'KR', without_genres: '10762,10763,10764,10766,10767' };
+  const conf = {
+    trending: ['Trending K-Drama', 'Korean dramas the world is watching', p => tmdb('/discover/tv', { ...base, page: p, sort_by: 'popularity.desc', 'vote_count.gte': 50 })],
+    romance: ['Romance & Melodrama', 'Love stories that stay with you', p => tmdb('/discover/tv', { ...base, page: p, sort_by: 'popularity.desc', with_genres: 18, 'vote_count.gte': 50 })],
+    new: ['New K-Drama This Week', 'Fresh episodes, just aired', p => tmdb('/discover/tv', { ...base, page: p, sort_by: 'popularity.desc', 'air_date.gte': weekAgo, 'air_date.lte': today, 'vote_count.gte': 10 })],
+    thriller: ['Thriller & Crime K-Drama', 'Twists you will not see coming', p => tmdb('/discover/tv', { ...base, page: p, sort_by: 'popularity.desc', with_genres: '9648|80', 'vote_count.gte': 30 })],
+    comedy: ['Comedy & Feel-Good K-Drama', 'Light, warm and funny', p => tmdb('/discover/tv', { ...base, page: p, sort_by: 'popularity.desc', with_genres: 35, 'vote_count.gte': 30 })],
+    greats: ['All-Time Great K-Drama', 'The highest-rated K-dramas ever', p => tmdb('/discover/tv', { ...base, page: p, sort_by: 'vote_average.desc', 'vote_count.gte': 200 })]
+  }[kind] || null;
+  if (!conf) return viewKdrama();
+  return gridPage({ heading: conf[0], lede: conf[1], minVotes: 0, fetcher: conf[2] });
+};
 
 /* ---------- Browse grids (movies / series / categories / studio / search) ---------- */
 async function gridPage({ heading, lede, fetcher, chips, minVotes = 0, headerHtml = '' }) {
@@ -844,7 +1014,9 @@ const PREFETCH = {
   '#/series': () => tmdb('/discover/tv', { page: 1, sort_by: 'popularity.desc', 'vote_count.gte': 100 }),
   '#/series/popular': () => tmdb('/discover/tv', { page: 1, sort_by: 'popularity.desc', 'vote_count.gte': 100 }),
   '#/trending': () => tmdb('/trending/all/week'),
-  '#/categories': () => tmdb('/discover/movie', { page: 1, with_genres: 28, sort_by: 'popularity.desc', 'vote_count.gte': 100 })
+  '#/categories': () => tmdb('/discover/movie', { page: 1, with_genres: 28, sort_by: 'popularity.desc', 'vote_count.gte': 100 }),
+  '#/anime': () => tmdb('/discover/tv', { page: 1, sort_by: 'popularity.desc', with_genres: 16, with_original_language: 'ja', 'vote_count.gte': 100 }),
+  '#/kdrama': () => tmdb('/discover/tv', { page: 1, sort_by: 'popularity.desc', with_original_language: 'ko', with_origin_country: 'KR', 'vote_count.gte': 100 })
 };
 const prefetched = new Set();
 document.addEventListener('pointerover', e => {
@@ -895,6 +1067,8 @@ async function router() {
     else if (head === 'movies') { setActive('movies'); await viewMovies(a); }
     else if (head === 'series') { setActive('series'); await viewSeries(); }
     else if (head === 'trending') { setActive(''); await viewTrending(); }
+    else if (head === 'anime') { setActive('anime'); if (a) await viewAnimeGrid(a); else await viewAnime(); }
+    else if (head === 'kdrama') { setActive('kdrama'); if (a) await viewKdramaGrid(a); else await viewKdrama(); }
     else if (head === 'categories') { setActive('categories'); await viewCategories(a); }
     else if (head === 'search') { setActive('search'); await viewSearch(a ? decodeURIComponent(a) : ''); }
     else if (head === 'title') { setActive(''); await viewDetail(a, b, c); }

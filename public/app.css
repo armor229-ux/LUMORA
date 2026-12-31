@@ -1573,3 +1573,94 @@ html,body,#app{overflow-anchor:none}
 .studio-logos button[data-name="Netflix"] img,
 .studio-logos button[data-name="Warner Bros."] img,
 .studio-logos button[data-name="Sony Pictures"] img{max-width:min(102px,100%)}
+
+/* ============================================================
+   Anime + K-Drama pages + home order (Mohamed approved
+   2026-12-31, image previews first). Preview only.
+   Nav pill: Anime + K-Drama, live icons every section.
+   Frosted play kept. Playback/ads/account untouched.
+   ============================================================ */
+.nav{width:min(1142px,calc(100% - 32px));gap:26px}
+.nav-links{gap:2px}
+.nav-links a{gap:7px;padding:10px 13px;position:relative}
+.nav-links a svg{display:block;width:16px;height:16px;fill:currentColor;flex:none;opacity:.92}
+.nav-links a::after{content:"";width:6px;height:6px;border-radius:99px;flex:none;
+  background:#e879f9;box-shadow:0 0 10px rgba(232,121,249,.95);
+  animation:livePulse 2.2s ease-in-out infinite}
+.nav-links a.active::after{background:#fff;box-shadow:0 0 10px rgba(255,255,255,.95)}
+@keyframes livePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.72)}}
+.nav-new{font-style:normal;font-size:8px;font-weight:900;letter-spacing:.08em;
+  background:#f0abfc;color:#581c87;border-radius:99px;padding:2px 5px;line-height:1}
+.nav-links a.active .nav-new{background:#fff;color:#a21caf}
+.profile-menu{transform:translateX(calc(min(1142px,100vw - 32px)/2 - 100%))}
+/* Tabs (Anime | Cartoon | Family) + mood/genre chips */
+.tabs{display:flex;gap:6px;background:rgba(30,15,69,.55);border:1px solid var(--line);
+  border-radius:999px;padding:4px}
+[data-theme="bright"] .tabs{background:#fff}
+.tab-btn{padding:8px 16px;border-radius:999px;font-family:var(--display);font-size:12.5px;
+  font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);
+  transition:color .16s,background .16s}
+.tab-btn:hover{color:#fff}
+[data-theme="bright"] .tab-btn:hover{color:#7c3aed}
+.tab-btn.active{background:var(--grad);color:#fff;box-shadow:0 8px 22px rgba(192,38,211,.45)}
+.mood-chips{display:flex;flex-wrap:wrap;gap:12px;padding:4px var(--pad) 26px}
+.mood-chip{padding:15px 26px;border-radius:999px;font-family:var(--display);font-size:14px;
+  font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#f3e8ff;
+  background:linear-gradient(120deg,rgba(124,58,237,.32),rgba(217,70,239,.18));
+  border:1px solid rgba(196,181,253,.42);transition:transform .16s,border-color .16s,background .16s}
+.mood-chip:hover{transform:translateY(-2px);border-color:#e879f9;
+  background:linear-gradient(120deg,rgba(124,58,237,.55),rgba(217,70,239,.35));color:#fff}
+[data-theme="bright"] .mood-chip{color:#3b206e;background:linear-gradient(120deg,rgba(124,58,237,.14),rgba(217,70,239,.1))}
+[data-theme="bright"] .mood-chip:hover{color:#7c3aed}
+/* Compact pill at Mohamed's ~844px PC zoom: all 6 sections + search fit */
+@media (min-width:761px) and (max-width:1100px){
+  .nav{gap:10px;padding:0 8px 0 12px}
+  .brand{font-size:17px;gap:7px}.brand-mark{width:30px;height:30px}
+  .nav-links{gap:0}
+  .nav-links a{font-size:11px;letter-spacing:.04em;padding:8px 7px;gap:5px}
+  .nav-links a svg{width:14px;height:14px}
+  .nav-links a::after{width:5px;height:5px}
+  .nav-new{display:none}
+  .search-pill{width:92px;padding:0 10px}
+  .search-pill:focus-within{width:92px}
+  .avatar-btn img{width:36px;height:36px}
+}
+@media (min-width:761px) and (max-width:900px){
+  .nav-links a[data-route="categories"]{font-size:0;gap:0;padding:9px 9px}
+  .nav-links a[data-route="categories"] svg{width:17px;height:17px}
+  .search-pill{width:44px;padding:0;justify-content:center}
+  .search-pill input{display:none}
+  .search-pill:focus-within{width:120px}
+  .search-pill:focus-within input{display:block}
+}
+@media (max-width:760px){
+  .dock{overflow-x:auto;scrollbar-width:none;justify-content:flex-start;gap:2px}
+  .dock::-webkit-scrollbar{display:none}
+  .dock a{flex:none;padding:9px 11px}
+  .tabs{order:2}
+  .section-actions{flex-wrap:wrap;justify-content:flex-end}
+  .mood-chip{padding:12px 18px;font-size:12.5px}
+}
+@media (prefers-reduced-motion:reduce){.nav-links a::after{animation:none}}
+html[data-motion="reduced"] .nav-links a::after{animation:none}
+/* Nav fit + mobile section heads (verify fixes) */
+.nav{width:min(1220px,calc(100% - 32px));gap:20px}
+.nav-links a{padding:10px 11px;font-size:13px}
+.profile-menu{transform:translateX(calc(min(1220px,100vw - 32px)/2 - 100%))}
+@media (max-width:760px){
+  .section-head{flex-direction:column;align-items:flex-start;gap:12px}
+  .section-head h2{white-space:normal}
+  .section-head p{white-space:normal}
+  .section-actions{flex-wrap:wrap;justify-content:flex-start}
+}
+.nav{gap:16px;padding:0 10px 0 14px}
+.brand{font-size:22px}.brand-mark{width:36px;height:36px}
+.nav-links a{padding:10px 10px}
+.search-pill{width:110px}
+.search-pill:focus-within{width:110px}
+@media (min-width:761px) and (max-width:1100px){
+  .nav{gap:8px}
+  .brand{font-size:16px}.brand-mark{width:28px;height:28px}
+  .nav-links a{font-size:10.5px;padding:8px 6px;gap:4px}
+  .search-pill{width:44px}
+}
