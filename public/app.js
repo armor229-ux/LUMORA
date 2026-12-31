@@ -72,43 +72,74 @@ function markContinue(m) {
 const playSvg = '<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>';
 function landscapeCard(m) {
   const art = m.backdrop_path || m.poster_path;
-  return `<a class="card" href="#/title/${typeOf(m)}/${m.id}" aria-label="${esc(titleOf(m))}">
-    <div class="card-art">${art ? `<img loading="lazy" decoding="async" width="500" height="472" src="${IMG}w500${art}" srcset="${IMG}w300${art} 300w, ${IMG}w500${art} 500w" sizes="(max-width:900px) 62vw, 272px" alt="">` : ''}</div>
+  return `<a class="card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="${esc(titleOf(m))}">
+    <div class="card-art">${art ? `<img draggable="false" loading="lazy" decoding="async" width="500" height="472" src="${IMG}w500${art}" srcset="${IMG}w300${art} 300w, ${IMG}w500${art} 500w" sizes="(max-width:900px) 62vw, 272px" alt="">` : ''}</div>
     <div class="card-shade"><div class="card-title">${esc(titleOf(m))}</div>
     <div class="card-sub"><span class="card-play">${playSvg}</span><span>${yearOf(m)}</span><span><span class="star">★</span> ${(m.vote_average || 0).toFixed(1)}</span></div></div></a>`;
 }
 function posterCard(m) {
-  return `<a class="poster-card" href="#/title/${typeOf(m)}/${m.id}">
-    <div class="art">${m.poster_path ? `<img loading="lazy" decoding="async" width="342" height="513" src="${IMG}w342${m.poster_path}" alt="">` : ''}</div>
+  return `<a class="poster-card" draggable="false" href="#/title/${typeOf(m)}/${m.id}">
+    <div class="art">${m.poster_path ? `<img draggable="false" loading="lazy" decoding="async" width="342" height="513" src="${IMG}w342${m.poster_path}" alt="">` : ''}</div>
     <div class="info"><div class="t">${esc(titleOf(m))}</div>
     <div class="s">${yearOf(m)} · <span class="star">★</span> ${(m.vote_average || 0).toFixed(1)}</div></div></a>`;
 }
 function shelf(title, sub, items, seeAll) {
   if (!items.length) return '';
   return `<section class="section"><div class="section-head"><div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>
-    ${seeAll ? `<a class="see-all" href="${seeAll}">See All →</a>` : ''}</div>
-    <div class="shelf-wrap"><button class="shelf-arrow prev" aria-label="Scroll left">‹</button>
-    <div class="shelf">${items.map(landscapeCard).join('')}</div>
-    <button class="shelf-arrow next" aria-label="Scroll right">›</button></div></section>`;
+    <div class="section-actions">
+      <button class="shelf-arrow prev" aria-label="Scroll ${esc(title)} left">‹</button>
+      <button class="shelf-arrow next" aria-label="Scroll ${esc(title)} right">›</button>
+      ${seeAll ? `<a class="see-all" href="${seeAll}">See All →</a>` : ''}
+    </div></div>
+    <div class="shelf-wrap"><div class="shelf">${items.map(landscapeCard).join('')}</div></div></section>`;
+}
+function wireDrag(el) {
+  if (!el || el.dataset.dragWired) return;
+  el.dataset.dragWired = '1';
+  let down = false, startX = 0, startL = 0, moved = false, lastX = 0, lastT = 0, vel = 0, raf = 0;
+  el.addEventListener('dragstart', e => e.preventDefault());
+  el.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    cancelAnimationFrame(raf);
+    down = true; moved = false; vel = 0;
+    startX = lastX = e.clientX; startL = el.scrollLeft; lastT = performance.now();
+    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  el.addEventListener('pointermove', e => {
+    if (!down) return;
+    const dx = e.clientX - startX;
+    if (Math.abs(dx) > 5 && !moved) { moved = true; el.classList.add('dragging'); }
+    if (!moved) return;
+    e.preventDefault();
+    el.scrollLeft = startL - dx;
+    const now = performance.now(), dt = Math.max(1, now - lastT);
+    vel = (lastX - e.clientX) / dt; lastX = e.clientX; lastT = now;
+  });
+  const up = () => {
+    if (!down) return;
+    down = false; el.classList.remove('dragging');
+    if (moved && Math.abs(vel) > 0.05) {           // momentum glide
+      let v = vel * 16;
+      const glide = () => { el.scrollLeft += v; v *= 0.94; if (Math.abs(v) > 0.4) raf = requestAnimationFrame(glide); };
+      raf = requestAnimationFrame(glide);
+    }
+    setTimeout(() => { moved = false; }, 350);       // outlive the click that follows pointerup
+  };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
 }
 function wireShelves(root = document) {
-  root.querySelectorAll('.shelf-wrap').forEach(wrap => {
-    const el = wrap.querySelector('.shelf');
+  root.querySelectorAll('.section').forEach(sec => {
+    const el = sec.querySelector('.shelf');
+    if (!el) return;
+    wireDrag(el);
     const step = () => el.clientWidth * 0.85;
-    wrap.querySelector('.prev').onclick = () => el.scrollBy({ left: -step(), behavior: 'smooth' });
-    wrap.querySelector('.next').onclick = () => el.scrollBy({ left: step(), behavior: 'smooth' });
-    let down = false, startX = 0, startL = 0, moved = false;
-    el.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; down = true; moved = false; startX = e.clientX; startL = el.scrollLeft; });
-    el.addEventListener('pointermove', e => {
-      if (!down) return;
-      const dx = e.clientX - startX;
-      if (Math.abs(dx) > 6) { moved = true; el.classList.add('dragging'); }
-      if (moved) el.scrollLeft = startL - dx;
-    });
-    const up = () => { down = false; el.classList.remove('dragging'); setTimeout(() => moved = false, 50); };
-    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('pointerleave', up);
-    el.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); } }, true);
+    const prev = sec.querySelector('.shelf-arrow.prev'), next = sec.querySelector('.shelf-arrow.next');
+    if (prev) prev.onclick = () => el.scrollBy({ left: -step(), behavior: 'smooth' });
+    if (next) next.onclick = () => el.scrollBy({ left: step(), behavior: 'smooth' });
   });
+  root.querySelectorAll('.cast,.studio-logos').forEach(wireDrag);
 }
 const loading = `<section class="hero"><div class="hero-shade"></div><div class="hero-body"><span class="pill">🔥 Trending Now</span><h1>Lumora</h1></div></section><div class="studio" style="min-height:118px"></div><section class="section" style="min-height:340px"></section>`;
 const fail = e => `<div class="empty"><h2>Something went wrong</h2><p>${esc(e.message)}</p><p style="margin-top:16px"><button class="btn btn-primary" onclick="location.reload()">Retry</button></p></div>`;
@@ -177,20 +208,44 @@ async function viewHome() {
 async function gridPage({ heading, lede, fetcher, chips }) {
   app.innerHTML = `<div class="page"><h1>${esc(heading)}</h1><p class="lede">${esc(lede)}</p>
     ${chips || ''}<div class="grid" id="grid">${'<div class="skeleton" style="aspect-ratio:2/3"></div>'.repeat(12)}</div>
+    <p class="notice" id="grid-error" hidden style="margin-top:18px"></p>
     <button class="btn btn-glass load-more" id="more" hidden>Load More</button></div>`;
-  let page = 1, total = 1;
-  const grid = document.getElementById('grid'), more = document.getElementById('more');
-  const load = async () => {
-    const data = await fetcher(page);
-    total = data.total_pages || 1;
-    const items = data.results.filter(m => m.poster_path);
-    grid.innerHTML = (page === 1 ? '' : grid.innerHTML) + items.map(posterCard).join('');
-    if (!items.length && page === 1) grid.innerHTML = '<p class="notice">Nothing found.</p>';
-    more.hidden = page >= total;
+  let page = 0, total = 1, busy = false, token = 0;
+  const grid = document.getElementById('grid'), more = document.getElementById('more'), errBox = document.getElementById('grid-error');
+  const load = async (reset = false) => {
+    if (busy) return;
+    busy = true; const my = ++token;
+    const nextPage = reset ? 1 : page + 1;
+    more.disabled = true; more.textContent = 'Loading…'; errBox.hidden = true;
+    let skels = null;
+    if (!reset && page > 0) {  // reserve space so the button/footer don't jump
+      skels = document.createElement('div');
+      skels.style.display = 'contents';
+      skels.innerHTML = '<div class="skeleton" style="aspect-ratio:2/3"></div>'.repeat(6);
+      grid.appendChild(skels);
+    }
+    try {
+      const data = await fetcher(nextPage);
+      if (my !== token) return;
+      total = data.total_pages || 1;
+      const items = data.results.filter(m => m.poster_path);
+      if (reset || page === 0) grid.innerHTML = '';
+      if (skels) skels.remove();
+      grid.insertAdjacentHTML('beforeend', items.map(posterCard).join(''));  // append only: existing cards/images untouched
+      if (!grid.children.length) grid.innerHTML = '<p class="notice">Nothing found.</p>';
+      page = nextPage;
+      more.hidden = page >= total;
+    } catch (e) {
+      if (skels) skels.remove();
+      errBox.textContent = 'Could not load more — ' + e.message + '. Try again.';
+      errBox.hidden = false; more.hidden = false;
+    } finally {
+      busy = false; more.disabled = false; more.textContent = 'Load More';
+    }
   };
-  more.onclick = () => { page++; load().catch(e => grid.innerHTML = fail(e)); };
-  await load();
-  return { reload: () => { page = 1; grid.innerHTML = ''; return load(); } };
+  more.onclick = () => load(false);
+  await load(true);
+  return { reload: () => { page = 0; grid.innerHTML = '<div class="skeleton" style="aspect-ratio:2/3"></div>'.repeat(12); return load(true); } };
 }
 const viewMovies = () => gridPage({ heading: 'Movies', lede: 'Popular films, updated daily from TMDB.', fetcher: p => tmdb('/movie/popular', { page: p }) });
 const viewSeries = () => gridPage({ heading: 'Series', lede: 'Popular shows everyone is talking about.', fetcher: p => tmdb('/tv/popular', { page: p }) });
@@ -205,26 +260,51 @@ async function viewCategories() {
     ctl.reload();
   });
 }
-const viewStudio = (kind, id, name) => gridPage({
-  heading: decodeURIComponent(name), lede: 'Titles from this studio / network.',
-  fetcher: p => tmdb('/discover/movie', { page: p, [kind === 'network' ? 'with_networks' : 'with_companies']: id, sort_by: 'popularity.desc' })
-});
+const viewStudio = (kind, id, name) => {
+  const label = decodeURIComponent(name);
+  const isNetwork = kind === 'network';
+  return gridPage({
+    heading: label,
+    lede: isNetwork ? `Series streaming on ${label.replace(/\.$/,'')}.` : `Movies from ${label.replace(/\.$/,'')}.`,
+    fetcher: p => isNetwork
+      ? tmdb('/discover/tv', { page: p, with_networks: id, sort_by: 'popularity.desc', 'vote_count.gte': 20 })
+      : tmdb('/discover/movie', { page: p, with_companies: id, sort_by: 'popularity.desc', 'vote_count.gte': 20 })
+  });
+};
 async function viewSearch(q = '') {
   app.innerHTML = `<div class="page"><h1>Search</h1><p class="lede">Movies and series, instantly.</p>
-    <input class="input" id="search-input" type="search" placeholder="Search titles..." value="${esc(q)}" style="width:min(560px,100%);margin-bottom:28px" aria-label="Search titles">
+    <input class="input" id="search-input" type="search" placeholder="Search titles..." value="${esc(q)}" style="width:min(560px,100%);margin-bottom:14px" aria-label="Search titles">
+    <p class="notice" id="search-status" style="margin-bottom:22px"></p>
     <div class="grid" id="grid"></div></div>`;
-  const input = document.getElementById('search-input'), grid = document.getElementById('grid');
-  let timer;
+  const input = document.getElementById('search-input'), grid = document.getElementById('grid'),
+        status = document.getElementById('search-status'), navInput = document.getElementById('nav-search');
+  if (navInput && navInput.value !== q) navInput.value = q;
+  let timer, token = 0;
   const run = async () => {
     const query = input.value.trim();
-    if (!query) { grid.innerHTML = '<p class="notice">Start typing to search.</p>'; return; }
+    const my = ++token;
+    if (navInput && document.activeElement !== navInput) navInput.value = query;
+    try { history.replaceState(null, '', query ? '#/search/' + encodeURIComponent(query) : '#/search'); } catch (e) {}
+    if (!query) {   // blank search shows trending, never an empty page
+      status.textContent = 'Trending this week — or start typing to search.';
+      grid.innerHTML = '<div class="skeleton" style="aspect-ratio:2/3"></div>'.repeat(12);
+      const data = await tmdb('/trending/all/week');
+      if (my !== token) return;
+      grid.innerHTML = data.results.filter(m => m.poster_path && m.media_type !== 'person').map(posterCard).join('');
+      return;
+    }
+    status.textContent = `Searching for “${query}”…`;
     const data = await tmdb('/search/multi', { query });
-    const items = data.results.filter(m => m.poster_path && m.media_type !== 'person');
-    grid.innerHTML = items.length ? items.map(posterCard).join('') : '<p class="notice">No results.</p>';
+    if (my !== token) return;   // a newer keystroke already won
+    const items = data.results.filter(m => m.poster_path && m.media_type !== 'person')
+      .sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+    status.textContent = items.length ? `${items.length} result${items.length > 1 ? 's' : ''} for “${query}”` : '';
+    grid.innerHTML = items.length ? items.map(posterCard).join('')
+      : `<p class="notice">No results for “${esc(query)}”. Check the spelling or try a shorter title.</p>`;
   };
-  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 350); });
-  input.focus();
-  if (q) run();
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => run().catch(() => {}), 300); });
+  if (!q && matchMedia('(pointer:fine)').matches) input.focus();
+  run().catch(e => { status.textContent = 'Search failed — ' + e.message; });
 }
 
 /* ---------- Detail ---------- */
@@ -250,35 +330,91 @@ async function viewDetail(type, id) {
     </section>
     ${m.credits?.cast?.length ? `<section class="section"><div class="section-head"><div><h2>Cast</h2></div></div>
       <div class="cast">${m.credits.cast.slice(0, 16).map(c => `<figure>${c.profile_path ? `<img loading="lazy" src="${IMG}w185${c.profile_path}" alt="">` : '<img alt="">'}<figcaption>${esc(c.name)}<br><small>${esc(c.character || '')}</small></figcaption></figure>`).join('')}</div></section>` : ''}
+    ${type === 'tv' && (m.seasons || []).some(x => x.season_number > 0) ? `
+    <section class="section" id="episodes"><div class="section-head"><div><h2>Episodes</h2><p id="ep-count"></p></div>
+      <label class="season-pick">Season <select class="input" id="detail-season">
+        ${m.seasons.filter(x => x.season_number > 0).map(x => `<option value="${x.season_number}">Season ${x.season_number}</option>`).join('')}
+      </select></label></div>
+      <div class="ep-list" id="ep-list"><p class="notice" style="padding:0 var(--pad)">Loading episodes…</p></div>
+    </section>` : ''}
     ${shelf('More Like This', '', (m.similar?.results || []).map(x => ({ ...x, media_type: type })))}`;
+  if (type === 'tv') {
+    const sel = document.getElementById('detail-season'), list = document.getElementById('ep-list');
+    const paintEps = async () => {
+      if (!sel || !list) return;
+      const sn = +sel.value;
+      list.innerHTML = '<p class="notice" style="padding:0 var(--pad)">Loading episodes…</p>';
+      try {
+        const season = await tmdb(`/tv/${id}/season/${sn}`);
+        const eps = season.episodes || [];
+        document.getElementById('ep-count').textContent = `${eps.length} episode${eps.length === 1 ? '' : 's'}`;
+        list.innerHTML = eps.length ? eps.map(ep => `
+          <a class="ep-row" draggable="false" href="#/watch/tv/${id}/${sn}/${ep.episode_number}">
+            <span class="ep-num">${ep.episode_number}</span>
+            <span class="ep-still">${ep.still_path ? `<img draggable="false" loading="lazy" src="${IMG}w300${ep.still_path}" alt="">` : ''}<span class="card-play">${playSvg}</span></span>
+            <span class="ep-meta"><strong>${esc(ep.name || 'Episode ' + ep.episode_number)}</strong>
+              <small>${[ep.air_date, ep.runtime ? ep.runtime + ' min' : '', ep.vote_average ? '★ ' + ep.vote_average.toFixed(1) : ''].filter(Boolean).join(' · ')}</small>
+              <span class="ep-overview">${esc(ep.overview || '')}</span></span>
+          </a>`).join('') : '<p class="notice" style="padding:0 var(--pad)">No episodes listed for this season yet.</p>';
+      } catch (e) {
+        list.innerHTML = `<p class="notice" style="padding:0 var(--pad)">Episodes could not load — ${esc(e.message)}</p>`;
+      }
+    };
+    if (sel) { sel.onchange = paintEps; paintEps(); }
+  }
   document.getElementById('detail-plus').onclick = e => { e.currentTarget.textContent = toggleWatchlist({ ...m, media_type: type }) ? '✓ In My List' : '+ My List'; };
   wireShelves();
 }
 
 /* ---------- Watch (playback preserved: Vidora + Vidy) ---------- */
-async function viewWatch(type, id) {
+async function viewWatch(type, id, season0, episode0) {
   app.innerHTML = loading;
   const m = await tmdb(`/${type}/${id}`);
   markContinue({ ...m, media_type: type });
   const seasons = type === 'tv' ? (m.seasons || []).filter(s => s.season_number > 0) : [];
-  let season = 1, episode = 1, server = store.get('zeus_watch_server', { id: 'vidora' }).id || 'vidora';
+  let season = Math.max(1, +season0 || 1), episode = Math.max(1, +episode0 || 1), server = store.get('zeus_watch_server', { id: 'vidora' }).id || 'vidora';
   const embedUrl = () => server === 'vidy'
     ? (type === 'tv' ? `https://vidy.st/embed/tv/${id}/${season}/${episode}` : `https://vidy.st/embed/movie/${id}`)
     : (type === 'tv' ? `https://vidora.ac/tv/${id}/${season}/${episode}` : `https://vidora.ac/movie/${id}`);
   app.innerHTML = `<div class="player-wrap">
-    <h1 style="font-size:clamp(26px,3.4vw,42px);letter-spacing:-.8px;margin-bottom:18px">${esc(titleOf(m))}</h1>
-    <div class="player"><iframe id="player-frame" title="Player" allowfullscreen allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="origin"></iframe></div>
+    <div class="player-head"><h1>${esc(titleOf(m))}</h1>
+      ${type === 'tv' ? `<span class="pill" id="player-ep-label">S${season} · E${episode}</span>` : ''}</div>
+    <div class="player" id="player-box">
+      <iframe id="player-frame" title="Player" allowfullscreen allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="origin"></iframe>
+      <div class="player-loading" id="player-loading"><span class="spinner" aria-hidden="true"></span>
+        <p id="player-loading-text">Loading player…</p></div>
+    </div>
     <div class="server-row" role="group" aria-label="Server">
       ${['vidora', 'vidy'].map(s => `<button class="chip-btn${s === server ? ' active' : ''}" data-server="${s}">${s === 'vidora' ? 'Vidora' : 'Vidy'}</button>`).join('')}
       <a class="chip-btn" href="#/title/${type}/${id}">ⓘ Details</a>
     </div>
     ${seasons.length ? `<label style="font-weight:700;display:block;margin-top:10px">Season
-      <select class="input" id="season-select" style="margin-left:12px">${seasons.map(s => `<option value="${s.season_number}">Season ${s.season_number}</option>`).join('')}</select></label>
+      <select class="input" id="season-select" style="margin-left:12px">${seasons.map(s => `<option value="${s.season_number}"${s.season_number === season ? ' selected' : ''}>Season ${s.season_number}</option>`).join('')}</select></label>
       <div class="ep-grid" id="ep-grid"></div>` : ''}
     <p class="notice" style="margin-top:22px">Lumora does not host videos — playback is provided by third-party servers. If one server fails, switch to the other.</p>
   </div>`;
   const frame = document.getElementById('player-frame');
-  const play = () => { frame.src = embedUrl(); };
+  const loadingBox = document.getElementById('player-loading');
+  const loadingText = document.getElementById('player-loading-text');
+  let loadTimer = 0;
+  frame.addEventListener('load', () => {
+    clearTimeout(loadTimer);
+    loadingBox.classList.add('done');
+    frame.classList.add('ready');
+  });
+  const play = () => {
+    const label = document.getElementById('player-ep-label');
+    if (label) label.textContent = `S${season} · E${episode}`;
+    loadingBox.classList.remove('done');
+    loadingText.textContent = `Loading ${server === 'vidy' ? 'Vidy' : 'Vidora'}${type === 'tv' ? ` — Season ${season}, Episode ${episode}` : ''}…`;
+    frame.classList.remove('ready');
+    clearTimeout(loadTimer);
+    loadTimer = setTimeout(() => {   // third-party buffering: say so, offer the other server
+      if (!loadingBox.classList.contains('done'))
+        loadingText.textContent = 'Still buffering — if it does not start, switch server below.';
+    }, 12000);
+    frame.src = embedUrl();
+  };
   document.querySelectorAll('[data-server]').forEach(b => b.onclick = () => {
     server = b.dataset.server; store.set('zeus_watch_server', { id: server });
     document.querySelectorAll('[data-server]').forEach(x => x.classList.toggle('active', x === b));
@@ -372,16 +508,43 @@ let searchTimer;
 document.getElementById('nav-search').addEventListener('input', e => {
   clearTimeout(searchTimer);
   const q = e.target.value.trim();
-  searchTimer = setTimeout(() => { if (q) location.hash = '#/search/' + encodeURIComponent(q); }, 450);
+  searchTimer = setTimeout(() => {
+    if (!q) return;
+    if (location.hash.startsWith('#/search')) {
+      const pageInput = document.getElementById('search-input');
+      if (pageInput) { pageInput.value = q; pageInput.dispatchEvent(new Event('input', { bubbles: true })); return; }
+    }
+    location.hash = '#/search/' + encodeURIComponent(q);
+  }, 450);
 });
 function setActive(route) {
   document.querySelectorAll('[data-route]').forEach(a => a.classList.toggle('active', a.dataset.route === route));
 }
+const scrollPos = new Map();
+let navStack = [location.hash || '#/'], navIndex = 0, rendering = false, currentHash = location.hash || '#/';
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+let scrollTick = false;
+window.addEventListener('scroll', () => {
+  if (rendering || scrollTick) return;
+  scrollTick = true;
+  requestAnimationFrame(() => { scrollTick = false; if (!rendering) scrollPos.set(currentHash, window.scrollY); });
+}, { passive: true });
 async function router() {
   clearInterval(heroTimer);
-  const parts = location.hash.replace(/^#\//, '').split('/').filter(Boolean);
-  const [head, a, b, c] = parts;
-  window.scrollTo(0, 0);
+  const hash = location.hash || '#/';
+  // back/forward vs fresh navigation, from our own stack
+  let restore = null;
+  if (hash !== currentHash) {
+    scrollPos.set(currentHash, window.scrollY);
+    if (navStack[navIndex - 1] === hash) { navIndex--; restore = scrollPos.get(hash) ?? 0; }
+    else if (navStack[navIndex + 1] === hash) { navIndex++; restore = scrollPos.get(hash) ?? 0; }
+    else { navStack = navStack.slice(0, navIndex + 1); navStack.push(hash); navIndex++; }
+  }
+  currentHash = hash;
+  rendering = true;
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  const parts = hash.replace(/^#\//, '').split('/').filter(Boolean);
+  const [head, a, b, c, d] = parts;
   try {
     if (!head) { setActive('home'); await viewHome(); }
     else if (head === 'movies') { setActive('movies'); await viewMovies(); }
@@ -389,11 +552,13 @@ async function router() {
     else if (head === 'categories') { setActive('categories'); await viewCategories(); }
     else if (head === 'search') { setActive('search'); await viewSearch(a ? decodeURIComponent(a) : ''); }
     else if (head === 'title') { setActive(''); await viewDetail(a, b); }
-    else if (head === 'watch') { setActive(''); await viewWatch(a, b); }
+    else if (head === 'watch') { setActive(''); await viewWatch(a, b, c, d); }
     else if (head === 'studio') { setActive(''); await viewStudio(a, b, c); }
     else if (head === 'settings') { setActive('settings'); viewSettings(); }
     else { setActive(''); app.innerHTML = `<div class="empty" style="padding-top:180px"><h2>Page not found</h2><p><a href="#/" style="color:var(--violet2);font-weight:700">Back to Home</a></p></div>`; }
   } catch (e) { app.innerHTML = fail(e); }
+  if (restore != null) window.scrollTo({ top: restore, behavior: 'instant' });
+  requestAnimationFrame(() => { rendering = false; });
 }
 window.addEventListener('hashchange', router);
 router();
