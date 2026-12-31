@@ -174,7 +174,7 @@ function toggleWatchlist(m) {
 function markContinue(m) {
   let list = store.get('zeus_continue_watching_v1', []);
   list = list.filter(x => x.id !== m.id);
-  list.unshift({ id: m.id, title: titleOf(m), poster_path: m.poster_path, backdrop_path: m.backdrop_path, vote_average: m.vote_average, media_type: typeOf(m), genre_ids: m.genre_ids || (m.genres || []).map(g => g.id), original_language: m.original_language, release_date: m.release_date, first_air_date: m.first_air_date, at: Date.now() });
+  list.unshift({ id: m.id, title: titleOf(m), poster_path: m.poster_path, backdrop_path: m.backdrop_path, vote_average: m.vote_average, media_type: typeOf(m), genre_ids: m.genre_ids || (m.genres || []).map(g => g.id), original_language: m.original_language, release_date: m.release_date, first_air_date: m.first_air_date, runtime: m.runtime || m.episode_run_time?.[0] || null, at: Date.now() });
   store.set('zeus_continue_watching_v1', list.slice(0, 20));
 }
 
@@ -184,7 +184,7 @@ function landscapeCard(m, i = 0, badge = false) {
   const art = m.backdrop_path || m.poster_path;
   return `<a class="card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="${esc(displayTitle(m))}" title="${esc(displayTitle(m))}">
     <div class="card-art">${art ? `<img draggable="false" loading="lazy" decoding="async" width="500" height="313" src="${IMG}w500${art}" srcset="${IMG}w342${art} 342w, ${IMG}w500${art} 500w" sizes="(max-width:760px) 44vw, 290px" alt="">` : ''}${badge && i === 0 ? '<span class="card-badge">#1 TODAY</span>' : ''}<span class="card-play">${playSvg}</span></div>
-    <div class="card-shade"><div class="card-title">${esc(displayTitle(m))}</div>
+    ${m.progressPct ? `<span class="card-progress" aria-hidden="true"><i style="width:${Math.min(96,Math.max(4,m.progressPct))}%"></i></span>` : ''}<div class="card-shade"><div class="card-title">${esc(displayTitle(m))}</div>
     <div class="card-sub">${rating(m)}<span>${yearOf(m)}</span></div></div></a>`;
 }
 function top10Shelf(items, pool = [], seeAll = '#/trending') {
@@ -202,7 +202,7 @@ function top10Shelf(items, pool = [], seeAll = '#/trending') {
     <div class="section-actions">
       <a class="see-all" href="${seeAll}">See All →</a>
     </div></div>
-    <div class="shelf-wrap"><button class="shelf-arrow prev" aria-label="Scroll back">‹</button><button class="shelf-arrow next" aria-label="Scroll forward">›</button><div class="shelf">${top.map((m, i) => `<a class="top-card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="#${i + 1} ${esc(displayTitle(m))}" title="${esc(displayTitle(m))}"><span class="top-num" aria-hidden="true">${i + 1}</span><span class="top-art"><img draggable="false" loading="lazy" decoding="async" width="342" height="513" src="${IMG}w342${m.poster_path}" alt=""><span class="card-play">${playSvg}</span></span></a>`).join('')}</div></div></section>`;
+    <div class="shelf-wrap"><button class="shelf-arrow prev" aria-label="Scroll back">‹</button><button class="shelf-arrow next" aria-label="Scroll forward">›</button><div class="shelf">${top.map((m, i) => `<a class="top-card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="#${i + 1} ${esc(displayTitle(m))}" title="${esc(displayTitle(m))}"><span class="top-num" aria-hidden="true">${i + 1}</span><span class="top-art"><img draggable="false" loading="lazy" decoding="async" width="342" height="513" src="${IMG}w342${m.poster_path}" alt=""><span class="card-play">${playSvg}</span></span><span class="top-meta"><b>${esc(displayTitle(m))}</b><small>${yearOf(m)}${ratingText(m)}</small></span></a>`).join('')}</div></div></section>`;
 }
 function posterCard(m) {
   return `<a class="poster-card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="${esc(displayTitle(m))}" title="${esc(displayTitle(m))}">
@@ -680,7 +680,7 @@ const viewKdramaGrid = (kind = 'trending') => {
 };
 
 /* ---------- Browse grids (movies / series / categories / studio / search) ---------- */
-async function gridPage({ heading, lede, fetcher, chips, minVotes = 0, headerHtml = '' }) {
+async function gridPage({ heading, lede, fetcher, chips, minVotes = 0, headerHtml = '', onReady }) {
   setTitle(heading);
   app.innerHTML = `<div class="page">${headerHtml || `<h1>${esc(heading)}</h1>`}<p class="lede">${esc(lede)}</p>
     ${chips || ''}<div class="grid" id="grid">${skelPosters(12)}</div>
@@ -722,38 +722,101 @@ async function gridPage({ heading, lede, fetcher, chips, minVotes = 0, headerHtm
     }
   };
   more.onclick = () => load(false);
+  const ctl = { reload: () => { page = 0; seenIds.clear(); grid.innerHTML = skelPosters(12); return load(true); } };
+  if (onReady) onReady(ctl);
   await load(true);
-  return { reload: () => { page = 0; seenIds.clear(); grid.innerHTML = skelPosters(12); return load(true); } };
+  return ctl;
+}
+const BROWSE_GENRES = {
+  movie: [[0,'All'],[28,'Action'],[878,'Sci-Fi'],[18,'Drama'],[35,'Comedy'],[27,'Horror'],[53,'Thriller'],[10749,'Romance'],[16,'Animation']],
+  tv: [[0,'All'],[10759,'Action'],[10765,'Sci-Fi'],[18,'Drama'],[35,'Comedy'],[80,'Crime'],[9648,'Mystery'],[16,'Animation']]
+};
+function viewBrowse(type) {
+  const isMovie = type === 'movie';
+  const state = { genre: 0, year: '', rating: '', sort: 'popularity.desc' };
+  const toolbar = `<div class="browse-bar" role="group" aria-label="Filter and sort">
+    <span class="browse-label">Genre</span>
+    ${BROWSE_GENRES[type].map(([id,name]) => `<button class="chip-btn${id===0?' active':''}" data-bgenre="${id}" aria-pressed="${id===0}">${name}</button>`).join('')}
+    <select class="input browse-select" data-byear aria-label="Year"><option value="">Year</option>${[2026,2025,2024,2023,2022,2021,2020].map(y=>`<option value="${y}">${y}</option>`).join('')}</select>
+    <select class="input browse-select" data-brating aria-label="Minimum rating"><option value="">★ Any</option><option value="7">★ 7.0+</option><option value="7.5">★ 7.5+</option><option value="8">★ 8.0+</option></select>
+    <select class="input browse-select browse-sort" data-bsort aria-label="Sort by">
+      <option value="popularity.desc">Sort: Most popular</option>
+      <option value="vote_average.desc">Sort: Highest rated</option>
+      <option value="${isMovie?'primary_release_date':'first_air_date'}.desc">Sort: Newest</option>
+      <option value="${isMovie?'original_title':'name'}.asc">Sort: A–Z</option>
+    </select></div>`;
+  return gridPage({
+    heading: isMovie ? 'Popular Movies' : 'Popular Series',
+    lede: 'Filter by genre, year and rating — sort the way you like.',
+    chips: toolbar, minVotes: 50,
+    fetcher: p => tmdb(isMovie ? '/discover/movie' : '/discover/tv', {
+      page: p, sort_by: state.sort,
+      'vote_count.gte': state.sort === 'vote_average.desc' ? 500 : 200,
+      ...(state.genre ? { with_genres: state.genre } : {}),
+      ...(state.year ? { [isMovie ? 'primary_release_year' : 'first_air_date_year']: state.year } : {}),
+      ...(state.rating ? { 'vote_average.gte': state.rating } : {}),
+      ...(isMovie ? { without_genres: '99' } : { without_genres: '10762,10763,10764,10766,10767', 'first_air_date.gte': '2010-01-01' })
+    }),
+    onReady: ctl => {
+      document.querySelectorAll('[data-bgenre]').forEach(b => b.onclick = () => {
+        state.genre = +b.dataset.bgenre;
+        document.querySelectorAll('[data-bgenre]').forEach(x => { x.classList.toggle('active', x===b); x.setAttribute('aria-pressed', String(x===b)); });
+        ctl.reload();
+      });
+      const wire = (sel, key) => { const el = document.querySelector(sel); if (el) el.onchange = () => { state[key] = el.value; ctl.reload(); }; };
+      wire('[data-byear]','year'); wire('[data-brating]','rating'); wire('[data-bsort]','sort');
+    }
+  });
 }
 const viewMovies = (kind = 'popular') => kind === 'top-rated'
   ? gridPage({ heading: 'Top Rated Movies', lede: 'The all-time greats, ranked by TMDB voters.', minVotes: 500,
       fetcher: p => tmdb('/movie/top_rated', { page: p }) })
-  : gridPage({ heading: 'Movies', lede: 'Popular films, updated daily from TMDB.', minVotes: 50,
-      fetcher: p => tmdb('/discover/movie', { page: p, sort_by: 'popularity.desc', 'vote_count.gte': 200, without_genres: '99' }) });
-const viewSeries = () => gridPage({ heading: 'Series', lede: 'Popular shows everyone is talking about.', minVotes: 50,
-  fetcher: p => tmdb('/discover/tv', { page: p, sort_by: 'popularity.desc', 'vote_count.gte': 200, 'first_air_date.gte': '2010-01-01', without_genres: '10762,10763,10764,10766,10767' }) });
+  : viewBrowse('movie');
+const viewSeries = () => viewBrowse('tv');
 const viewTrending = () => gridPage({ heading: 'Trending Now', lede: 'What everyone is watching this week.', minVotes: 20,
   fetcher: p => p === 1 ? tmdb('/trending/all/week') : tmdb('/trending/all/week', { page: p }) });
 const CATEGORY_ORDER = [28, 35, 18, 878, 53, 27, 10749, 16, 80, 12, 14, 9648, 10751, 36, 37, 99];
 const genreSlug = id => GENRES[id].toLowerCase().replace(/[^a-z0-9]+/g, '-');
-async function viewCategories(genreId) {
+async function viewCategories(genreId, mediaParam) {
   const list = CATEGORY_ORDER.map(id => [String(id), GENRES[id]]);
   const bySlug = list.find(([id]) => genreSlug(+id) === String(genreId || '').toLowerCase());
   let genre = bySlug ? +bySlug[0] : (list.some(([id]) => +id === +genreId) ? +genreId : 28);
-  const chips = `<div class="chips">${list.map(([id, name]) => `<button class="chip-btn${+id === genre ? ' active' : ''}" data-genre="${id}">${name}</button>`).join('')}</div>`;
-  const ctl = await gridPage({ heading: GENRES[genre] + ' Movies', lede: 'Browse movies by genre.', chips, minVotes: 50, fetcher: p => tmdb('/discover/movie', { page: p, with_genres: genre, sort_by: 'popularity.desc', 'vote_count.gte': 100 }) });
-  document.querySelectorAll('[data-genre]').forEach(b => {
-    b.setAttribute('aria-pressed', String(+b.dataset.genre === genre));
-    b.onclick = () => {
-      genre = +b.dataset.genre;
-      document.querySelectorAll('[data-genre]').forEach(x => {
-        x.classList.toggle('active', x === b);
-        x.setAttribute('aria-pressed', String(x === b));
-      });
-      setHashSilently('#/categories/' + genreSlug(genre)); setTitle(GENRES[genre] + ' Movies');
-      const h1 = document.querySelector('.page h1'); if (h1) h1.textContent = GENRES[genre] + ' Movies';
-      ctl.reload();
-    };
+  let media = mediaParam === 'series' ? 'tv' : 'movie';
+  /* TV genre ids differ: map movie genre -> closest TV genre (Romance has
+     no TV genre, so it uses the romance keyword instead). */
+  const TV_MAP = {28:10759,878:10765,53:9648,27:9648,10749:0,12:10759,14:10765,36:18,37:18,99:99};
+  const chips = `<div class="cat-head">
+    <div class="seg cat-toggle" role="group" aria-label="Movies or series">
+      <button class="chip-btn${media==='movie'?' active':''}" data-catmedia="movie" aria-pressed="${media==='movie'}">Movies</button>
+      <button class="chip-btn${media==='tv'?' active':''}" data-catmedia="tv" aria-pressed="${media==='tv'}">Series</button>
+    </div>
+    <p class="cat-status" id="cat-status"></p></div>
+    <div class="chips">${list.map(([id, name]) => `<button class="chip-btn${+id === genre ? ' active' : ''}" data-genre="${id}" aria-pressed="${+id === genre}">${name}</button>`).join('')}</div>`;
+  const fetcher = p => {
+    if (media === 'movie') return tmdb('/discover/movie', { page: p, with_genres: genre, sort_by: 'popularity.desc', 'vote_count.gte': 50 });
+    const tvGenre = TV_MAP[genre] ?? genre;
+    return tmdb('/discover/tv', { page: p, sort_by: 'popularity.desc', 'vote_count.gte': 50,
+      ...(genre === 10749 ? { with_keywords: 9840, with_genres: 18 } : { with_genres: tvGenre }),
+      without_genres: '10762,10763,10764,10766,10767' });
+  };
+  const paintHead = () => {
+    const h1 = document.querySelector('.page h1'); if (h1) h1.textContent = 'Categories';
+    const st = document.getElementById('cat-status');
+    if (st) st.textContent = `${GENRES[genre]} ${media === 'tv' ? 'series' : 'movies'} · sorted by popularity`;
+    setTitle(`${GENRES[genre]} ${media === 'tv' ? 'Series' : 'Movies'}`);
+    setHashSilently('#/categories/' + genreSlug(genre) + (media === 'tv' ? '/series' : ''));
+  };
+  const ctl = await gridPage({ heading: 'Categories', lede: 'Movies and series, side by side — switch anytime.', chips, minVotes: 20, fetcher,
+    onReady: () => paintHead() });
+  document.querySelectorAll('[data-genre]').forEach(b => b.onclick = () => {
+    genre = +b.dataset.genre;
+    document.querySelectorAll('[data-genre]').forEach(x => { x.classList.toggle('active', x===b); x.setAttribute('aria-pressed', String(x===b)); });
+    paintHead(); ctl.reload();
+  });
+  document.querySelectorAll('[data-catmedia]').forEach(b => b.onclick = () => {
+    media = b.dataset.catmedia;
+    document.querySelectorAll('[data-catmedia]').forEach(x => { x.classList.toggle('active', x===b); x.setAttribute('aria-pressed', String(x===b)); });
+    paintHead(); ctl.reload();
   });
 }
 const viewStudio = (kind, id, name) => {
@@ -774,12 +837,24 @@ async function viewSearch(q = '') {
   setTitle(q ? `Search: ${q}` : 'Search');
   app.innerHTML = `<div class="page"><h1>Search</h1><p class="lede">Movies and series, instantly.</p>
     <input class="input" id="search-input" type="search" placeholder="Search titles..." value="${esc(q)}" style="width:min(560px,100%);margin-bottom:14px" aria-label="Search titles">
-    <p class="notice" id="search-status" style="margin-bottom:22px"></p>
+    <p class="notice" id="search-status" style="margin-bottom:14px"></p>
+    <div class="search-suggest" id="search-suggest" aria-label="Suggestions"></div>
     <div class="grid" id="grid"></div></div>`;
-  const input = document.getElementById('search-input'), grid = document.getElementById('grid'),
+  const input = document.getElementById('search-input'), grid = document.getElementById('grid'), suggest = document.getElementById('search-suggest'),
         status = document.getElementById('search-status'), navInput = document.getElementById('nav-search');
   if (navInput && navInput.value !== q) navInput.value = q;
   let timer, token = 0;
+  const paintSuggest = (items, label) => {
+    if (!suggest) return;
+    const titles = [...new Set(items.map(m => displayTitle(m)))].slice(0, 5);
+    suggest.innerHTML = titles.length ? `<span class="browse-label">${esc(label)}</span>` + titles.map(t =>
+      `<button class="chip-btn" data-suggest="${esc(t)}">${esc(t)}</button>`).join('') : '';
+    suggest.querySelectorAll('[data-suggest]').forEach(b => b.onclick = () => {
+      input.value = b.dataset.suggest;
+      const ni = document.getElementById('nav-search'); if (ni) ni.value = b.dataset.suggest;
+      run().catch(() => {});
+    });
+  };
   const run = async () => {
     const query = input.value.trim();
     const my = ++token;
@@ -789,7 +864,9 @@ async function viewSearch(q = '') {
       grid.innerHTML = skelPosters(12);
       const data = await tmdb('/trending/all/week');
       if (my !== token) return;
-      grid.innerHTML = curate(data.results.filter(m => m.poster_path && m.media_type !== 'person'), 20).map(posterCard).join('');
+      const trend = curate(data.results.filter(m => m.poster_path && m.media_type !== 'person'), 20);
+      paintSuggest(trend, 'Trending searches');
+      grid.innerHTML = trend.map(posterCard).join('');
       return;
     }
     status.textContent = `Searching for “${query}”…`;
@@ -797,6 +874,7 @@ async function viewSearch(q = '') {
     if (my !== token) return;   // a newer keystroke already won
     const items = data.results.filter(m => m.poster_path && m.media_type !== 'person')
       .sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+    paintSuggest(items, 'Suggestions');
     status.textContent = items.length ? `${items.length} result${items.length > 1 ? 's' : ''} for “${query}”` : '';
     grid.innerHTML = items.length ? items.map(posterCard).join('')
       : `<p class="notice">No results for “${esc(query)}”. Check the spelling or try a shorter title.</p>`;
@@ -828,7 +906,10 @@ async function viewDetail(type, id, seasonParam) {
   app.innerHTML = loading;
   const m = await tmdb(`/${type}/${id}`, { append_to_response: 'credits,videos,similar,recommendations' });
   setTitle(titleOf(m));
-  const runtime = m.runtime ? `${m.runtime} min` : (m.episode_run_time?.[0] ? `${m.episode_run_time[0]} min / ep` : '');
+  const fmtRuntime = mins => mins >= 60 ? `${Math.floor(mins/60)}h ${String(mins%60).padStart(2,'0')}m` : `${mins} min`;
+  const runtime = m.runtime ? fmtRuntime(m.runtime) : (m.episode_run_time?.[0] ? `${fmtRuntime(m.episode_run_time[0])} / ep` : '');
+  const LANG = {en:'English',ar:'Arabic',fr:'French',ja:'Japanese',ko:'Korean',es:'Spanish',hi:'Hindi',de:'German',it:'Italian',pt:'Portuguese',tr:'Turkish',zh:'Chinese',ru:'Russian'};
+  const language = LANG[m.original_language] || '';
   const genres = (m.genres || []).map(g => g.name).join(' • ');
   app.innerHTML = `
     <section class="detail-hero">
@@ -837,7 +918,7 @@ async function viewDetail(type, id, seasonParam) {
       <div class="detail-body">
         <span class="pill">${type === 'tv' ? 'Series' : 'Movie'}</span>
         <h1>${esc(titleOf(m))}</h1>
-        <div class="meta">${rating(m, '/10')}<span>${yearOf(m)}</span>${runtime ? `<span>${runtime}</span>` : ''}${genres ? `<span>${esc(genres)}</span>` : ''}</div>
+        <div class="meta">${rating(m)}<span>${yearOf(m)}</span>${runtime ? `<span>${runtime}</span>` : ''}${genres ? `<span>${esc(genres)}</span>` : ''}${language ? `<span>${language}</span>` : ''}</div>
         <p class="overview">${esc(m.overview || '')}</p>
         <div class="hero-actions" style="margin-top:26px">
           <a class="btn btn-primary" href="#/watch/${type}/${id}">${playSvg} Watch Now</a>
@@ -895,22 +976,24 @@ async function viewWatch(type, id, season0, episode0) {
     ? (type === 'tv' ? `https://vidy.st/embed/tv/${id}/${season}/${episode}` : `https://vidy.st/embed/movie/${id}`)
     : (type === 'tv' ? `https://vidora.ac/tv/${id}/${season}/${episode}` : `https://vidora.ac/movie/${id}`);
   app.innerHTML = `<div class="player-wrap">
-    <div class="player-head"><h1>${esc(titleOf(m))}</h1>
+    <div class="player-head"><div><h1>${esc(titleOf(m))}</h1>
+      <p class="player-meta">${[yearOf(m), m.vote_average ? '★ ' + m.vote_average.toFixed(1) : '', (m.genres||[]).slice(0,2).map(g=>g.name).join(' · '), m.runtime ? Math.floor(m.runtime/60) + 'h ' + String(m.runtime%60).padStart(2,'0') + 'm' : ''].filter(Boolean).join(' · ')}</p></div>
       ${type === 'tv' ? `<span class="pill" id="player-ep-label">S${season} · E${episode}</span>` : ''}</div>
     <div class="player" id="player-box">
-      <iframe id="player-frame" title="Player" allowfullscreen allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="origin"></iframe>
+      <iframe id="player-frame" title="Player" allowfullscreen allow="encrypted-media; fullscreen; picture-in-picture" referrerpolicy="origin"></iframe>
       <div class="player-loading" id="player-loading"><span class="spinner" aria-hidden="true"></span>
         <p id="player-loading-text">Loading player…</p></div>
     </div>
     <div class="server-row" role="group" aria-label="Server">
-      ${['vidora', 'vidy'].map(s => `<button class="chip-btn${s === server ? ' active' : ''}" data-server="${s}">${s === 'vidora' ? 'Vidora' : 'Vidy'}</button>`).join('')}
+      <span class="browse-label">Choose source</span>${['vidora', 'vidy'].map(s => `<button class="chip-btn server-btn${s === server ? ' active' : ''}" data-server="${s}" aria-pressed="${s === server}"><b>${s === 'vidora' ? 'Server 1' : 'Server 2'}</b><small>${s === 'vidora' ? 'Recommended' : 'Backup'}</small></button>`).join('')}
+      <span class="server-hint">If one source fails, try the other — same ${type === 'tv' ? 'episode' : 'movie'}</span>
       <a class="chip-btn" href="#/title/${type}/${id}">ⓘ Details</a>
     </div>
     ${seasons.length ? `<label style="font-weight:700;display:block;margin-top:10px">Season
       <select class="input" id="season-select" style="margin-left:12px">${seasons.map(s => `<option value="${s.season_number}"${s.season_number === season ? ' selected' : ''}>Season ${s.season_number}</option>`).join('')}</select></label>
       <div class="ep-grid" id="ep-grid"></div>` : ''}
     <p class="notice" id="buffer-note" hidden style="margin-top:14px">Player is taking a while — if it does not start, switch server above.</p>
-    <p class="notice" style="margin-top:22px">Lumora does not host videos — playback is provided by third-party servers. If one server fails, switch to the other.</p>
+    <p class="notice player-note">Lumora does not host videos — playback is provided by third-party servers. If one server fails, switch to the other.</p>
   </div>`;
   const frame = document.getElementById('player-frame');
   const loadingBox = document.getElementById('player-loading');
@@ -927,7 +1010,7 @@ async function viewWatch(type, id, season0, episode0) {
     const label = document.getElementById('player-ep-label');
     if (label) label.textContent = `S${season} · E${episode}`;
     loadingBox.classList.remove('done');
-    loadingText.textContent = `Loading ${server === 'vidy' ? 'Vidy' : 'Vidora'}${type === 'tv' ? ` — Season ${season}, Episode ${episode}` : ''}…`;
+    loadingText.textContent = `Loading ${server === 'vidy' ? 'Server 2' : 'Server 1'}${type === 'tv' ? ` — Season ${season}, Episode ${episode}` : ''}…`;
     frame.classList.remove('ready');
     if (bufferNote) bufferNote.hidden = true;
     clearTimeout(loadTimer); clearTimeout(hintTimer);
@@ -949,7 +1032,7 @@ async function viewWatch(type, id, season0, episode0) {
   };
   document.querySelectorAll('[data-server]').forEach(b => b.onclick = () => {
     server = b.dataset.server; store.set('zeus_watch_server', { id: server });
-    document.querySelectorAll('[data-server]').forEach(x => x.classList.toggle('active', x === b));
+    document.querySelectorAll('[data-server]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); });
     play();
   });
   const paintEpisodes = () => {
@@ -1005,7 +1088,7 @@ function viewSettings() {
     <section class="panel"><h2>Playback</h2>
       <div class="row"><div><strong>Default server</strong><p>Used first when you press Watch. Switch anytime on the player.</p></div>
         <div class="seg" role="group" aria-label="Default server">
-          ${['vidora', 'vidy'].map(x => `<button class="chip-btn${x === server ? ' active' : ''}" data-defserver="${x}" aria-pressed="${x === server}">${x === 'vidora' ? 'Vidora' : 'Vidy'}</button>`).join('')}
+          ${['vidora', 'vidy'].map(x => `<button class="chip-btn${x === server ? ' active' : ''}" data-defserver="${x}" aria-pressed="${x === server}">${x === 'vidora' ? 'Server 1' : 'Server 2'}</button>`).join('')}
         </div></div>
       <div class="row"><div><strong>Subtitles</strong><p>Provided by the playback server — choose them in the player's own controls.</p></div><span class="notice">In player</span></div>
       <div class="row"><div><strong>Catalogue language</strong><p>Titles &amp; descriptions from TMDB.</p></div>
@@ -1194,7 +1277,7 @@ function paintSettings(view, section = '') {
     ${row('playback', '▶', 'Playback', 'Server, language, subtitles')}
     ${section === 'playback' ? `<div class="settings-sub">
       <div class="settings-line"><span><strong>Default server</strong><small>Used first when you press Watch.</small></span>
-        <span class="seg">${['vidora', 'vidy'].map(x => `<button class="chip-btn${x === server ? ' active' : ''}" data-defserver="${x}" aria-pressed="${x === server}">${x === 'vidora' ? 'Vidora' : 'Vidy'}</button>`).join('')}</span></div>
+        <span class="seg">${['vidora', 'vidy'].map(x => `<button class="chip-btn${x === server ? ' active' : ''}" data-defserver="${x}" aria-pressed="${x === server}">${x === 'vidora' ? 'Server 1' : 'Server 2'}</button>`).join('')}</span></div>
       <div class="settings-line"><span><strong>Catalogue language</strong><small>Titles &amp; descriptions from TMDB.</small></span>
         <select class="input" id="card-lang" aria-label="Catalogue language">${[['en-US', 'English'], ['ar-SA', 'العربية'], ['fr-FR', 'Français']].map(([v, l]) => `<option value="${v}"${v === lang ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="settings-line"><span><strong>Subtitles</strong><small>Choose them in the player's own controls.</small></span><span class="notice">In player</span></div></div>` : ''}
@@ -1511,7 +1594,7 @@ async function router() {
     else if (head === 'trending') { setActive(''); await viewTrending(); }
     else if (head === 'anime') { setActive('anime'); if (a) await viewAnimeGrid(a); else await viewAnime(); }
     else if (head === 'kdrama') { setActive('kdrama'); if (a) await viewKdramaGrid(a); else await viewKdrama(); }
-    else if (head === 'categories') { setActive('categories'); await viewCategories(a); }
+    else if (head === 'categories') { setActive('categories'); await viewCategories(a, b); }
     else if (head === 'search') { setActive('search'); await viewSearch(a ? decodeURIComponent(a) : ''); }
     else if (head === 'title') { setActive(''); await viewDetail(a, b, c); }
     else if (head === 'watch') { setActive(''); await viewWatch(a, b, c, d); }
