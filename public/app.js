@@ -1271,7 +1271,7 @@ function wireWatchParty(ctx) {
   const pill = $('wp-pill'), panel = $('wp-panel'), count = $('wp-pill-count');
   if (!pill || !panel) return;
   const P = { client: null, channel: null, code: '', snap: null, host: false, busy: false,
-    timers: [], offset: 0, partyServer: 'beamcube', lastRoomPlaying: null, lastResync: 0, localTime: null, localPaused: null, localAt: 0, resyncPending: false, lastSync: 0, lastSeek: 0, lastCmd: 0, ignoreUntil: 0, pausedFixes: 0, msgKey: '', pending: [] };
+    timers: [], offset: 0, partyServer: 'beamcube', lastRoomPlaying: null, lastResync: 0, localTime: null, localPaused: null, localAt: 0, resyncPending: false, lastSync: 0, lastSeek: 0, lastCmd: 0, ignoreUntil: 0, pausedFixes: 0, pausedLoadT: null, pausedLoadAt: 0, msgKey: '', pending: [] };
   const alive = () => document.body.contains(panel);
   const every = (ms, fn) => P.timers.push(setInterval(() => { if (!alive()) return cleanup(); fn(); }, ms));
   function cleanup() { P.timers.forEach(clearInterval); P.timers = [];
@@ -1345,6 +1345,10 @@ function wireWatchParty(ctx) {
     P.resyncPending = !P.host;
     P.localPaused = (!P.host && !snap.room.playing) ? true : null;
     P.ignoreUntil = P.host ? 0 : Date.now() + 2500; P.pausedFixes = 0;
+    /* Latch the exact paused load: once a guest has been loaded paused at
+       the host's moment, provider noise must never reload it (spinner). */
+    P.pausedLoadT = (!P.host && !snap.room.playing) ? target() : null;
+    P.pausedLoadAt = Date.now();
     P.lastRoomPlaying = snap.room.playing;
     ctx.usePartyServer(P.partyServer, P.host ? undefined : target(), !!snap.room.playing);
     markPartySync(true);
@@ -1411,7 +1415,8 @@ function wireWatchParty(ctx) {
       if (mk) { const want = mk.body.includes('aurora') ? 'vidora' : 'beamcube';
         if (want !== P.partyServer) { P.partyServer = want; P.localTime = null; P.localAt = 0;
           P.resyncPending = true; P.lastResync = Date.now(); P.ignoreUntil = Date.now() + 2500;
-          P.localPaused = snap.room.playing ? null : true;
+          P.localPaused = snap.room.playing ? null : true; P.pausedFixes = 0;
+          P.pausedLoadT = snap.room.playing ? null : target(); P.pausedLoadAt = Date.now();
           ctx.usePartyServer(want, target(), !!snap.room.playing); } }
       follow(); }
   }
@@ -1430,27 +1435,41 @@ function wireWatchParty(ctx) {
        player event may prove where the guest actually landed. */
     const reload = () => { P.lastResync = now; P.resyncPending = true;
       P.localTime = null; P.localAt = 0; P.localPaused = playing ? null : true;
+      P.pausedLoadT = playing ? null : t; P.pausedLoadAt = now;
       P.lastRoomPlaying = playing; P.ignoreUntil = now + 2500;
       ctx.usePartyServer(P.partyServer, t, playing); };
     if (P.partyServer === 'vidora') {
       /* Aurora: events out, no commands in — reload is the only resync.
-         Paused host is enforced immediately (was: 20s safety wait, during
-         which the guest drifted, then the reload autoplayed again). */
+         A paused guest is loaded ONCE at the exact host moment and that
+         load is latched. Provider noise after it — a pre-seek 0:00
+         timeupdate, a spurious play before the browser rejects autoplay,
+         "Unable to play media" — must never reload it: every reload is
+         the visible spinner / 0:00 cycle, and the guest was already
+         paused exact. Only settled proof may spend ONE corrective
+         reload: a position report arriving >8s after the paused load
+         (not pre-seek noise) that is still far from the host moment. */
       const mismatch = P.localPaused === null || P.localPaused === playing;
       const fresh = P.localAt && now - P.localAt < 10000;
-      if (!playing && P.localPaused === false) {
-        if (now - P.lastResync > 3000) reload(); return; }
+      if (!playing) {
+        const latched = P.pausedLoadT != null && Math.abs(P.pausedLoadT - t) <= 2.5;
+        if (!latched) {
+          /* Host just paused, or seeked while paused to a new moment:
+             load paused there once (latched by reload). */
+          if (now - P.lastResync > 3000) reload();
+          return; }
+        P.lastRoomPlaying = playing;
+        const settledFar = P.localTime != null && P.localAt > P.pausedLoadAt + 8000 &&
+          Math.abs(P.localTime - t) > (P.localPaused === false ? 4 : 2.5) &&
+          (P.localPaused === true || fresh);
+        if (settledFar && P.pausedFixes < 1 && now - P.lastResync > 12000) {
+          P.pausedFixes++; reload(); }
+        return; }
+      P.pausedFixes = 0;
       if (stateChanged) {
         if (mismatch) { if (now - P.lastResync > 3000) reload(); }
         else P.lastRoomPlaying = playing;
         return; }
-      if (!playing && P.localPaused === true && P.localTime != null) {
-        if (Math.abs(P.localTime - t) <= 2.5) P.pausedFixes = 0;
-        else if (P.pausedFixes < 3 && now - P.lastResync > 10000) {
-          P.pausedFixes++; reload(); }
-        return; }
-      if (playing) P.pausedFixes = 0;
-      const drift = playing && P.localPaused === false && fresh &&
+      const drift = P.localPaused === false && fresh &&
         P.localTime != null && Math.abs(P.localTime - t) > 3;
       if (drift && !P.resyncPending && now - P.lastResync > 15000) reload();
       return; }
