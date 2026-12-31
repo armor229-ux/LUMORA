@@ -1108,7 +1108,7 @@ async function viewDetail(type, id, seasonParam) {
 }
 
 /* ---------- Watch servers 1-3 ---------- */
-const SERVERS=[['vidora','Server 1'],['vidy','Server 2'],['binge','Server 3']];
+const SERVERS=[['vidora','Server 1'],['vidy','Server 2'],['binge','Server 3'],['beamcube','Server 4']];
 const validServer=id=>SERVERS.some(x=>x[0]===id)?id:'vidora';
 const serverName=id=>(SERVERS.find(x=>x[0]===id)||SERVERS[0])[1];
 async function viewWatch(type, id, season0, episode0) {
@@ -1120,6 +1120,7 @@ async function viewWatch(type, id, season0, episode0) {
   let season = Math.max(1, +season0 || 1), episode = Math.max(1, +episode0 || 1), server = validServer(store.get('lumora_watch_server', { id: 'vidora' }).id);
   const embedUrl = () => {
     const tv=type==='tv';
+    if(server==='beamcube') return tv?`https://embed.beamcube.top/embed/tv/${id}/${season}/${episode}`:`https://embed.beamcube.top/embed/movie/${id}`;
     if(server==='binge') return tv?`https://bingeapi.st/embed/tv/${id}/${season}/${episode}`:`https://bingeapi.st/embed/movie/${id}`;
     if(server==='vidy') return tv?`https://www.viduki.net/1/tv/${id}/${season}/${episode}`:`https://www.viduki.net/1/movie/${id}`;
     return tv?`https://vidora.ac/tv/${id}/${season}/${episode}`:`https://vidora.ac/movie/${id}`;
