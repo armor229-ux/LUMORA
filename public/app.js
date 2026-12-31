@@ -1118,13 +1118,14 @@ async function viewWatch(type, id, season0, episode0) {
   markContinue({ ...m, media_type: type });
   const seasons = type === 'tv' ? (m.seasons || []).filter(s => s.season_number > 0) : [];
   let season = Math.max(1, +season0 || 1), episode = Math.max(1, +episode0 || 1), server = validServer(store.get('lumora_watch_server', { id: 'vidora' }).id);
-  const embedUrl = () => {
+  const embedUrl = (startAt) => {
     const tv=type==='tv';
     if(server==='cinesrc') return tv?`https://cinesrc.st/embed/tv/${id}?s=${season}&e=${episode}`:`https://cinesrc.st/embed/movie/${id}`;
     if(server==='beamcube') return tv?`https://embed.beamcube.top/embed/tv/${id}/${season}/${episode}`:`https://embed.beamcube.top/embed/movie/${id}`;
     if(server==='binge') return tv?`https://bingeapi.st/embed/tv/${id}/${season}/${episode}`:`https://bingeapi.st/embed/movie/${id}`;
     if(server==='vidy') return tv?`https://www.viduki.net/1/tv/${id}/${season}/${episode}`:`https://www.viduki.net/1/movie/${id}`;
-    return tv?`https://vidora.ac/tv/${id}/${season}/${episode}`:`https://vidora.ac/movie/${id}`;
+    const base=tv?`https://vidora.ac/tv/${id}/${season}/${episode}`:`https://vidora.ac/movie/${id}`;
+    return startAt!=null?`${base}?startAt=${Math.max(0,Math.floor(startAt))}&autoplay=true`:base;
   };
   /* Layout exactly as approved mockup lumora-priority-watch.png:
      cinema-wide player, title/meta overlay top-left inside the player,
@@ -1190,7 +1191,7 @@ async function viewWatch(type, id, season0, episode0) {
     if (bufferNote) bufferNote.hidden = true;
   });
   let started = false;
-  const play = () => {
+  const play = (startAt) => {
     started = true;
     document.getElementById('player-gate')?.remove();
     document.getElementById('player-box')?.classList.add('started');
@@ -1217,13 +1218,13 @@ async function viewWatch(type, id, season0, episode0) {
     }, 8000);
     frame.title = serverName(server) + ' video player';
     frame.setAttribute('allow', server === 'vidy' ? 'encrypted-media; autoplay *; fullscreen *' : 'autoplay; fullscreen; encrypted-media; picture-in-picture');
-    frame.src = embedUrl();
+    frame.src = embedUrl(startAt);
     setHashSilently(type === 'tv' ? `#/watch/tv/${id}/${season}/${episode}` : `#/watch/movie/${id}`, false);
   };
   document.querySelectorAll('[data-server]').forEach(b => b.onclick = () => {
     server = b.dataset.server; store.set('lumora_watch_server', { id: server });
     document.querySelectorAll('[data-server]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); const cur=document.getElementById('server-current'); if(cur) cur.textContent='Watch on '+serverName(server);
-    play();
+    play(); document.dispatchEvent(new CustomEvent('lumora-server-change',{detail:server}));
   });
   const paintEpisodes = () => {
     const s = seasons.find(x => x.season_number === season);
@@ -1239,19 +1240,21 @@ async function viewWatch(type, id, season0, episode0) {
   document.getElementById('player-gate').onclick = () => play();
   wireWatchParty({ type, id, title: titleOf(m),
     getSeasonEpisode: () => ({ season, episode }),
-    useHalo: () => { if (server !== 'beamcube') { server = 'beamcube';
+    getServer: () => server,
+    usePartyServer: (id2, startAt) => { const changed = server !== id2; server = id2;
       document.querySelectorAll('[data-server]').forEach(x => { const on = x.dataset.server === server;
         x.classList.toggle('active', on); x.setAttribute('aria-pressed', String(on)); });
-      const cur = document.getElementById('server-current'); if (cur) cur.textContent = 'Watch on Halo'; }
-      if (!started) play(); else if (frame.src.indexOf('beamcube') < 0) play(); },
+      const cur = document.getElementById('server-current'); if (cur) cur.textContent = 'Watch on ' + serverName(server);
+      if (!started || changed || startAt != null) play(startAt); },
     frame });
 }
 
 /* ---------- Watch Party (in-player, mockup v2) ----------
    Rooms/chat/sync state: existing Supabase party service (publishable key).
-   Party playback runs on Halo — its documented postMessage commands
-   (play/pause/seek) give true host sync. The backend provider value is
-   transport only; every Lumora guest loads Halo. */
+   Party servers: Halo (documented postMessage commands = true host sync)
+   and Aurora (PLAYER_EVENT out + startAt reload = resync sync). The party
+   server travels in the invite link (?ps=) and a hidden chat marker so
+   code-joiners follow the host. Backend provider value is transport only. */
 const WP_URL = 'https://gqjgmniwvqcpsurzmbet.supabase.co';
 const WP_KEY = 'sb_publishable_74MGBFkvRcyd_uoJ1DLSnQ_yj4ap7mg';
 function wireWatchParty(ctx) {
@@ -1259,7 +1262,7 @@ function wireWatchParty(ctx) {
   const pill = $('wp-pill'), panel = $('wp-panel'), count = $('wp-pill-count');
   if (!pill || !panel) return;
   const P = { client: null, channel: null, code: '', snap: null, host: false, busy: false,
-    timers: [], offset: 0, localTime: null, localPaused: null, lastSync: 0, lastSeek: 0, lastCmd: 0, msgKey: '', pending: [] };
+    timers: [], offset: 0, partyServer: 'beamcube', lastRoomPlaying: null, lastResync: 0, localTime: null, localPaused: null, lastSync: 0, lastSeek: 0, lastCmd: 0, msgKey: '', pending: [] };
   const alive = () => document.body.contains(panel);
   const every = (ms, fn) => P.timers.push(setInterval(() => { if (!alive()) return cleanup(); fn(); }, ms));
   function cleanup() { P.timers.forEach(clearInterval); P.timers = [];
@@ -1295,7 +1298,10 @@ function wireWatchParty(ctx) {
   }
   const rpc = async (name, params) => { const r = await (await client()).rpc(name, params);
     if (r.error) throw r.error; return r.data; };
+  const psParam = new URLSearchParams(location.search).get('ps');
   async function begin(action, code) {
+    P.partyServer = psParam === 'aurora' ? 'vidora' : psParam === 'halo' ? 'beamcube'
+      : (ctx.getServer() === 'vidora' ? 'vidora' : 'beamcube');
     if (P.busy || P.code) return;
     P.busy = true; showError('');
     $('wp-create').textContent = 'Connecting…';
@@ -1319,19 +1325,26 @@ function wireWatchParty(ctx) {
     P.code = snap.room.code;
     $('wp-entry').hidden = true; $('wp-room').hidden = false;
     $('wp-room-code').textContent = P.code.match(/.{1,4}/g).join('-');
-    ctx.useHalo();
+    ctx.usePartyServer(P.partyServer);
     markPartySync(true);
     apply(snap);
     subscribe();
+    if (snap.you === snap.room.host_id) sendMarker();
     every(2500, refresh);
     every(18000, () => rpc('zeus_party_heartbeat', { p_code: P.code }).catch(() => {}));
     setOpen(true);
   }
   function markPartySync(on) {
-    const btn = document.querySelector('[data-server="beamcube"] small');
-    if (btn) btn.innerHTML = on ? '<span class="server-state-dot" aria-hidden="true"></span>Party sync'
-      : '<span class="server-state-dot" aria-hidden="true"></span>Ready';
+    [['beamcube','Party sync'],['vidora','Party resync']].forEach(([id2,label]) => {
+      const btn = document.querySelector(`[data-server="${id2}"] small`);
+      if (btn) btn.innerHTML = '<span class="server-state-dot" aria-hidden="true"></span>' + (on ? label : 'Ready'); });
   }
+  const MARKER = '⚙party-server:';
+  function sendMarker() { rpc('zeus_party_chat', { p_code: P.code,
+    p_body: MARKER + (P.partyServer === 'vidora' ? 'aurora' : 'halo') }).catch(() => {}); }
+  document.addEventListener('lumora-server-change', e => {
+    if (!P.code || !P.host) return;
+    if (e.detail === 'vidora' || e.detail === 'beamcube') { P.partyServer = e.detail; sendMarker(); } });
   async function subscribe() {
     const c = await client(); if (!alive() || !P.code) return;
     P.channel = c.channel('zeus-party:' + P.code, { config: { private: true } })
@@ -1351,7 +1364,7 @@ function wireWatchParty(ctx) {
     let h = 0; for (const c of String(m.name || 'Guest')) h = (h * 31 + c.charCodeAt(0)) >>> 0;
     return 'avatars/avatar-' + (h % 8 + 1) + '.svg'; };
   function renderChat(msgs) {
-    const all = [...(msgs || P.snap?.messages || []), ...P.pending];
+    const all = [...(msgs || P.snap?.messages || []), ...P.pending].filter(m => !String(m.body||'').startsWith(MARKER));
     const key = all.map(m => m.id || m.tmp).join(',');
     if (key === P.msgKey) return; P.msgKey = key;
     const box = $('wp-chat'); if (!box) return;
@@ -1373,7 +1386,10 @@ function wireWatchParty(ctx) {
     const msgs = snap.messages || [];
     P.pending = P.pending.filter(pm => !msgs.some(m => m.body === pm.body && (m.name || '') === pm.name));
     renderChat(msgs);
-    if (!P.host) follow();
+    if (!P.host) { const mk = [...msgs].reverse().find(m => String(m.body||'').startsWith(MARKER));
+      if (mk) { const want = mk.body.includes('aurora') ? 'vidora' : 'beamcube';
+        if (want !== P.partyServer) { P.partyServer = want; P.localTime = null; ctx.usePartyServer(want, target()); } }
+      follow(); }
   }
   const target = () => { const r = P.snap.room; let t = Number(r.position_seconds) || 0;
     if (r.playing) { const u = Date.parse(r.state_updated_at);
@@ -1383,14 +1399,27 @@ function wireWatchParty(ctx) {
   function follow() {
     if (!P.snap || P.host) return;
     const now = Date.now(), t = target();
+    if (P.partyServer === 'vidora') {
+      const stateChanged = P.lastRoomPlaying !== null && P.lastRoomPlaying !== P.snap.room.playing;
+      P.lastRoomPlaying = P.snap.room.playing;
+      const drift = P.localTime != null && Math.abs(P.localTime - t) > 4;
+      if ((stateChanged || drift) && now - P.lastResync > 15000) {
+        P.lastResync = now; P.localTime = t; ctx.usePartyServer('vidora', t); }
+      return; }
     if (P.localTime != null && Math.abs(P.localTime - t) > 2.5 && now - P.lastSeek > 3000) {
       cmd('seek', t); P.lastSeek = now; }
     if (now - P.lastCmd > 3000 && P.localPaused !== null && P.localPaused === P.snap.room.playing) {
       cmd(P.snap.room.playing ? 'play' : 'pause'); P.lastCmd = now; }
   }
   function onPlayerEvent(e) {
-    if (e.origin !== 'https://embed.beamcube.top' || !e.data || e.data.player !== 'beamcube') return;
-    const { event, time } = e.data;
+    let event, time;
+    if (e.origin === 'https://embed.beamcube.top' && e.data?.player === 'beamcube') {
+      if (P.partyServer !== 'beamcube') return; ({ event, time } = e.data); }
+    else if (e.origin === 'https://vidora.ac' && e.data?.type === 'PLAYER_EVENT') {
+      if (P.partyServer !== 'vidora') return;
+      event = e.data.data?.event; time = e.data.data?.currentTime;
+      if (event === 'timeupdate') event = 'time'; }
+    else return;
     if (typeof time === 'number') P.localTime = time;
     if (event === 'play') P.localPaused = false;
     if (event === 'pause' || event === 'ended') P.localPaused = true;
@@ -1407,7 +1436,7 @@ function wireWatchParty(ctx) {
   $('wp-join').onclick = () => { const code = normCode($('wp-code').value);
     if (!code) return showError('Enter a valid invite code or link.'); begin('join', code); };
   $('wp-copy').onclick = async () => {
-    const link = `${location.origin}${location.pathname}?party=${P.code}#/watch/${ctx.type}/${ctx.id}` +
+    const link = `${location.origin}${location.pathname}?party=${P.code}&ps=${P.partyServer === 'vidora' ? 'aurora' : 'halo'}#/watch/${ctx.type}/${ctx.id}` +
       (ctx.type === 'tv' ? `/${ctx.getSeasonEpisode().season}/${ctx.getSeasonEpisode().episode}` : '');
     try { await navigator.clipboard.writeText(link); } catch (e) {}
     $('wp-copy').textContent = 'Copied ✓';
