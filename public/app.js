@@ -1154,15 +1154,13 @@ async function viewWatch(type, id, season0, episode0) {
       </div>
       <button class="player-gate" id="player-gate" aria-label="Play ${esc(titleOf(m))}">
         <span class="player-gate-play">${playSvg}</span>
-        <span class="player-gate-note">🔇 Paused — sound starts only when you press play</span>
       </button>
       <div class="player-loading done" id="player-loading"><span class="spinner" aria-hidden="true"></span>
         <p id="player-loading-text">Loading player…</p></div>
       <button class="wp-fs" id="wp-fs" aria-label="Fullscreen with Watch Party" title="Fullscreen">⛶</button>
       <button class="wp-pill" id="wp-pill" aria-expanded="false"><span class="wp-pill-dot" aria-hidden="true"></span>Watch Party<span class="wp-pill-count" id="wp-pill-count" hidden></span></button>
       <section class="wp-panel" id="wp-panel" aria-label="Watch Party" hidden>
-        <div class="wp-head"><div><h2>Watch Party</h2><p>Everyone watches the same moment, together.</p></div>
-          <button class="wp-close" id="wp-close" aria-label="Close Watch Party">✕</button></div>
+        <div class="wp-head"><div><h2>Watch Party</h2><p>Everyone watches the same moment, together.</p></div></div>
         <div id="wp-entry">
           <button class="wp-create" id="wp-create">Create room</button>
           <div class="wp-or"><span></span>or join with a code<span></span></div>
@@ -1334,7 +1332,6 @@ function wireWatchParty(ctx) {
   const fsBtn = $('wp-fs'), boxEl = $('player-box');
   if (fsBtn && boxEl) fsBtn.onclick = () => { if (document.fullscreenElement) document.exitFullscreen().catch(()=>{});
     else boxEl.requestFullscreen?.().catch(()=>{}); };
-  $('wp-close').onclick = () => setOpen(false);
   const showError = t => { $('wp-error').textContent = t || ''; };
   const myName = () => displayName(currentProfile().name, 'Guest').slice(0, 32);
   const normCode = v => { const c = String(v || '').trim().replace(/[\s-]/g, '').toUpperCase();
