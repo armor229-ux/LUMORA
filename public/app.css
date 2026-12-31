@@ -2467,3 +2467,14 @@ body{background:radial-gradient(900px 520px at 15% -10%,rgba(124,58,237,.55),tra
 .wp-resync span{display:inline-block;font-size:15px;line-height:1}
 .wp-resync:disabled span{animation:wp-spin .8s linear infinite}
 @keyframes wp-spin{to{transform:rotate(360deg)}}
+
+/* Navbar minimized by default, hover expands to full current size
+   (Mohamed approved 2026-12-31). Desktop hover pointers only;
+   mobile/dock untouched. Focus-within expands for keyboard/search. */
+@media (min-width:761px) and (hover:hover) and (pointer:fine){
+  .nav{transform:translateX(-50%) scale(.76);transform-origin:top center;
+    transition:transform .28s cubic-bezier(.22,1,.36,1),background .25s,box-shadow .25s,border-color .25s}
+  .nav:hover,.nav:focus-within{transform:translateX(-50%) scale(1)}
+}
+@media (prefers-reduced-motion:reduce){.nav{transition:none}}
+html[data-motion="reduced"] .nav{transition:none}
