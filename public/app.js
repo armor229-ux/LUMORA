@@ -1108,7 +1108,12 @@ async function viewDetail(type, id, seasonParam) {
 }
 
 /* ---------- Watch servers 1-3 ---------- */
-const SERVERS=[['vidora','Aurora','Ready'],['vidy','Nebula','Ready'],['binge','Eclipse','Ready'],['beamcube','Halo','Ready'],['cinesrc','Nova','Slow start']];
+const SERVERS=[['vidora','Aurora','Ready'],['vidy','Nebula','Ready'],['binge','Eclipse','Party sync'],['beamcube','Halo','Party · Most stable'],['cinesrc','Nova','Party · Slow start']];
+/* Party-capable = documented postMessage play/pause/seek commands:
+   Eclipse, Halo, Nova. Aurora/Nebula expose events only (no commands),
+   so a party created there starts on Halo, the most stable party server. */
+const PARTY_SERVERS=['binge','beamcube','cinesrc'];
+const PARTY_NAMES={binge:'eclipse',beamcube:'halo',cinesrc:'nova'};
 const validServer=id=>SERVERS.some(x=>x[0]===id)?id:'vidora';
 const serverName=id=>(SERVERS.find(x=>x[0]===id)||SERVERS[0])[1];
 async function viewWatch(type, id, season0, episode0) {
@@ -1128,12 +1133,19 @@ async function viewWatch(type, id, season0, episode0) {
   let season = Math.max(1, +season0 || 1), episode = Math.max(1, +episode0 || 1), server = validServer(store.get('lumora_watch_server', { id: 'vidora' }).id);
   const embedUrl = (startAt, autoplay = true) => {
     const tv=type==='tv';
-    if(server==='cinesrc') return tv?`https://cinesrc.st/embed/tv/${id}?s=${season}&e=${episode}`:`https://cinesrc.st/embed/movie/${id}`;
+    if(server==='cinesrc') { const base=tv?`https://cinesrc.st/embed/tv/${id}?s=${season}&e=${episode}`:`https://cinesrc.st/embed/movie/${id}`;
+      /* Party load: documented t= start + autoplay; continueprompt=false
+         seeks directly instead of asking Continue/Restart. */
+      return startAt!=null?`${base}${tv?'&':'?'}t=${Math.max(0,Math.floor(startAt))}&continueprompt=false&autoplay=${autoplay?'true':'false'}`:base; }
     if(server==='beamcube') { const base=tv?`https://embed.beamcube.top/embed/tv/${id}/${season}/${episode}`:`https://embed.beamcube.top/embed/movie/${id}`;
       /* Paused host: omit autoplay entirely (only autoplay=1 is documented,
          so autoplay=0 might still be read as "present = on"). */
       return startAt!=null?`${base}?${autoplay?'autoplay=1&':''}start=${Math.max(0,Math.floor(startAt))}`:base; }
-    if(server==='binge') return tv?`https://bingeapi.st/embed/tv/${id}/${season}/${episode}`:`https://bingeapi.st/embed/movie/${id}`;
+    if(server==='binge') { const base=tv?`https://bingeapi.st/embed/tv/${id}/${season}/${episode}`:`https://bingeapi.st/embed/movie/${id}`;
+      /* Party load: no start param is documented, so resume=0 stops the
+         embed restoring an old saved position and the seek command in
+         follow() lands the guest on the host moment after load. */
+      return startAt!=null?`${base}?autoplay=${autoplay?1:0}&resume=0`:base; }
     if(server==='vidy') return tv?`https://www.viduki.net/1/tv/${id}/${season}/${episode}`:`https://www.viduki.net/1/movie/${id}`;
     const base=tv?`https://vidora.ac/tv/${id}/${season}/${episode}`:`https://vidora.ac/movie/${id}`;
     if (startAt==null && autoplay!==false) return base;
@@ -1186,7 +1198,7 @@ async function viewWatch(type, id, season0, episode0) {
     </div>
     <div class="server-panel" role="group" aria-label="Server">
       <div class="server-head"><span class="server-label">Server</span><span class="server-current" id="server-current">Watch on ${serverName(server)}</span><span class="server-hint">If one fails, try the next</span></div>
-      <div class="server-row">${SERVERS.map(([s,label,state],i) => `<button class="server-btn${s === server ? ' active' : ''}" data-server="${s}" aria-pressed="${s === server}"><span class="server-num" aria-hidden="true">${i + 1}</span><span class="server-text"><b>${label}</b><small><span class="server-state-dot${state === 'Ready' ? '' : ' slow'}" aria-hidden="true"></span>${state}</small></span><span class="server-check" aria-hidden="true">✓</span></button>`).join('')}</div>
+      <div class="server-row">${SERVERS.map(([s,label,state],i) => `<button class="server-btn${s === server ? ' active' : ''}" data-server="${s}" aria-pressed="${s === server}"><span class="server-num" aria-hidden="true">${i + 1}</span><span class="server-text"><b>${label}</b><small><span class="server-state-dot${state.includes('Slow') ? ' slow' : ''}" aria-hidden="true"></span>${state}</small></span><span class="server-check" aria-hidden="true">✓</span></button>`).join('')}</div>
     </div>
     ${seasons.length ? `<label style="font-weight:700;display:block;margin-top:10px">Season
       <select class="input" id="season-select" style="margin-left:12px">${seasons.map(s => `<option value="${s.season_number}"${s.season_number === season ? ' selected' : ''}>Season ${s.season_number}</option>`).join('')}</select></label>
@@ -1271,10 +1283,12 @@ async function viewWatch(type, id, season0, episode0) {
 
 /* ---------- Watch Party (in-player, mockup v2) ----------
    Rooms/chat/sync state: existing Supabase party service (publishable key).
-   Party servers: Halo (documented postMessage commands = true host sync)
-   and Aurora (PLAYER_EVENT out + startAt reload = resync sync). The party
-   server travels in the invite link (?ps=) and a hidden chat marker so
-   code-joiners follow the host. Backend provider value is transport only. */
+   Party servers: Eclipse, Halo and Nova (all document postMessage
+   play/pause/seek commands = true host sync; Halo is the most stable,
+   proven in Mohamed's Chrome). Aurora/Nebula have no command channel,
+   so parties created there start on Halo. The party server travels in
+   the invite link (?ps=) and a hidden chat marker so code-joiners
+   follow the host. Backend provider value is transport only. */
 const WP_URL = 'https://gqjgmniwvqcpsurzmbet.supabase.co';
 const WP_KEY = 'sb_publishable_74MGBFkvRcyd_uoJ1DLSnQ_yj4ap7mg';
 function wireWatchParty(ctx) {
@@ -1365,12 +1379,15 @@ function wireWatchParty(ctx) {
     if (r.error) throw r.error; return r.data; };
   const psParam = new URLSearchParams(location.search).get('ps');
   async function begin(action, code) {
-    /* Party always Halo — honest root: Aurora's provider docs state
-       startAt "does not replace saved progress", so a reload-resync
-       lands a returning guest at their OLD saved position, minutes
-       behind, and no command channel exists to correct it. Halo
-       accepts seek/play/pause commands, so sync/resync truly jump. */
-    P.partyServer = 'beamcube';
+    /* Party on Eclipse/Halo/Nova — all accept seek/play/pause commands,
+       so sync/resync truly jump. Aurora/Nebula have no command channel
+       (Aurora reloads even land on old saved progress), so a party
+       created there starts on Halo, the most stable party server.
+       Joiners start from the invite ps hint; the host marker in the
+       join snapshot then confirms the real server before first load. */
+    P.partyServer = action === 'create'
+      ? (PARTY_SERVERS.includes(ctx.getServer()) ? ctx.getServer() : 'beamcube')
+      : (Object.keys(PARTY_NAMES).find(k => PARTY_NAMES[k] === psParam) || 'beamcube');
     if (P.busy || P.code) return;
     P.busy = true; showError('');
     $('wp-create').textContent = 'Connecting…';
@@ -1396,14 +1413,16 @@ function wireWatchParty(ctx) {
   function markerServer(msgs) {
     const mk = [...(msgs || [])].reverse()
       .find(m => String(m.body || '').startsWith('⚙party-server:'));
-    return mk ? (mk.body.includes('aurora') ? 'vidora' : 'beamcube') : null; }
+    if (!mk) return null;
+    const name = mk.body.slice(MARKER.length).trim();
+    return Object.keys(PARTY_NAMES).find(k => PARTY_NAMES[k] === name) || 'beamcube'; }
   function enter(snap) {
     P.code = snap.room.code; P.snap = snap; P.host = snap.you === snap.room.host_id;
     /* Initial-sync speed: resolve the host's server from the join
        snapshot BEFORE the first embed load. A code-joiner previously
        loaded the guessed server, then apply() saw the marker and
        reloaded the real one — two embed loads before sync. */
-    P.partyServer = 'beamcube'; /* old aurora rooms migrate to Halo */
+    if (!P.host) P.partyServer = markerServer(snap.messages) || P.partyServer;
     const sn = Date.parse(snap.server_now);
     if (Number.isFinite(sn)) P.offset = sn - Date.now();
     $('wp-entry').hidden = true; $('wp-room').hidden = false;
@@ -1414,6 +1433,7 @@ function wireWatchParty(ctx) {
     P.localTime = null; P.localAt = 0; P.lastSeek = 0; P.lastCmd = 0; P.lastResync = Date.now();
     P.advanceAt = 0; P.prevTime = null; P.lastTarget = null; P.lastTargetAt = 0; P.memberKey = ''; P.pendingSeek = null; P.seekTries = 0;
     P.resyncPending = !P.host;
+    if (!P.host && snap.room.playing) P.pendingSeek = { t: target(), playing: true, at: Date.now(), issuedAt: 0 };
     P.localPaused = (!P.host && !snap.room.playing) ? true : null;
     P.ignoreUntil = P.host ? 0 : Date.now() + 1200; P.pausedFixes = 0;
     /* Latch the exact paused load: once a guest has been loaded paused at
@@ -1426,7 +1446,7 @@ function wireWatchParty(ctx) {
        timestamp left the guest permanently that far behind (drift
        correction deliberately ignores small gaps). Paused: exact. */
     ctx.usePartyServer(P.partyServer,
-      P.host ? (ctx.getServer() === 'beamcube' ? undefined : (P.localTime ?? target())) : target() + (snap.room.playing ? 3 : 0), !!snap.room.playing);
+      P.host ? (ctx.getServer() === P.partyServer ? undefined : (P.localTime ?? target())) : target() + (snap.room.playing ? 3 : 0), !!snap.room.playing);
     markPartySync(true);
     apply(snap);
     subscribe();
@@ -1437,18 +1457,25 @@ function wireWatchParty(ctx) {
     setOpen(true);
   }
   function markPartySync(on) {
-    [['beamcube','Party sync']].forEach(([id2,label]) => {
+    /* Server list always shows party status (Eclipse/Nova 'Party sync',
+       Halo 'Party · Most stable') — restore those exact labels. */
+    SERVERS.forEach(([id2,,state]) => {
       const btn = document.querySelector(`[data-server="${id2}"] small`);
-      if (btn) btn.innerHTML = '<span class="server-state-dot" aria-hidden="true"></span>' + (on ? label : 'Ready'); });
-  }
+      if (btn) btn.innerHTML = '<span class="server-state-dot' + (state.includes('Slow') ? ' slow' : '') +
+        '" aria-hidden="true"></span>' + state; }); }
   const MARKER = '⚙party-server:';
   function sendMarker() { rpc('zeus_party_chat', { p_code: P.code,
-    p_body: MARKER + (P.partyServer === 'vidora' ? 'aurora' : 'halo') }).catch(() => {}); }
+    p_body: MARKER + (PARTY_NAMES[P.partyServer] || 'halo') }).catch(() => {}); }
   document.addEventListener('lumora-server-change', e => {
     if (!P.code) return;
-    /* Party locks Halo (only server with seek commands). Picking
-       another server mid-party returns to Halo at the host moment. */
-    if (e.detail !== 'beamcube') ctx.usePartyServer('beamcube',
+    /* Host may switch the party between Eclipse/Halo/Nova mid-room:
+       guests follow via the marker. Picking Aurora/Nebula (no commands),
+       or a guest picking anything else, returns to the party server at
+       the host moment instead of diverging. */
+    if (P.host && PARTY_SERVERS.includes(e.detail) && e.detail !== P.partyServer) {
+      P.partyServer = e.detail; sendMarker();
+      ctx.usePartyServer(e.detail, P.localTime ?? target(), !!(P.snap && P.snap.room.playing));
+    } else if (e.detail !== P.partyServer) ctx.usePartyServer(P.partyServer,
       P.host ? (P.localTime ?? target()) : target(), !!(P.snap && P.snap.room.playing)); });
   async function subscribe() {
     const c = await client(); await P.authReady; if (!alive() || !P.code) return;
@@ -1487,10 +1514,11 @@ function wireWatchParty(ctx) {
     P.pending = P.pending.filter(pm => !msgs.some(m => m.body === pm.body && (m.name || '') === pm.name));
     renderChat(msgs);
     if (!P.host) { const want = markerServer(msgs);
-      if (want === 'beamcube' && want !== P.partyServer) { P.partyServer = want; P.localTime = null; P.localAt = 0;
+      if (want && want !== P.partyServer) { P.partyServer = want; P.localTime = null; P.localAt = 0;
         P.advanceAt = 0; P.prevTime = null; P.lastTarget = null; P.pendingSeek = null; P.seekTries = 0;
         P.resyncPending = true; P.lastResync = Date.now(); P.ignoreUntil = Date.now() + 1200;
         P.localPaused = snap.room.playing ? null : true; P.pausedFixes = 0;
+        if (snap.room.playing) P.pendingSeek = { t: target(), playing: true, at: Date.now(), issuedAt: 0 };
         P.pausedLoadT = snap.room.playing ? null : target(); P.pausedLoadAt = Date.now();
         ctx.usePartyServer(want, target() + (snap.room.playing ? 3 : 0), !!snap.room.playing); }
       follow(); }
@@ -1529,8 +1557,14 @@ function wireWatchParty(ctx) {
   const target = () => { const r = P.snap.room; let t = Number(r.position_seconds) || 0;
     if (r.playing) { const u = Date.parse(r.state_updated_at);
       if (Number.isFinite(u)) t += Math.max(0, (Date.now() + P.offset - u) / 1000); } return t; };
-  const cmd = (command, time) => { try { ctx.frame.contentWindow.postMessage(
-    { player: 'beamcube', command, ...(time != null ? { time } : {}) }, 'https://embed.beamcube.top'); } catch (e) {} };
+  const cmd = (command, time) => { try { const w = ctx.frame.contentWindow;
+    if (P.partyServer === 'binge') w.postMessage(
+      { source: 'bingeapi_player_command', command, ...(time != null ? { value: time } : {}) }, 'https://bingeapi.st');
+    else if (P.partyServer === 'cinesrc') w.postMessage(
+      { type: 'cinesrc:command', command, args: time != null ? [time] : [] }, 'https://cinesrc.st');
+    else w.postMessage(
+      { player: 'beamcube', command, ...(time != null ? { time } : {}) }, 'https://embed.beamcube.top');
+    } catch (e) {} };
   function follow() {
     if (!P.snap || P.host) return;
     const now = Date.now(), t = target(), playing = !!P.snap.room.playing;
@@ -1665,7 +1699,7 @@ function wireWatchParty(ctx) {
         (P.localPaused === false && fresh && smooth && !P.resyncPending));
       if (drift && now - P.lastResync > (huge ? 20000 : 60000)) reload();
       return; }
-    /* Halo: documented commands. Host pause is enforced at once (seek to
+    /* Eclipse/Halo/Nova: documented commands. Host pause is enforced at once (seek to
        host moment + pause, no throttle inherited from earlier commands);
        host play reloads with autoplay permission restored, because the
        paused guest iframe deliberately has none. */
@@ -1730,14 +1764,26 @@ function wireWatchParty(ctx) {
   }
   function onPlayerEvent(e) {
     if (P.code && !P.host && Date.now() < P.ignoreUntil) return;
-    let event, time;
+    let event, time, evServer;
     if (e.origin === 'https://embed.beamcube.top' && e.data?.player === 'beamcube') {
-      if (P.partyServer !== 'beamcube') return; ({ event, time } = e.data); }
+      evServer = 'beamcube'; ({ event, time } = e.data); }
+    else if (e.origin === 'https://bingeapi.st' && e.data?.source === 'bingeapi_player') {
+      evServer = 'binge'; event = e.data.event;
+      if (event === 'time' || event === 'seek') time = e.data.info;
+      if (event === 'seek') event = 'seeked';
+      if (event === 'buffering' && e.data.info) P.advanceAt = 0; }
+    else if (e.origin === 'https://cinesrc.st' && String(e.data?.type || '').startsWith('cinesrc:')) {
+      evServer = 'cinesrc'; event = e.data.type.slice(8); time = e.data.currentTime;
+      if (event === 'timeupdate') event = 'time'; }
     else if (e.origin === 'https://vidora.ac' && e.data?.type === 'PLAYER_EVENT') {
-      if (P.partyServer !== 'vidora') return;
+      evServer = 'vidora';
       event = e.data.data?.event; time = e.data.data?.currentTime;
       if (event === 'timeupdate') event = 'time'; }
     else return;
+    /* In a party only the party server's events count (stale embeds from
+       a switch are ignored); before a party, track the current server so
+       creating a room starts at the host's real moment. */
+    if (evServer !== (P.code ? P.partyServer : ctx.getServer())) return;
     if (typeof time === 'number') { const evNow = Date.now();
       /* Smooth-play proof: position actually advancing at ~1x. A frozen
          position means buffering — follow() must not reload/seek then. */
@@ -1746,6 +1792,8 @@ function wireWatchParty(ctx) {
       P.prevTime = time; P.localTime = time; P.localAt = evNow; }
     if (event === 'play') P.localPaused = false;
     if (event === 'pause' || event === 'ended') P.localPaused = true;
+    if (P.resyncPending && P.pendingSeek && (event === 'ready' || event === 'play' || event === 'time'))
+      P.pendingSeek.issuedAt = 0;
     if (event === 'play' || event === 'pause' || event === 'time') P.resyncPending = false;
     if (P.code && !P.host && (event === 'ready' || event === 'play' || event === 'pause' ||
         (event === 'time' && Date.now() - P.lastFollowEv > 1000))) {
@@ -1796,7 +1844,11 @@ function wireWatchParty(ctx) {
     const now = Date.now(), playing = !!P.snap.room.playing, t = target();
     P.pendingSeek = playing ? { t, playing, at: now, issuedAt: now } : null;
     P.seekTries = playing ? 1 : 0; P.pausedFixes = 0;
-    if (P.partyServer === 'beamcube' && !(playing && P.localPaused !== false)) {
+    if (playing && P.partyServer !== 'vidora' && P.localPaused !== false) {
+      /* Reload path (autoplay permission): seek once the new embed
+         reports in, not after a backoff wait. */
+      P.pendingSeek.issuedAt = 0; P.seekTries = 0; }
+    if (P.partyServer !== 'vidora' && !(playing && P.localPaused !== false)) {
       cmd('seek', t); cmd(playing ? 'play' : 'pause');
       P.lastSeek = now; P.lastCmd = now; P.lastResync = now;
     } else {
@@ -1811,7 +1863,7 @@ function wireWatchParty(ctx) {
     setTimeout(() => { btn.disabled = false;
       btn.innerHTML = '<span aria-hidden="true">↻</span> Resync'; }, 1600); };
   $('wp-copy').onclick = async () => {
-    const link = `${location.origin}${location.pathname}?party=${P.code}&ps=${P.partyServer === 'vidora' ? 'aurora' : 'halo'}#/watch/${ctx.type}/${ctx.id}` +
+    const link = `${location.origin}${location.pathname}?party=${P.code}&ps=${PARTY_NAMES[P.partyServer] || 'halo'}#/watch/${ctx.type}/${ctx.id}` +
       (ctx.type === 'tv' ? `/${ctx.getSeasonEpisode().season}/${ctx.getSeasonEpisode().episode}` : '');
     try { await navigator.clipboard.writeText(link); } catch (e) {}
     $('wp-copy').textContent = 'Copied ✓';
