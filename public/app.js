@@ -961,7 +961,7 @@ async function viewSearch(q = '') {
     if (!suggest) return;
     const top = items.slice(0, 2);
     suggest.innerHTML = top.length ? top.map(m => `<a class="search-row" href="#/title/${typeOf(m)}/${m.id}">
-      <span class="search-row-art">${(m.backdrop_path || m.poster_path) ? `<img loading="lazy" src="${IMG}w300${m.backdrop_path || m.poster_path}" alt="">` : ''}</span>
+      <span class="search-row-art">${(m.backdrop_path || m.poster_path) ? `<img loading="lazy" decoding="async" src="${IMG}w300${m.backdrop_path || m.poster_path}" alt="">` : ''}</span>
       <span class="search-row-text"><b>${esc(displayTitle(m))}</b><small>${typeOf(m) === 'tv' ? 'Series' : 'Movie'} · ${yearOf(m)}${ratingText(m)}</small></span>
       <span class="search-row-go">▶ Watch</span></a>`).join('')
       + (query ? `<button class="search-row search-row-query" data-suggest="${esc(query)}"><span class="search-row-art plain">⌕</span>
@@ -1067,7 +1067,7 @@ async function viewDetail(type, id, seasonParam) {
       </div>
     </section>
     ${m.credits?.cast?.length ? `<section class="section detail-cast"><div class="section-head"><div><h2>Top <em>Cast</em></h2></div></div>
-      <div class="cast">${m.credits.cast.filter(c=>c.profile_path).slice(0, 16).map((c,i) => `<figure><img ${i<8?'':'loading="lazy" '}src="${IMG}w185${c.profile_path}" alt="${esc(c.name)}"><figcaption>${esc(c.name)}<br><small>${esc(c.character || '')}</small></figcaption></figure>`).join('')}</div></section>` : ''}
+      <div class="cast">${m.credits.cast.filter(c=>c.profile_path).slice(0, 16).map((c,i) => `<figure><img ${i<8?'':'loading="lazy" '}decoding="async" src="${IMG}w185${c.profile_path}" alt="${esc(c.name)}"><figcaption>${esc(c.name)}<br><small>${esc(c.character || '')}</small></figcaption></figure>`).join('')}</div></section>` : ''}
     ${type === 'tv' && (m.seasons || []).some(x => x.season_number > 0) ? `
     <section class="section" id="episodes"><div class="section-head"><div><h2>Episodes</h2><p id="ep-count"></p></div>
       <label class="season-pick">Season <select class="input" id="detail-season">
@@ -2013,7 +2013,7 @@ function viewSettings() {
   const lang = pf.language || 'en-US';
   const sw = (id, on, label) => `<button class="switch" id="${id}" role="switch" aria-checked="${!!on}" aria-label="${label}"></button>`;
   const savedRow = (m, kind) => `<div class="saved-row">
-      ${m.poster_path ? `<img loading="lazy" src="${IMG}w185${m.poster_path}" alt="">` : '<span class="saved-ph"></span>'}
+      ${m.poster_path ? `<img loading="lazy" decoding="async" src="${IMG}w185${m.poster_path}" alt="">` : '<span class="saved-ph"></span>'}
       <a href="#/title/${m.media_type || 'movie'}/${m.id}"><strong>${esc(m.title || 'Untitled')}</strong><small>${(m.release_date || m.first_air_date || '').slice(0, 4)}${m.vote_average > 0 ? ' · ★ ' + m.vote_average.toFixed(1) : ''}</small></a>
       <button class="remove-btn" data-remove="${kind}:${m.id}" aria-label="Remove ${esc(m.title || '')}">✕</button></div>`;
   app.innerHTML = `<div class="page settings-page"><h1>Settings</h1>
@@ -2711,7 +2711,7 @@ async function router() {
      new page. Suppress hover-expand until the pointer leaves the nav
      once (listener below), then hover works normally again. */
   const navEl = document.getElementById('nav');
-  if (navEl && head !== 'search') navEl.classList.add('nav-suppress');
+  if (navEl && head !== 'search') { navEl.classList.add('nav-suppress'); navSuppressArmed = true; }
   try {
     if (!head) { setActive('home'); await viewHome(); }
     else if (head === 'movies') { setActive('movies'); await viewMovies(a); }
@@ -2751,9 +2751,13 @@ document.addEventListener('click', e => {
 }, true);
 window.addEventListener('hashchange', router);
 /* Pointer left the navbar once after a navigation: hover-expand re-arms. */
+let navSuppressArmed = false;
 document.addEventListener('pointermove', e => {
+  if (!navSuppressArmed) return; /* no DOM work on every mouse move */
   const navEl = document.getElementById('nav');
-  if (navEl && navEl.classList.contains('nav-suppress') &&
-      !(e.target.closest && e.target.closest('#nav'))) navEl.classList.remove('nav-suppress');
+  if (!navEl || !navEl.classList.contains('nav-suppress')) { navSuppressArmed = false; return; }
+  if (!(e.target.closest && e.target.closest('#nav'))) {
+    navEl.classList.remove('nav-suppress'); navSuppressArmed = false;
+  }
 }, { passive: true });
 router();
