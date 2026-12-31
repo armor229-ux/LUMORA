@@ -16,7 +16,8 @@ const JUNK_GENRES = new Set([10762, 10763, 10764, 10766, 10767]); // Kids/News/R
 const curate = (items, minVotes = 50) => (items || [])
   .filter(m => m && (m.backdrop_path || m.poster_path) && (m.vote_average || 0) > 0
     && (m.vote_count == null || m.vote_count >= minVotes)
-    && !(m.genre_ids || []).some(g => JUNK_GENRES.has(g)))
+    && !(m.genre_ids || []).some(g => JUNK_GENRES.has(g))
+    && !((m.genre_ids || []).includes(16) && (m.genre_ids || []).includes(10751))) // Animation+Family = kids leakage
   .sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
 /* No title repeats across home rails: each rail claims its titles. */
 const dedupeRails = (...rails) => {
@@ -211,7 +212,7 @@ async function viewHome() {
   const [popRail, trendRail, seriesRail, topRail] = dedupeRails(
     curate(popular.results, 300), curate(trending.results, 20),
     curate(series.results, 300), curate(top.results, 5000));
-  const heroes = trending.results.filter(m => m.backdrop_path).slice(0, 5);
+  const heroes = curate(trending.results.filter(m => m.backdrop_path), 20).slice(0, 5);
   const cont = store.get('zeus_continue_watching_v1', []);
   const watch = store.get('streamverse_watchlist', []);
   app.innerHTML = `
@@ -346,6 +347,7 @@ async function viewCategories(genreId) {
         x.setAttribute('aria-pressed', String(x === b));
       });
       setHashSilently('#/categories/' + genreSlug(genre)); setTitle(GENRES[genre] + ' Movies');
+      const h1 = document.querySelector('.page h1'); if (h1) h1.textContent = GENRES[genre] + ' Movies';
       ctl.reload();
     };
   });
