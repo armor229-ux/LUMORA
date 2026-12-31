@@ -1,0 +1,12 @@
+# Versioned assets (app.js?v= / app.css?v= bump every deploy) and the
+# pinned party SDK never change at a given URL — cache them hard so a
+# guest opening an invite link does not re-download/revalidate the
+# whole stack before initial sync. HTML itself stays revalidated.
+/app.js
+  Cache-Control: public, max-age=31536000, immutable
+/app.css
+  Cache-Control: public, max-age=31536000, immutable
+/vendor/*
+  Cache-Control: public, max-age=31536000, immutable
+/avatars/*
+  Cache-Control: public, max-age=31536000, immutable

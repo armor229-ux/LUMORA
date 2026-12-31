@@ -1113,6 +1113,14 @@ const validServer=id=>SERVERS.some(x=>x[0]===id)?id:'vidora';
 const serverName=id=>(SERVERS.find(x=>x[0]===id)||SERVERS[0])[1];
 async function viewWatch(type, id, season0, episode0) {
   app.innerHTML = loading;
+  /* Invite-link guest: start the party SDK download NOW, in parallel with
+     the TMDB fetch, instead of serially after render — initial sync was
+     paying page + metadata + SDK + sign-in + join + embed one by one. */
+  if (new URLSearchParams(location.search).get('party') &&
+      !document.querySelector('script[data-wp-sdk]')) {
+    const s = document.createElement('script');
+    s.src = 'vendor/supabase-2.119.2.js'; s.dataset.wpSdk = '1';
+    document.head.appendChild(s); }
   const m = await tmdb(`/${type}/${id}`);
   setTitle('Watch ' + titleOf(m));
   markContinue({ ...m, media_type: type });
@@ -1281,6 +1289,15 @@ function wireWatchParty(ctx) {
   const setOpen = open => { panel.hidden = !open; pill.setAttribute('aria-expanded', String(open));
     if (open) requestAnimationFrame(() => panel.classList.add('open')); else panel.classList.remove('open'); };
   pill.onclick = () => { setOpen(panel.hidden); if (!panel.hidden) client().catch(() => {}); };
+  /* Initial-sync speed: fetch/parse the party SDK while the viewer is
+     still deciding, and warm sign-in on intent (hover/focus) — Join then
+     pays only the join RPC + embed load, not the whole serial stack. */
+  const idle = window.requestIdleCallback || (fn => setTimeout(fn, 1200));
+  idle(() => { if (alive()) loadSdk().catch(() => {}); });
+  const warm = () => client().catch(() => {});
+  pill.addEventListener('pointerenter', warm, { once: true });
+  pill.addEventListener('focus', warm, { once: true });
+  $('wp-code').addEventListener('focus', warm, { once: true });
   const fsBtn = $('wp-fs'), boxEl = $('player-box');
   if (fsBtn && boxEl) fsBtn.onclick = () => { if (document.fullscreenElement) document.exitFullscreen().catch(()=>{});
     else boxEl.requestFullscreen?.().catch(()=>{}); };
@@ -1294,8 +1311,13 @@ function wireWatchParty(ctx) {
     catch (e) { return ''; } };
   let sdkP;
   const loadSdk = () => window.supabase ? Promise.resolve() : (sdkP ||= new Promise((res, rej) => {
-    const s = document.createElement('script'); s.src = 'vendor/supabase-2.119.2.js';
-    s.onload = res; s.onerror = () => rej(new Error('Party client unavailable')); document.head.appendChild(s); }));
+    /* Reuse the early invite preload tag if viewWatch already started it. */
+    let s = document.querySelector('script[data-wp-sdk]');
+    if (!s) { s = document.createElement('script'); s.src = 'vendor/supabase-2.119.2.js';
+      s.dataset.wpSdk = '1'; document.head.appendChild(s); }
+    if (window.supabase) return res();
+    s.addEventListener('load', () => res());
+    s.addEventListener('error', () => rej(new Error('Party client unavailable'))); }));
   async function client() {
     if (P.client) return P.client;
     await loadSdk();
@@ -1303,7 +1325,10 @@ function wireWatchParty(ctx) {
       storageKey: 'lumora_party_auth_v1', persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
     let r = await c.auth.getSession();
     if (!r.data.session) { r = await c.auth.signInAnonymously(); if (r.error) throw r.error; }
-    await c.realtime.setAuth(r.data.session.access_token);
+    /* Realtime auth is only needed for the private channel, not for the
+       join/create RPC — keep it off the initial-sync critical path.
+       subscribe() awaits P.authReady before joining the channel. */
+    P.authReady = c.realtime.setAuth(r.data.session.access_token).catch(() => {});
     return (P.client = c);
   }
   const rpc = async (name, params) => { const r = await (await client()).rpc(name, params);
@@ -1333,8 +1358,19 @@ function wireWatchParty(ctx) {
     finally { P.busy = false; $('wp-create').textContent = 'Create room';
       $('wp-join').textContent = 'Join'; $('wp-join').disabled = false; $('wp-create').disabled = false; }
   }
+  /* Host's party server from the hidden chat marker, or null. */
+  function markerServer(msgs) {
+    const mk = [...(msgs || [])].reverse()
+      .find(m => String(m.body || '').startsWith('⚙party-server:'));
+    return mk ? (mk.body.includes('aurora') ? 'vidora' : 'beamcube') : null; }
   function enter(snap) {
     P.code = snap.room.code; P.snap = snap; P.host = snap.you === snap.room.host_id;
+    /* Initial-sync speed: resolve the host's server from the join
+       snapshot BEFORE the first embed load. A code-joiner previously
+       loaded the guessed server, then apply() saw the marker and
+       reloaded the real one — two embed loads before sync. */
+    if (!P.host) { const want = markerServer(snap.messages);
+      if (want) P.partyServer = want; }
     const sn = Date.parse(snap.server_now);
     if (Number.isFinite(sn)) P.offset = sn - Date.now();
     $('wp-entry').hidden = true; $('wp-room').hidden = false;
@@ -1346,17 +1382,23 @@ function wireWatchParty(ctx) {
     P.advanceAt = 0; P.prevTime = null; P.lastTarget = null; P.lastTargetAt = 0; P.memberKey = ''; P.pendingSeek = null; P.seekTries = 0;
     P.resyncPending = !P.host;
     P.localPaused = (!P.host && !snap.room.playing) ? true : null;
-    P.ignoreUntil = P.host ? 0 : Date.now() + 2500; P.pausedFixes = 0;
+    P.ignoreUntil = P.host ? 0 : Date.now() + 1200; P.pausedFixes = 0;
     /* Latch the exact paused load: once a guest has been loaded paused at
        the host's moment, provider noise must never reload it (spinner). */
     P.pausedLoadT = (!P.host && !snap.room.playing) ? target() : null;
     P.pausedLoadAt = Date.now();
     P.lastRoomPlaying = snap.room.playing;
-    ctx.usePartyServer(P.partyServer, P.host ? undefined : target(), !!snap.room.playing);
+    /* Playing host: load a few seconds ahead of the join moment — the
+       embed needs seconds to start, and loading at the exact join
+       timestamp left the guest permanently that far behind (drift
+       correction deliberately ignores small gaps). Paused: exact. */
+    ctx.usePartyServer(P.partyServer,
+      P.host ? undefined : target() + (snap.room.playing ? 3 : 0), !!snap.room.playing);
     markPartySync(true);
     apply(snap);
     subscribe();
     if (P.host) sendMarker();
+    if (!P.host) setTimeout(() => { if (alive() && P.code) refresh(); }, 700);
     every(1500, refresh);
     every(18000, () => rpc('zeus_party_heartbeat', { p_code: P.code }).catch(() => {}));
     setOpen(true);
@@ -1373,7 +1415,7 @@ function wireWatchParty(ctx) {
     if (!P.code || !P.host) return;
     if (e.detail === 'vidora' || e.detail === 'beamcube') { P.partyServer = e.detail; sendMarker(); } });
   async function subscribe() {
-    const c = await client(); if (!alive() || !P.code) return;
+    const c = await client(); await P.authReady; if (!alive() || !P.code) return;
     P.channel = c.channel('zeus-party:' + P.code, { config: { private: true } })
       .on('broadcast', { event: 'changed' }, () => refresh()).subscribe();
   }
@@ -1408,14 +1450,13 @@ function wireWatchParty(ctx) {
     const msgs = snap.messages || [];
     P.pending = P.pending.filter(pm => !msgs.some(m => m.body === pm.body && (m.name || '') === pm.name));
     renderChat(msgs);
-    if (!P.host) { const mk = [...msgs].reverse().find(m => String(m.body||'').startsWith(MARKER));
-      if (mk) { const want = mk.body.includes('aurora') ? 'vidora' : 'beamcube';
-        if (want !== P.partyServer) { P.partyServer = want; P.localTime = null; P.localAt = 0;
-          P.advanceAt = 0; P.prevTime = null; P.lastTarget = null; P.pendingSeek = null; P.seekTries = 0;
-          P.resyncPending = true; P.lastResync = Date.now(); P.ignoreUntil = Date.now() + 2500;
-          P.localPaused = snap.room.playing ? null : true; P.pausedFixes = 0;
-          P.pausedLoadT = snap.room.playing ? null : target(); P.pausedLoadAt = Date.now();
-          ctx.usePartyServer(want, target(), !!snap.room.playing); } }
+    if (!P.host) { const want = markerServer(msgs);
+      if (want && want !== P.partyServer) { P.partyServer = want; P.localTime = null; P.localAt = 0;
+        P.advanceAt = 0; P.prevTime = null; P.lastTarget = null; P.pendingSeek = null; P.seekTries = 0;
+        P.resyncPending = true; P.lastResync = Date.now(); P.ignoreUntil = Date.now() + 1200;
+        P.localPaused = snap.room.playing ? null : true; P.pausedFixes = 0;
+        P.pausedLoadT = snap.room.playing ? null : target(); P.pausedLoadAt = Date.now();
+        ctx.usePartyServer(want, target() + (snap.room.playing ? 3 : 0), !!snap.room.playing); }
       follow(); }
     /* Honest sync label, computed AFTER follow(): 'In sync' only when this
        guest is proven near the host moment in the right play state. It was
