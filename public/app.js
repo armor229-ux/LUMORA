@@ -13,7 +13,7 @@ const GENRES = {28:'Action',12:'Adventure',16:'Animation',35:'Comedy',80:'Crime'
 const STUDIOS = [
   {kind:'network',id:213,name:'Netflix',logo:'/wwemzKWzjKYJFfCeiB57q3r4Bcm.png'},
   {kind:'network',id:2739,name:'Disney+',logo:'/1edZOYAfoyZyZ3rklNSiUpXX30Q.png'},
-  {kind:'company',id:174,name:'Warner Bros.',logo:'/zhD3hhtKB5qyv7ZeL4uLpNxgMVU.png'},
+  {kind:'company',id:174,name:'Warner Bros.',logo:'/88GEmsC7FLTZ0761UOF0wWomozW.png'},
   {kind:'company',id:33,name:'Universal',logo:'/8lvHyhjr8oUKOOy2dKXoALWKdp0.png'},
   {kind:'company',id:4,name:'Paramount',logo:'/jay6WcMgagAklUt7i9Euwj1pzTF.png'},
   {kind:'company',id:34,name:'Sony Pictures',logo:'/xAb1o9HrSvKBo9mnXC8fJKDNu00.png'},
@@ -96,38 +96,47 @@ function shelf(title, sub, items, seeAll) {
 function wireDrag(el) {
   if (!el || el.dataset.dragWired) return;
   el.dataset.dragWired = '1';
-  let down = false, startX = 0, startL = 0, moved = false, lastX = 0, lastT = 0, vel = 0, raf = 0;
+  let down = false, startX = 0, startL = 0, moved = false, lastX = 0, lastT = 0, vel = 0, raf = 0, pid = null, suppressClick = false;
   el.addEventListener('dragstart', e => e.preventDefault());
   el.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'mouse' || e.button !== 0) return;
     cancelAnimationFrame(raf);
-    down = true; moved = false; vel = 0;
+    down = true; moved = false; vel = 0; pid = e.pointerId;
     startX = lastX = e.clientX; startL = el.scrollLeft; lastT = performance.now();
-    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+    /* Do NOT capture here: pointer capture retargets the following click to
+       this container, so studio buttons / cards never receive it. Capture
+       only once a real drag starts (below). */
   });
   el.addEventListener('pointermove', e => {
-    if (!down) return;
+    if (!down || e.pointerId !== pid) return;
     const dx = e.clientX - startX;
-    if (Math.abs(dx) > 5 && !moved) { moved = true; el.classList.add('dragging'); }
+    if (Math.abs(dx) > 6 && !moved) {
+      moved = true; el.classList.add('dragging');
+      try { el.setPointerCapture(pid); } catch (err) {}
+    }
     if (!moved) return;
     e.preventDefault();
     el.scrollLeft = startL - dx;
     const now = performance.now(), dt = Math.max(1, now - lastT);
     vel = (lastX - e.clientX) / dt; lastX = e.clientX; lastT = now;
   });
-  const up = () => {
-    if (!down) return;
-    down = false; el.classList.remove('dragging');
-    if (moved && Math.abs(vel) > 0.05) {           // momentum glide
-      let v = vel * 16;
-      const glide = () => { el.scrollLeft += v; v *= 0.94; if (Math.abs(v) > 0.4) raf = requestAnimationFrame(glide); };
-      raf = requestAnimationFrame(glide);
+  const up = e => {
+    if (!down || (e && e.pointerId !== pid)) return;
+    down = false; pid = null; el.classList.remove('dragging');
+    if (moved) {
+      suppressClick = true;                          // swallow only the click this drag produces
+      setTimeout(() => { suppressClick = false; }, 350);
+      if (Math.abs(vel) > 0.05) {                   // momentum glide
+        let v = vel * 16;
+        const glide = () => { el.scrollLeft += v; v *= 0.94; if (Math.abs(v) > 0.4) raf = requestAnimationFrame(glide); };
+        raf = requestAnimationFrame(glide);
+      }
     }
-    setTimeout(() => { moved = false; }, 350);       // outlive the click that follows pointerup
+    moved = false;
   };
   el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', up);
-  el.addEventListener('click', e => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
+  el.addEventListener('click', e => { if (suppressClick) { e.preventDefault(); e.stopPropagation(); suppressClick = false; } }, true);
 }
 function wireShelves(root = document) {
   root.querySelectorAll('.section').forEach(sec => {
@@ -140,6 +149,14 @@ function wireShelves(root = document) {
     if (next) next.onclick = () => el.scrollBy({ left: step(), behavior: 'smooth' });
   });
   root.querySelectorAll('.cast,.studio-logos').forEach(wireDrag);
+  /* Gentle reveal as sections enter — transform/opacity only, once. */
+  const targets = root.querySelectorAll('.section,.studio');
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(entries => entries.forEach(en => {
+      if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); }
+    }), { rootMargin: '0px 0px -6% 0px', threshold: 0.04 });
+    targets.forEach(t => { t.classList.add('reveal'); io.observe(t); });
+  }
 }
 const loading = `<section class="hero"><div class="hero-shade"></div><div class="hero-body"><span class="pill">🔥 Trending Now</span><h1>Lumora</h1></div></section><div class="studio" style="min-height:118px"></div><section class="section" style="min-height:340px"></section>`;
 const fail = e => `<div class="empty"><h2>Something went wrong</h2><p>${esc(e.message)}</p><p style="margin-top:16px"><button class="btn btn-primary" onclick="location.reload()">Retry</button></p></div>`;
@@ -158,7 +175,7 @@ async function viewHome() {
     <section class="hero" id="hero"></section>
     <div class="studio">
       <div><h2><span class="star">★</span> Studio Network</h2><p>World-class studios, premium content.</p></div>
-      <div class="studio-logos">${STUDIOS.map(s => `<button data-studio="${s.kind}:${s.id}:${esc(s.name)}" aria-label="${esc(s.name)}"><img loading="lazy" src="${IMG}w300${s.logo}" alt="${esc(s.name)}"></button>`).join('')}</div>
+      <div class="studio-logos">${STUDIOS.map(s => `<button data-studio="${s.kind}:${s.id}:${esc(s.name)}" data-name="${esc(s.name)}" title="${esc(s.name)}" aria-label="Browse ${esc(s.name)}"><img draggable="false" loading="lazy" src="${IMG}w300${s.logo}" alt="${esc(s.name)}"></button>`).join('')}</div>
     </div>
     ${shelf('Popular Movies', 'Most watched this week', popular.results, '#/movies')}
     ${cont.length ? shelf('Continue Watching', 'Pick up where you left off', cont) : ''}
@@ -200,8 +217,17 @@ async function viewHome() {
     heroEl.querySelector('#hero-next').onclick = () => go(i + 1);
   };
   const go = n => { i = (n + heroes.length) % heroes.length; paint(); restart(); };
-  const restart = () => { clearInterval(heroTimer); heroTimer = setInterval(() => { if (!document.hidden && location.hash === '#/' || location.hash === '') go(i + 1); }, 6500); };
+  let heroPaused = false;
+  const restart = () => { clearInterval(heroTimer); heroTimer = setInterval(() => {
+    if (!heroPaused && !document.hidden && (location.hash === '#/' || location.hash === '')) go(i + 1);
+  }, 6500); };
+  heroEl.addEventListener('pointerenter', () => { heroPaused = true; });
+  heroEl.addEventListener('pointerleave', () => { heroPaused = false; });
+  heroEl.addEventListener('focusin', () => { heroPaused = true; });
+  heroEl.addEventListener('focusout', () => { heroPaused = false; });
   paint(); restart();
+  /* Warm the next hero artwork so rotation never flashes black. */
+  heroes.slice(1).forEach(m => { const im = new Image(); im.src = `${IMG}w1280${m.backdrop_path}`; });
 }
 
 /* ---------- Browse grids (movies / series / categories / studio / search) ---------- */
