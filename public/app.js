@@ -1108,7 +1108,7 @@ async function viewDetail(type, id, seasonParam) {
 }
 
 /* ---------- Watch servers 1-3 ---------- */
-const SERVERS=[['vidora','Aurora','Ready'],['vidy','Nebula','Ready'],['binge','Eclipse','Party sync'],['beamcube','Halo','Party · Most stable'],['cinesrc','Nova','Party · Slow start']];
+const SERVERS=[['vidora','Aurora','Ready'],['vidy','Nebula','Ready'],['binge','Eclipse','Party sync'],['beamcube','Halo','Party · Most stable'],['cinesrc','Nova','Party sync']];
 /* Party-capable = documented postMessage play/pause/seek commands:
    Eclipse, Halo, Nova. Aurora/Nebula expose events only (no commands),
    so a party created there starts on Halo, the most stable party server. */
