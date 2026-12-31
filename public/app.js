@@ -315,10 +315,11 @@ function wireHero(heroes, eyebrow) {
   heroes.slice(1).forEach(m => { const im = new Image(); im.src = `${IMG}w1280${m.backdrop_path}`; });
 }
 const studioPanel = () => `
-    <div class="studio">
-      <div class="studio-copy"><h2>✦ Studio <em>Network</em></h2><p>World-class studios, premium content.</p></div>
-      <div class="studio-logos">${STUDIOS.map(s => `<button data-studio="${s.kind}:${s.id}:${esc(s.name)}" data-name="${esc(s.name)}" title="${esc(s.name)}" aria-label="Browse ${esc(s.name)}"><img draggable="false" loading="lazy" src="${IMG}w300${s.logo}" alt="${esc(s.name)}"></button>`).join('')}</div>
-    </div>`;
+    <section class="studio" aria-label="Studio Network">
+      <div class="studio-copy"><div><div class="studio-eyebrow">✦ Lumora Original Network</div><h2>Studio <em>Network</em></h2><p>World-class studios, premium content — every logo optically balanced, in dark and light.</p></div><span class="studio-badge">9 Studios</span></div>
+      <div class="studio-panel"><div class="studio-logos">${STUDIOS.map(s => `<button class="studio-tile${s.name==='Warner Bros.'?' hot':''}" data-studio="${s.kind}:${s.id}:${esc(s.name)}" data-name="${esc(s.name)}" title="${esc(s.name)}" aria-label="Browse ${esc(s.name)}"><img draggable="false" loading="lazy" src="${s.name==='Warner Bros.'?'warner-bros.svg':`${IMG}original${s.logo}`}" alt="${esc(s.name)}"></button>`).join('')}</div>
+      <div class="studio-foot"><span>Tap a studio to browse its movies &amp; series</span><span>Warner Bros. shield restored · equal optical size</span></div></div>
+    </section>`;
 function wireStudio() {
   document.querySelectorAll('[data-studio]').forEach(b => b.onclick = () => {
     const [kind, id, name] = b.dataset.studio.split(':');
@@ -631,7 +632,7 @@ const viewStudio = (kind, id, name) => {
   const studio = STUDIOS.find(x => x.kind === kind && x.id === +id);
   return gridPage({
     heading: label,
-    headerHtml: `<div class="studio-head">${studio ? `<span class="studio-head-logo"><img src="${IMG}w300${studio.logo}" alt="${esc(label)}"></span>` : ''}<h1>${esc(label)}</h1><span class="pill">${isNetwork ? 'Series' : 'Movies'}</span></div>`,
+    headerHtml: `<div class="studio-head">${studio ? `<span class="studio-head-logo"><img src="${studio.name==='Warner Bros.'?'warner-bros.svg':`${IMG}w300${studio.logo}`}" alt="${esc(label)}"></span>` : ''}<h1>${esc(label)}</h1><span class="pill">${isNetwork ? 'Series' : 'Movies'}</span></div>`,
     lede: isNetwork ? `Series streaming on ${label.replace(/\.$/,'')}.` : `Movies from ${label.replace(/\.$/,'')}.`,
     minVotes: 50,
     fetcher: p => isNetwork
