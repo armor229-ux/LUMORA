@@ -1118,7 +1118,7 @@ body{background:
   letter-spacing:.06em;text-transform:uppercase;color:inherit}
 .search-pill input::placeholder{color:rgba(243,232,255,.75)}
 [data-theme="bright"] .search-pill input::placeholder{color:rgba(59,32,110,.6)}
-.icon-btn{display:none;width:40px;height:40px;background:rgba(255,255,255,.09);
+.icon-btn{display:grid;place-items:center;flex:none;width:40px;height:40px;background:rgba(255,255,255,.09);
   border:1px solid rgba(196,181,253,.32);color:#f3e8ff}
 [data-theme="bright"] .icon-btn{background:rgba(124,58,237,.08);color:#3b206e}
 .icon-btn:hover{border-color:#e879f9}
@@ -1391,7 +1391,7 @@ input.input:focus,select.input:focus{border-color:#e879f9;outline:none}
   .nav-links a{font-size:12px;letter-spacing:.07em;padding:9px 11px}
   .search-pill{width:120px;padding:0 12px}
   .search-pill:focus-within{width:158px}
-  .icon-btn{display:none}
+  .icon-btn{display:grid;place-items:center;flex:none;width:36px;height:36px}
   .avatar-btn img{width:38px;height:38px}
   .studio{gap:30px;padding:28px 30px}
   .studio h2{font-size:20px}.studio p{font-size:12px}
