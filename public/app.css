@@ -2034,3 +2034,43 @@ input.input:focus,select.input:focus{outline:none;box-shadow:0 0 0 2px rgba(217,
 html[data-motion="reduced"] .settings-sub{animation:none}
 .studio-pop{width:min(600px,calc(100vw - 24px));padding:18px 20px}
 .studio-pop-head{margin-bottom:12px}
+
+/* Remaining verified fixes (Mohamed 2026-12-31) */
+/* Bright Settings card: glass buttons were white text on near-white */
+[data-theme="bright"] .settings-card .btn-glass{background:rgba(124,58,237,.1);
+  border-color:rgba(124,58,237,.45);color:#3b1470;box-shadow:none}
+[data-theme="bright"] .settings-card .btn-glass:hover{background:rgba(124,58,237,.2);border-color:#7c3aed}
+[data-theme="bright"] .settings-card .settings-x{background:rgba(124,58,237,.08);border-color:rgba(124,58,237,.35);color:#3b1470}
+[data-theme="bright"] .settings-card .acct-btn.ghost{background:rgba(124,58,237,.08);border-color:rgba(124,58,237,.4);color:#3b1470}
+[data-theme="bright"] .settings-card .acct-skip,[data-theme="bright"] .settings-card .acct-show{color:#6d28d9}
+[data-theme="bright"] .settings-profhead{background:rgba(124,58,237,.06);border-color:rgba(124,58,237,.22)}
+[data-theme="bright"] .settings-profhead small{color:#554a73}
+[data-theme="bright"] .settings-row{border-bottom-color:rgba(124,58,237,.16)}
+[data-theme="bright"] .settings-sub{border-bottom-color:rgba(124,58,237,.16)}
+[data-theme="bright"] .settings-line{border-bottom-color:rgba(124,58,237,.12)}
+/* Hero: long titles step down, same hero height on Home/Anime/K-Drama */
+.hero h1.long{font-size:clamp(44px,4.6vw,72px)}
+/* Detail hero aligned to shared hero geometry (was 721px/left72 vs 766px/left80) */
+@media(min-width:761px){
+  .detail-hero{min-height:max(640px,min(93.5svh,880px))}
+  .detail-body{padding:118px 80px 152px}
+  .detail-body .pill{padding:8px 16px;line-height:1.2}
+  .detail-body .meta{font-size:14px;line-height:1;margin:26px 0 14px}
+  .detail-body .overview{font-size:16.5px;line-height:1.6}
+}
+/* Settings header stays pinned while a section expands/scrolls —
+   it must never clip off the top of the card. Collapsed look unchanged. */
+.settings-head{position:sticky;top:-38px;z-index:3;margin:-38px -42px 0;padding:38px 42px 0;
+  background:linear-gradient(160deg,rgba(52,17,96,.96),rgba(30,10,62,.97));
+  border-radius:28px 28px 0 0}
+[data-theme="bright"] .settings-head{background:linear-gradient(160deg,rgba(255,255,255,.97),rgba(243,238,254,.97))}
+@media(max-width:640px){.settings-head{top:-30px;margin:-30px -22px 0;padding:30px 22px 0;border-radius:24px 24px 0 0}}
+@media(max-height:780px){.settings-head{top:-26px;margin:-26px -34px 0;padding:26px 34px 0}}
+.settings-head{background:linear-gradient(160deg,#38136b,#220b47)}
+[data-theme="bright"] .settings-head{background:linear-gradient(160deg,#f6f2fd,#ece5fa)}
+/* Header background only once actually pinned/scrolled — collapsed card
+   keeps the exact approved mockup gradient, no seam. */
+.settings-head{background:transparent}
+[data-theme="bright"] .settings-head{background:transparent}
+.settings-card.scrolled .settings-head{background:linear-gradient(160deg,#38136b,#220b47);box-shadow:0 18px 30px rgba(10,2,26,.35)}
+[data-theme="bright"] .settings-card.scrolled .settings-head{background:linear-gradient(160deg,#f6f2fd,#ece5fa);box-shadow:0 18px 30px rgba(76,29,149,.14)}

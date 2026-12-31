@@ -109,6 +109,10 @@ const setTitle = t => { document.title = t ? `${t} — Lumora` : 'Lumora — Wat
 const rating = (m, suffix = '') => (m.vote_average > 0)
   ? `<span><span class="star">★</span> ${m.vote_average.toFixed(1)}${suffix}</span>` : '';
 const ratingText = m => (m.vote_average > 0) ? ` · ★ ${m.vote_average.toFixed(1)}` : '';
+/* Meta line with each fact once — a year must never render twice
+   ("2021 · 2021" seen in Mohamed's Chrome audit). */
+const metaLine = (m, facts) => rating(m) + [...new Set(facts.map(f => String(f || '').trim()).filter(Boolean))]
+  .map(f => `<span>${esc(f)}</span>`).join('');
 /* Image fade-in: one capture-phase listener covers every card/poster/hero. */
 document.addEventListener('load', e => {
   if (e.target && e.target.tagName === 'IMG') e.target.classList.add('loaded');
@@ -309,15 +313,18 @@ function wireHero(heroes, eyebrow) {
     const m = heroes[i];
     const words = titleOf(m).split(/\s+/).filter(Boolean);
     const t = words.length > 1 ? `${esc(words[0])}<br><span class="accent">${esc(words.slice(1).join(' '))}</span>` : esc(titleOf(m));
+    /* Long titles step down so every hero keeps the same height/bottom
+       alignment (Anime 3-line title made its hero 790px vs Home 766px). */
+    const longTitle = titleOf(m).length > 17 || words.slice(1).join(' ').length > 13;
     const genres = (m.genre_ids || []).slice(0, 3).map(g => GENRES[g]).filter(Boolean).join(' • ');
     heroEl.innerHTML = `
       <div class="hero-art hero-fade"><img fetchpriority="high" src="${IMG}w1280${m.backdrop_path}" srcset="${IMG}w780${m.backdrop_path} 780w, ${IMG}w1280${m.backdrop_path} 1280w" sizes="100vw" alt=""></div>
       <div class="hero-shade"></div>
       <div class="hero-body">
         <span class="pill eyebrow">✦ ${esc(eyebrow)}</span>
-        <h1>${t}</h1>
+        <h1${longTitle ? ' class="long"' : ''}>${t}</h1>
         <p class="hero-tag" data-synopsis="${esc(cleanSynopsis(m.overview))}">${esc(cleanSynopsis(m.overview))}</p>
-        <div class="meta">${rating(m)}<span>${yearOf(m)}</span>${genres ? `<span>${esc(genres)}</span>` : ''}</div>
+        <div class="meta">${metaLine(m, [yearOf(m), genres])}</div>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#/watch/${typeOf(m)}/${m.id}">${playSvg} Watch Now</a>
           <a class="btn btn-glass" href="#/title/${typeOf(m)}/${m.id}">More Info</a>
@@ -737,7 +744,34 @@ async function gridPage({ heading, lede, fetcher, chips, minVotes = 0, headerHtm
     <p class="notice" id="grid-error" hidden style="margin-top:18px"></p>
     <button class="btn btn-glass load-more" id="more" hidden>Load More</button></div>`;
   let page = 0, total = 1, busy = false, token = 0; const seenIds = new Set();
+  /* Complete rows only: leftover titles are held in reserve for Load More
+     instead of stranding an orphan card on the last row (sort/filter
+     counts rarely divide by the column count). Exhausted catalogues
+     render their true final partial row. */
+  let pending = [], renderedItems = [], exhausted = false;
   const grid = document.getElementById('grid'), more = document.getElementById('more'), errBox = document.getElementById('grid-error');
+  const gridCols = () => Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length);
+  const flushGrid = () => {
+    const cols = gridCols();
+    let n = exhausted ? pending.length
+      : Math.floor((renderedItems.length + pending.length) / cols) * cols - renderedItems.length;
+    if (n <= 0) return;
+    const batch = pending.splice(0, n);
+    renderedItems.push(...batch);
+    grid.insertAdjacentHTML('beforeend', batch.map(posterCard).join(''));
+  };
+  let rebalanceT = 0;
+  const rebalance = () => { /* column count changed: never leave an orphan */
+    if (!grid.isConnected || exhausted || busy) return;
+    const cols = gridCols();
+    while (renderedItems.length > cols && renderedItems.length % cols !== 0) {
+      pending.unshift(renderedItems.pop());
+      grid.lastElementChild?.remove();
+    }
+    flushGrid();
+    more.hidden = exhausted && !pending.length;
+  };
+  addEventListener('resize', () => { clearTimeout(rebalanceT); rebalanceT = setTimeout(rebalance, 180); }, { passive: true });
   const load = async (reset = false) => {
     if (busy) return;
     busy = true; const my = ++token;
@@ -756,13 +790,17 @@ async function gridPage({ heading, lede, fetcher, chips, minVotes = 0, headerHtm
       total = data.total_pages || 1;
       let items = minVotes ? curate(data.results.filter(m => m.poster_path), minVotes) : data.results.filter(m => m.poster_path);
       items = items.filter(m => { const k = typeOf(m) + ':' + m.id; if (seenIds.has(k)) return false; seenIds.add(k); return true; });
-      if (reset || page === 0) grid.innerHTML = '';
+      if (reset || page === 0) { grid.innerHTML = ''; pending = []; renderedItems = []; }
       if (skels) skels.remove();
-      grid.insertAdjacentHTML('beforeend', items.map(posterCard).join(''));  // append only: existing cards/images untouched
       page = nextPage;
-      if (items.length < 8 && page < total && page < 8) { busy = false; await load(false); return; }
-      if (!grid.children.length) grid.innerHTML = '<p class="notice">Nothing found.</p>';
-      more.hidden = page >= total;
+      exhausted = page >= total;
+      pending.push(...items);
+      flushGrid();  // append only: existing cards/images untouched
+      if (page < total && page < 12 && (renderedItems.length === 0 || (items.length < 8 && renderedItems.length < gridCols() * 2))) {
+        busy = false; await load(false); return;
+      }
+      if (!renderedItems.length && !pending.length) grid.innerHTML = '<p class="notice">Nothing found.</p>';
+      more.hidden = exhausted && !pending.length;
     } catch (e) {
       if (skels) skels.remove();
       errBox.textContent = 'Could not load more — ' + e.message + '. Try again.';
@@ -772,7 +810,7 @@ async function gridPage({ heading, lede, fetcher, chips, minVotes = 0, headerHtm
     }
   };
   more.onclick = () => load(false);
-  const ctl = { reload: () => { page = 0; seenIds.clear(); grid.innerHTML = skelPosters(12); return load(true); } };
+  const ctl = { reload: () => { page = 0; seenIds.clear(); pending = []; renderedItems = []; exhausted = false; grid.innerHTML = skelPosters(12); return load(true); } };
   if (onReady) onReady(ctl);
   await load(true);
   return ctl;
@@ -968,7 +1006,7 @@ async function viewDetail(type, id, seasonParam) {
       <div class="detail-body">
         <span class="pill">${type === 'tv' ? 'Series' : 'Movie'}</span>
         <h1>${esc(titleOf(m))}</h1>
-        <div class="meta">${rating(m)}<span>${yearOf(m)}</span>${runtime ? `<span>${runtime}</span>` : ''}${genres ? `<span>${esc(genres)}</span>` : ''}${language ? `<span>${language}</span>` : ''}</div>
+        <div class="meta">${metaLine(m, [yearOf(m), runtime, genres, language])}</div>
         <p class="overview">${esc(m.overview || '')}</p>
         <div class="hero-actions" style="margin-top:26px">
           <a class="btn btn-primary" href="#/watch/${type}/${id}">${playSvg} Watch Now</a>
@@ -1269,7 +1307,8 @@ function closeSettingsCard() {
   if (!settingsOverlay) return;
   settingsOverlay.remove(); settingsOverlay = null; settingsLastView = '';
   document.body.style.overflow = '';
-  if (settingsReturnFocus && settingsReturnFocus.focus) settingsReturnFocus.focus();
+  if (settingsReturnFocus && settingsReturnFocus.isConnected && settingsReturnFocus.focus) settingsReturnFocus.focus();
+  settingsReturnFocus = null;
 }
 function openSettingsCard(view = 'settings') {
   closeProfileMenu();
@@ -1281,6 +1320,8 @@ function openSettingsCard(view = 'settings') {
   document.body.appendChild(settingsOverlay);
   document.body.style.overflow = 'hidden';
   settingsOverlay.addEventListener('click', e => { if (e.target.hasAttribute('data-close')) closeSettingsCard(); });
+  const cardEl = settingsOverlay.querySelector('.settings-card');
+  cardEl.addEventListener('scroll', () => cardEl.classList.toggle('scrolled', cardEl.scrollTop > 4), { passive: true });
   paintSettings(view);
 }
 document.addEventListener('keydown', e => {
@@ -1317,9 +1358,9 @@ function paintSettings(view, section = '') {
   let body = '';
   if (view === 'settings') {
     const idx = Math.max(0, profiles.findIndex(p => p.name === profile.name && p.avatar === profile.avatar));
-    body = `${cardX}<div class="acct-eyebrow">⚙ Settings</div><h2>Your Lumora, <b>your way</b></h2>
+    body = `<div class="settings-head">${cardX}<div class="acct-eyebrow">⚙ Settings</div><h2>Your Lumora, <b>your way</b></h2>
     <button class="settings-profhead" data-act="profiles"><img src="${esc(profile.avatar)}" alt=""><span><strong>${esc(displayName(profile.name))}</strong>
-      <small>${user ? 'Local account' : 'Guest profile'} · Profile ${idx + 1} of ${profiles.length}</small></span><span class="settings-chev">›</span></button>
+      <small>${user ? 'Local account' : 'Guest profile'} · Profile ${idx + 1} of ${profiles.length}</small></span><span class="settings-chev">›</span></button></div>
     ${row('profiles', '👤', 'Profiles', "Who's watching, add & switch")}
     ${section === 'profiles' ? `<div class="settings-sub">
       <div class="settings-picker">${profiles.map((p, i) => `<button data-switch-profile="${i}" class="${p.name === profile.name && p.avatar === profile.avatar ? 'sel' : ''}">
@@ -1434,9 +1475,16 @@ function paintSettings(view, section = '') {
     if (rowEl) setTimeout(() => {
       const sub = card.querySelector('.settings-sub');
       if (sub) {
-        const cr = card.getBoundingClientRect(), sr = sub.getBoundingClientRect();
-        if (sr.bottom > cr.bottom - 12) card.scrollBy({ top: sr.bottom - cr.bottom + 24, behavior: reducedMotion() ? 'auto' : 'smooth' });
-        else if (sr.top < cr.top + 12) rowEl.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+        const cr = card.getBoundingClientRect(), sr = sub.getBoundingClientRect(), rr = rowEl.getBoundingClientRect();
+        /* Reveal the opened section WITHOUT scrolling its row header
+           off the top of the card (header was clipped at scrollTop 306). */
+        const want = sr.bottom > cr.bottom - 12 ? sr.bottom - cr.bottom + 24 : 0;
+        const head = card.querySelector('.settings-head');
+        const headBottom = head ? head.getBoundingClientRect().bottom : cr.top;
+        const maxScroll = Math.max(0, rr.top - Math.max(cr.top + 12, headBottom + 12));
+        const delta = Math.min(want, maxScroll);
+        if (delta > 0) card.scrollBy({ top: delta, behavior: reducedMotion() ? 'auto' : 'smooth' });
+        else if (rr.top < Math.max(cr.top + 12, headBottom + 12)) card.scrollBy({ top: rr.top - Math.max(cr.top + 12, headBottom + 12), behavior: reducedMotion() ? 'auto' : 'smooth' });
       }
     }, 380);
   }
@@ -1675,6 +1723,11 @@ async function router() {
   const parts = hash.replace(/^#\//, '').split('/').filter(Boolean);
   if (parts[0] !== 'search') { const ni = document.getElementById('nav-search'); if (ni) ni.value = ''; }
   const [head, a, b, c, d] = parts;
+  /* A route change always closes the Settings dialog (it persisted over
+     the new page, body scroll locked) — except the settings route itself,
+     which opens it. */
+  if (head !== 'settings') closeSettingsCard();
+  closeProfileMenu();
   try {
     if (!head) { setActive('home'); await viewHome(); }
     else if (head === 'movies') { setActive('movies'); await viewMovies(a); }
