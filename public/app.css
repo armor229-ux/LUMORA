@@ -1904,3 +1904,45 @@ html[data-motion="reduced"] .settings-card,html[data-motion="reduced"] .settings
 .studio{margin-top:18px}
 [data-theme="bright"] .studio h2{color:var(--text)}
 @media (max-width:640px){.studio{margin-top:10px}.studio-logos button[data-name="Warner Bros."] img{max-height:64px}}
+
+/* Studio hover peek popup (A hover-only, Mohamed approved) */
+.studio-pop{position:fixed;z-index:90;width:min(660px,calc(100vw - 24px));border-radius:28px;padding:22px 24px;
+  background:rgba(32,14,64,.86);border:1px solid rgba(232,121,249,.5);color:#fff;
+  box-shadow:0 44px 100px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.18);
+  backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);
+  animation:studioPopIn .22s var(--ease,ease)}
+@keyframes studioPopIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+.studio-pop::before{content:"";position:absolute;left:var(--arrow-x,50%);bottom:-11px;width:20px;height:20px;
+  transform:translateX(-50%) rotate(45deg);background:rgba(32,14,64,.92);
+  border-right:1px solid rgba(232,121,249,.5);border-bottom:1px solid rgba(232,121,249,.5)}
+.studio-pop.below::before{bottom:auto;top:-11px;border:0;border-left:1px solid rgba(232,121,249,.5);border-top:1px solid rgba(232,121,249,.5)}
+[data-theme="bright"] .studio-pop{background:rgba(255,255,255,.92);color:#1b0b38;border-color:#d8ccf5}
+[data-theme="bright"] .studio-pop::before{background:rgba(255,255,255,.95);border-color:#d8ccf5}
+.studio-pop-head{display:flex;align-items:center;gap:14px;margin-bottom:16px}
+.studio-pop-head b{font-family:var(--display,Archivo,sans-serif);font-weight:900;font-size:24px;line-height:1.1}
+.studio-pop-head span{font-size:13px;opacity:.65}
+.studio-pop-x{margin-left:auto;width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);color:inherit;font-size:15px}
+.studio-pop-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.studio-pop-movie{display:block;color:inherit;text-decoration:none}
+.studio-pop-art{position:relative;display:block;border-radius:16px;overflow:hidden;box-shadow:0 18px 36px rgba(0,0,0,.45)}
+.studio-pop-art img{width:100%;height:auto;aspect-ratio:2/3;object-fit:cover;display:block;transition:transform .5s var(--ease,ease)}
+.studio-pop-movie:hover .studio-pop-art img{transform:scale(1.06)}
+.studio-pop-art .card-play{position:absolute;z-index:3;left:50%;top:50%;width:44px;height:44px;border-radius:50%;
+  display:grid;place-items:center;background:rgba(255,255,255,.15);border:1.5px solid rgba(255,255,255,.8);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 12px 34px rgba(0,0,0,.45);
+  opacity:0;transform:translate(-50%,-50%);transition:opacity .2s,transform .2s}
+.studio-pop-art .card-play svg{width:14px;height:14px;fill:#fff;margin-left:2px}
+.studio-pop-movie:hover .card-play,.studio-pop-movie:focus-visible .card-play{opacity:1;transform:translate(-50%,-50%) scale(1.08)}
+@media (hover:none){.studio-pop-art .card-play{opacity:.85}}
+.studio-pop-movie b{display:block;margin-top:10px;font-size:14px;line-height:1.25;min-height:35px;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.studio-pop-movie small{display:flex;gap:6px;white-space:nowrap;font-size:12.5px;opacity:.72;margin-top:2px}
+.studio-pop-movie small .star{color:var(--gold,#fbbf24);font-weight:700}
+.studio-pop-skel{aspect-ratio:2/3;border-radius:16px;background:linear-gradient(100deg,#1e0f45 40%,#331a6e 50%,#1e0f45 60%);background-size:200% 100%}
+.studio-pop-empty{grid-column:1/-1;opacity:.7;padding:18px 0}
+.studio-scrim{position:fixed;inset:0;z-index:89;background:rgba(4,1,12,.62);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+.studio-pop.sheet{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));width:auto;border-radius:26px;padding:20px}
+.studio-pop.sheet::before{display:none}
+@media (max-width:640px){.studio-pop-grid{gap:10px}.studio-pop-head b{font-size:20px}}
+@media (prefers-reduced-motion:reduce){.studio-pop{animation:none}.studio-pop-art img{transition:none}}
+html[data-motion="reduced"] .studio-pop{animation:none}

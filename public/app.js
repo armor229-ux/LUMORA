@@ -317,15 +317,97 @@ function wireHero(heroes, eyebrow) {
 const studioPanel = () => `
     <section class="studio" aria-label="Studio Network">
       <div class="studio-copy"><div><div class="studio-eyebrow">✦ Lumora Original Network</div><h2>Studio <em>Network</em></h2><p>World-class studios, premium content — every logo optically balanced, in dark and light.</p></div><span class="studio-badge">9 Studios</span></div>
-      <div class="studio-panel"><div class="studio-logos">${STUDIOS.map(s => `<button class="studio-tile${s.name==='Warner Bros.'?' hot':''}" data-studio="${s.kind}:${s.id}:${esc(s.name)}" data-name="${esc(s.name)}" title="${esc(s.name)}" aria-label="Browse ${esc(s.name)}"><img draggable="false" loading="lazy" src="${s.name==='Warner Bros.'?'warner-bros.svg':`${IMG}original${s.logo}`}" alt="${esc(s.name)}"></button>`).join('')}</div>
-      <div class="studio-foot"><span>Tap a studio to browse its movies &amp; series</span><span>Warner Bros. shield restored · equal optical size</span></div></div>
+      <div class="studio-panel"><div class="studio-logos">${STUDIOS.map(s => `<button class="studio-tile${s.name==='Warner Bros.'?' hot':''}" data-studio="${s.kind}:${s.id}:${esc(s.name)}" data-name="${esc(s.name)}" title="${esc(s.name)}" aria-label="${esc(s.name)} — hover to preview" aria-haspopup="true" aria-expanded="false"><img draggable="false" loading="lazy" src="${s.name==='Warner Bros.'?'warner-bros.svg':`${IMG}original${s.logo}`}" alt="${esc(s.name)}"></button>`).join('')}</div>
+      <div class="studio-foot"><span>Hover a studio to peek its movies &amp; series</span><span>Warner Bros. shield restored · equal optical size</span></div></div>
     </section>`;
+/* Studio hover peek (Mohamed chose A hover-only 2026-12-31): hover a tile
+   ~300ms -> movies popup, no click/tap needed on desktop. Mobile tap opens
+   the same popup as a bottom sheet. Popup movies link to title pages. */
+let studioPop = null, studioPopTile = null, studioShowT = 0, studioHideT = 0, studioSeq = 0;
+function closeStudioPop() {
+  clearTimeout(studioShowT); clearTimeout(studioHideT); studioSeq++;
+  if (studioPopTile) studioPopTile.setAttribute('aria-expanded', 'false');
+  studioPopTile = null;
+  if (studioPop) { studioPop.remove(); studioPop = null; }
+  document.querySelector('.studio-scrim')?.remove();
+}
+function positionStudioPop(tile) {
+  if (!studioPop || studioPop.classList.contains('sheet')) return;
+  const r = tile.getBoundingClientRect(), w = studioPop.offsetWidth, h = studioPop.offsetHeight;
+  const left = Math.max(12, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 12));
+  let top = r.top - h - 16, below = false;
+  if (top < 96) { top = r.bottom + 16; below = true; }
+  top = Math.max(12, Math.min(top, innerHeight - h - 12));
+  studioPop.style.left = left + 'px'; studioPop.style.top = top + 'px';
+  studioPop.classList.toggle('below', below);
+  studioPop.style.setProperty('--arrow-x', Math.max(28, Math.min(r.left + r.width / 2 - left, w - 28)) + 'px');
+}
+async function showStudioPop(tile, sheet) {
+  const [kind, id, name] = tile.dataset.studio.split(':');
+  const seq = ++studioSeq;
+  closeStudioPop(); studioSeq = seq;
+  studioPopTile = tile; tile.setAttribute('aria-expanded', 'true');
+  const isNetwork = kind === 'network';
+  if (sheet) {
+    const scrim = document.createElement('div'); scrim.className = 'studio-scrim';
+    scrim.onclick = closeStudioPop; document.body.appendChild(scrim);
+  }
+  studioPop = document.createElement('div');
+  studioPop.className = 'studio-pop' + (sheet ? ' sheet' : '');
+  studioPop.setAttribute('role', 'dialog');
+  studioPop.setAttribute('aria-label', name + (isNetwork ? ' series' : ' movies'));
+  studioPop.innerHTML = `<div class="studio-pop-head"><b>${esc(name)}</b><span>${isNetwork ? 'Top series' : 'Top movies'} · hover peek</span>${sheet ? '<button class="studio-pop-x" aria-label="Close">✕</button>' : ''}</div>
+    <div class="studio-pop-grid">${'<div class="studio-pop-skel"></div>'.repeat(4)}</div>`;
+  document.body.appendChild(studioPop);
+  studioPop.querySelector('.studio-pop-x')?.addEventListener('click', closeStudioPop);
+  if (!sheet) {
+    studioPop.addEventListener('pointerenter', () => clearTimeout(studioHideT));
+    studioPop.addEventListener('pointerleave', scheduleStudioHide);
+    positionStudioPop(tile);
+  }
+  try {
+    const data = isNetwork
+      ? await tmdb('/discover/tv', { page: 1, with_networks: id, sort_by: 'popularity.desc', 'vote_count.gte': 100, without_genres: '10762,10763,10764,10766,10767' })
+      : await tmdb('/discover/movie', { page: 1, with_companies: id, sort_by: 'popularity.desc', 'vote_count.gte': 50 });
+    if (seq !== studioSeq || !studioPop) return;
+    const items = curate(data.results, isNetwork ? 100 : 50).filter(m => m.poster_path).slice(0, 4);
+    const grid = studioPop.querySelector('.studio-pop-grid');
+    grid.innerHTML = items.length ? items.map(m => `
+      <a class="studio-pop-movie" href="#/title/${isNetwork ? 'tv' : 'movie'}/${m.id}" aria-label="${esc(displayTitle(m))}">
+        <span class="studio-pop-art"><img decoding="async" width="342" height="513" src="${IMG}w342${m.poster_path}" alt=""><span class="card-play">${playSvg}</span></span>
+        <b>${esc(displayTitle(m))}</b><small>${rating(m)}<span>${yearOf(m)}</span></small></a>`).join('')
+      : '<p class="studio-pop-empty">Nothing to show yet.</p>';
+    grid.querySelectorAll('a').forEach(a => a.addEventListener('click', closeStudioPop));
+    if (!sheet) positionStudioPop(tile);
+  } catch (e) {
+    if (seq === studioSeq && studioPop) studioPop.querySelector('.studio-pop-grid').innerHTML = '<p class="studio-pop-empty">Could not load titles.</p>';
+  }
+}
+function scheduleStudioHide() {
+  clearTimeout(studioHideT);
+  studioHideT = setTimeout(closeStudioPop, 220);
+}
 function wireStudio() {
-  document.querySelectorAll('[data-studio]').forEach(b => b.onclick = () => {
-    const [kind, id, name] = b.dataset.studio.split(':');
-    location.hash = `#/studio/${kind}/${id}/${encodeURIComponent(name)}`;
+  const hoverable = matchMedia('(hover:hover) and (pointer:fine)').matches;
+  document.querySelectorAll('[data-studio]').forEach(b => {
+    if (hoverable) {
+      b.addEventListener('pointerenter', () => {
+        clearTimeout(studioHideT); clearTimeout(studioShowT);
+        if (studioPopTile === b) return;
+        studioShowT = setTimeout(() => showStudioPop(b, false), studioPop ? 60 : 300);
+      });
+      b.addEventListener('pointerleave', () => { clearTimeout(studioShowT); scheduleStudioHide(); });
+      b.addEventListener('focus', () => { clearTimeout(studioShowT); studioShowT = setTimeout(() => showStudioPop(b, false), 300); });
+      b.addEventListener('blur', scheduleStudioHide);
+      b.addEventListener('click', e => { e.preventDefault(); clearTimeout(studioShowT); showStudioPop(b, false); });
+    } else {
+      b.addEventListener('click', () => showStudioPop(b, true));
+    }
   });
 }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeStudioPop(); });
+addEventListener('scroll', () => { if (studioPop && !studioPop.classList.contains('sheet')) closeStudioPop(); }, { passive: true });
+addEventListener('hashchange', closeStudioPop);
 /* Anime & Animation tabbed shelf: Anime | Cartoon | Family (real TMDB) */
 function animShelf(id, anime, cartoon, family) {
   const tabs = [['Anime', anime], ['Cartoon', cartoon], ['Family', family]].filter(([, v]) => v.length);
