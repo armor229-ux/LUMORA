@@ -98,12 +98,13 @@ function markContinue(m) {
 
 /* ---------- Cards ---------- */
 const playSvg = '<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>';
-function landscapeCard(m) {
-  const art = m.backdrop_path || m.poster_path;
+function landscapeCard(m, i = 0) {
+  const art = m.poster_path || m.backdrop_path;
   return `<a class="card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="${esc(titleOf(m))}" title="${esc(titleOf(m))}">
-    <div class="card-art">${art ? `<img draggable="false" loading="lazy" decoding="async" width="500" height="472" src="${IMG}w500${art}" srcset="${IMG}w300${art} 300w, ${IMG}w500${art} 500w" sizes="(max-width:900px) 62vw, 272px" alt="">` : ''}</div>
+    <div class="card-art">${art ? `<img draggable="false" loading="lazy" decoding="async" width="342" height="513" src="${IMG}w342${art}" srcset="${IMG}w185${art} 185w, ${IMG}w342${art} 342w" sizes="(max-width:760px) 42vw, 230px" alt="">` : ''}<span class="card-play">${playSvg}</span></div>
+    <div class="card-idx">No. ${i + 1}</div>
     <div class="card-shade"><div class="card-title">${esc(titleOf(m))}</div>
-    <div class="card-sub"><span class="card-play">${playSvg}</span><span>${yearOf(m)}</span>${rating(m)}</div></div></a>`;
+    <div class="card-sub"><span>${yearOf(m)}</span>${rating(m)}</div></div></a>`;
 }
 function posterCard(m) {
   return `<a class="poster-card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="${esc(titleOf(m))}" title="${esc(titleOf(m))}">
@@ -119,7 +120,7 @@ function shelf(title, sub, items, seeAll) {
       <button class="shelf-arrow next" aria-label="Scroll ${esc(title)} right">›</button>
       ${seeAll ? `<a class="see-all" href="${seeAll}">See All →</a>` : ''}
     </div></div>
-    <div class="shelf-wrap"><div class="shelf">${items.map(landscapeCard).join('')}</div></div></section>`;
+    <div class="shelf-wrap"><div class="shelf">${items.map((m, i) => landscapeCard(m, i)).join('')}</div></div></section>`;
 }
 function wireDrag(el) {
   if (!el || el.dataset.dragWired) return;
@@ -224,7 +225,7 @@ async function viewHome() {
   app.innerHTML = `
     <section class="hero" id="hero"></section>
     <div class="studio">
-      <div><h2><span class="star">★</span> Studio Network</h2><p>World-class studios, premium content.</p></div>
+      <h2>Studio Network</h2>
       <div class="studio-logos">${STUDIOS.map(s => `<button data-studio="${s.kind}:${s.id}:${esc(s.name)}" data-name="${esc(s.name)}" title="${esc(s.name)}" aria-label="Browse ${esc(s.name)}"><img draggable="false" loading="lazy" src="${IMG}w300${s.logo}" alt="${esc(s.name)}"></button>`).join('')}</div>
     </div>
     ${shelf('Popular Movies', 'Most watched this week', popRail, '#/movies/popular')}
@@ -242,21 +243,19 @@ async function viewHome() {
   const heroEl = document.getElementById('hero');
   const paint = () => {
     const m = heroes[i];
-    const words = titleOf(m).split(' ');
-    const cut = Math.max(1, Math.ceil(words.length / 2));
-    const t = esc(words.slice(0, cut).join(' ')) + (words.length > cut ? ` <span class="accent">${esc(words.slice(cut).join(' '))}</span>` : '');
+    const t = esc(titleOf(m));
     const genres = (m.genre_ids || []).slice(0, 3).map(g => GENRES[g]).filter(Boolean).join(' • ');
     heroEl.innerHTML = `
       <div class="hero-art hero-fade"><img fetchpriority="high" src="${IMG}w1280${m.backdrop_path}" srcset="${IMG}w780${m.backdrop_path} 780w, ${IMG}w1280${m.backdrop_path} 1280w" sizes="100vw" alt=""></div>
       <div class="hero-shade"></div>
       <div class="hero-body">
-        <span class="pill">🔥 Trending Now</span>
+        <span class="pill eyebrow">The Featured Presentation</span>
         <h1>${t}</h1>
         <p class="hero-tag">${esc(m.overview || '')}</p>
-        <div class="meta">${rating(m, '/10')}<span>${yearOf(m)}</span>${genres ? `<span>${esc(genres)}</span>` : ''}</div>
+        <div class="meta">${rating(m)}<span>${yearOf(m)}</span>${genres ? `<span>${esc(genres)}</span>` : ''}<span class="chip">4K</span></div>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#/watch/${typeOf(m)}/${m.id}">${playSvg} Watch Now</a>
-          <a class="btn btn-glass" href="#/title/${typeOf(m)}/${m.id}">ⓘ More Info</a>
+          <a class="btn btn-glass" href="#/title/${typeOf(m)}/${m.id}">More Info</a>
           <button class="btn btn-glass btn-round" id="hero-plus" aria-label="Add to My List">${inWatchlist(m.id) ? '✓' : '+'}</button>
         </div>
       </div>
