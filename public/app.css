@@ -1524,3 +1524,52 @@ html[data-motion="reduced"] .top-card:hover .top-art img{transform:none}
 .shelf-arrow:hover{background:var(--grad);transform:scale(1.07)}
 .top10 .shelf-arrow{top:44%}
 @media (hover:none){.shelf-arrow{display:none}}
+
+/* ============================================================
+   Remaining-3 — Mohamed's Chrome re-audit (approved 2026-12-31)
+   Preview only. Playback/ads/account untouched.
+   ============================================================ */
+/* 1 Studio: 9-column grid, cells shrink — no scroll row, no crop ever */
+.studio-logos{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));
+  flex:1 1 auto;min-width:0;overflow:visible;gap:2px}
+.studio-logos button{width:auto;min-width:0;height:56px;padding:6px 4px}
+.studio-logos img{max-width:100%}
+@media (max-width:1250px){
+  .studio{flex-wrap:wrap}
+  .studio-copy{flex-basis:100%}
+  .studio-logos{flex-basis:100%}
+}
+@media (max-width:760px){
+  .studio-logos{grid-template-columns:repeat(5,minmax(0,1fr));row-gap:4px}
+  .studio-logos button{height:48px}
+}
+/* 3 Route change: no scroll anchoring pulling fresh pages mid-scroll */
+html,body,#app{overflow-anchor:none}
+/* Avatar menu: tighter, less dead space */
+.profile-menu{width:240px;padding:8px;border-radius:18px}
+.profile-menu-head{padding:6px 8px 10px;margin-bottom:6px;gap:10px}
+.profile-menu-head img{width:40px;height:40px;border-radius:12px}
+.profile-menu a,.profile-menu button{padding:9px 10px;font-size:14px}
+.studio-logos button img{max-width:min(102px,100%)}
+.studio-logos button[data-name="Disney+"] img,
+.studio-logos button[data-name="Universal"] img,
+.studio-logos button[data-name="Paramount"] img,
+.studio-logos button[data-name="Apple TV+"] img{max-width:min(88px,100%)}
+.studio-logos button[data-name="HBO Max"] img{max-width:min(96px,100%)}
+.studio-logos button[data-name="Prime Video"] img{max-width:min(92px,100%)}
+/* Play buttons: V3 transparent frosted glass — rest AND hover/focus/touch.
+   Mohamed: do not change to purple, do not change design unasked. */
+.card-art .card-play,.top-art .card-play,.ep-still .card-play,
+.card:hover .card-play,.card:focus-visible .card-play,
+.top-card:hover .card-play,.top-card:focus-visible .card-play,
+.ep-row:hover .card-play,.ep-row:focus-visible .card-play{
+  background:rgba(255,255,255,.15);border:1.5px solid rgba(255,255,255,.8);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  box-shadow:0 12px 34px rgba(0,0,0,.45)}
+.card-art .card-play svg,.top-art .card-play svg,.ep-still .card-play svg,
+.card:hover .card-play svg,.top-card:hover .card-play svg{fill:#fff}
+.studio-logos button{grid-template-columns:minmax(0,1fr)}
+.studio-logos button img{justify-self:center;min-width:0}
+.studio-logos button[data-name="Netflix"] img,
+.studio-logos button[data-name="Warner Bros."] img,
+.studio-logos button[data-name="Sony Pictures"] img{max-width:min(102px,100%)}

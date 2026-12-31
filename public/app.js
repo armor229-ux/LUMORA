@@ -15,6 +15,13 @@ const displayTitle = m => {
   const keep = new Set(['II','III','IV','VI','VII','VIII','IX','XI','XII','USA','UK','TV','AI','FBI','CIA','NYC','LA']);
   return t.toLowerCase().replace(/[a-z][a-z']*/g, w => keep.has(w.toUpperCase()) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1));
 };
+/* Synopsis ends at a word boundary, never mid-word (Chrome re-audit). */
+const cleanSynopsis = s => {
+  const t = String(s || '').replace(/\s+/g, ' ').trim();
+  if (t.length <= 140) return t;
+  const cut = t.slice(0, 140), at = cut.lastIndexOf(' ');
+  return (at > 90 ? cut.slice(0, at) : cut).replace(/[\s,;:—-]+$/, '') + '…';
+};
 const yearOf = m => (m.release_date || m.first_air_date || '').slice(0, 4);
 const typeOf = m => m.media_type || (m.first_air_date ? 'tv' : 'movie');
 const prefs = () => { try { return JSON.parse(localStorage.getItem('lumora_prefs') || '{}'); } catch (e) { return {}; } };
@@ -208,7 +215,7 @@ function wireShelves(root = document) {
     if (prev) prev.onclick = () => el.scrollBy({ left: -step(), behavior: reducedMotion() ? 'auto' : 'smooth' });
     if (next) next.onclick = () => el.scrollBy({ left: step(), behavior: reducedMotion() ? 'auto' : 'smooth' });
   });
-  root.querySelectorAll('.cast,.studio-logos').forEach(wireDrag);
+  root.querySelectorAll('.cast').forEach(wireDrag); /* studio row is a fixed grid, never scrolls/drags */
   /* Gentle reveal as sections enter — transform/opacity only, once. */
   const targets = root.querySelectorAll('.section,.studio');
   if ('IntersectionObserver' in window) {
@@ -283,7 +290,7 @@ async function viewHome() {
       <div class="hero-body">
         <span class="pill eyebrow">✦ Trending Now</span>
         <h1>${t}</h1>
-        <p class="hero-tag">${esc(m.overview || '')}</p>
+        <p class="hero-tag">${esc(cleanSynopsis(m.overview))}</p>
         <div class="meta">${rating(m)}<span>${yearOf(m)}</span>${genres ? `<span>${esc(genres)}</span>` : ''}</div>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#/watch/${typeOf(m)}/${m.id}">${playSvg} Watch Now</a>
@@ -292,21 +299,33 @@ async function viewHome() {
         </div>
       </div>
       <div class="hero-dots" role="group" aria-label="Featured titles">${heroes.map((h, d) => `<button type="button" class="hero-dot${d === i ? ' on' : ''}" data-hero-dot="${d}" aria-label="Show featured title ${d + 1}: ${esc(displayTitle(h))}"${d === i ? ' aria-current="true"' : ''}></button>`).join('')}</div>`;
-    heroEl.querySelectorAll('[data-hero-dot]').forEach(b => b.onclick = () => go(+b.dataset.heroDot));
+    heroEl.querySelectorAll('[data-hero-dot]').forEach(b => b.onclick = () => go(+b.dataset.heroDot, true));
     heroEl.querySelector('#hero-plus').onclick = e => { e.currentTarget.textContent = toggleWatchlist(m) ? '✓' : '+'; };
   };
-  const go = n => { i = (n + heroes.length) % heroes.length; paint(); restart(); };
-  let heroPaused = false, heroScrolled = window.scrollY > 80;
-  const onHeroScroll = () => { heroScrolled = window.scrollY > 80; };
-  window.addEventListener('scroll', onHeroScroll, { passive: true });
+  /* Pause reasons are a SET: pointer leaving must not clear focus pause
+     (and vice versa) — one shared boolean was why hover pause failed in
+     Mohamed's Chrome. Dot click also holds rotation for 20s. */
+  const pauseReasons = new Set();
+  let manualHoldUntil = 0;
+  const go = (n, manual = false) => {
+    i = (n + heroes.length) % heroes.length;
+    if (manual) manualHoldUntil = Date.now() + 20000;
+    paint(); restart();
+  };
   const restart = () => { clearInterval(heroTimer); if (reducedMotion() || prefs().heroRotate === false) return;
     heroTimer = setInterval(() => {
-    if (!heroPaused && !heroScrolled && !document.hidden && (location.hash === '#/' || location.hash === '')) go(i + 1);
-  }, 6500); };
-  heroEl.addEventListener('pointerenter', () => { heroPaused = true; });
-  heroEl.addEventListener('pointerleave', () => { heroPaused = false; });
-  heroEl.addEventListener('focusin', () => { heroPaused = true; });
-  heroEl.addEventListener('focusout', () => { heroPaused = false; });
+      if (pauseReasons.size || Date.now() < manualHoldUntil) return;
+      if (window.scrollY > 80 || document.hidden) return;
+      if (location.hash !== '#/' && location.hash !== '') return;
+      if (!heroEl.isConnected) { clearInterval(heroTimer); return; }
+      go(i + 1);
+    }, 6500); };
+  heroEl.addEventListener('pointerenter', () => pauseReasons.add('pointer'));
+  heroEl.addEventListener('pointerleave', () => pauseReasons.delete('pointer'));
+  heroEl.addEventListener('focusin', () => pauseReasons.add('focus'));
+  heroEl.addEventListener('focusout', e => {
+    if (!heroEl.contains(e.relatedTarget)) pauseReasons.delete('focus');
+  });
   paint(); restart();
   /* Warm the next hero artwork so rotation never flashes black. */
   heroes.slice(1).forEach(m => { const im = new Image(); im.src = `${IMG}w1280${m.backdrop_path}`; });
@@ -842,6 +861,7 @@ document.addEventListener('focusin', e => {
 });
 const scrollPos = new Map();
 let navStack = [location.hash || '#/'], navIndex = 0, rendering = false, currentHash = location.hash || '#/';
+let pendingClickHash = null; /* a link click is fresh nav, never Back-restore */
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 let scrollTick = false;
 window.addEventListener('scroll', () => {
@@ -856,10 +876,12 @@ async function router() {
   const hash = location.hash || '#/';
   // back/forward vs fresh navigation, from our own stack
   let restore = null;
+  const viaClick = pendingClickHash === hash;
+  pendingClickHash = null;
   if (hash !== currentHash) {
     scrollPos.set(currentHash, window.scrollY);
-    if (navStack[navIndex - 1] === hash) { navIndex--; restore = scrollPos.get(hash) ?? 0; }
-    else if (navStack[navIndex + 1] === hash) { navIndex++; restore = scrollPos.get(hash) ?? 0; }
+    if (!viaClick && navStack[navIndex - 1] === hash) { navIndex--; restore = scrollPos.get(hash) ?? 0; }
+    else if (!viaClick && navStack[navIndex + 1] === hash) { navIndex++; restore = scrollPos.get(hash) ?? 0; }
     else { navStack = navStack.slice(0, navIndex + 1); navStack.push(hash); navIndex++; }
   }
   currentHash = hash;
@@ -885,12 +907,22 @@ async function router() {
     const target = restore;
     const apply = () => { if (currentHash === hash) window.scrollTo({ top: target, behavior: 'instant' }); };
     apply(); requestAnimationFrame(apply); setTimeout(apply, 120); setTimeout(apply, 450);
+  } else {
+    /* Fresh route (incl. Search -> Home click): top AFTER async render too,
+       layout growth / scroll anchoring must not land mid-page. */
+    const top = () => { if (currentHash === hash) window.scrollTo({ top: 0, behavior: 'instant' }); };
+    top(); requestAnimationFrame(top); setTimeout(top, 120);
   }
   requestAnimationFrame(() => { rendering = false; });
 }
 document.addEventListener('click', e => {
   const a = e.target.closest && e.target.closest('a[href^="#/"]');
-  if (a) scrollPos.set(currentHash, window.scrollY);
+  if (!a) return;
+  scrollPos.set(currentHash, window.scrollY);
+  const href = a.getAttribute('href');
+  pendingClickHash = href;
+  setTimeout(() => { if (pendingClickHash === href) pendingClickHash = null; }, 1500);
+  if (href === currentHash) window.scrollTo({ top: 0, behavior: 'instant' }); /* same-page Home click */
 }, true);
 window.addEventListener('hashchange', router);
 router();
