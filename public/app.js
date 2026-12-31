@@ -989,8 +989,13 @@ async function viewSearch(q = '') {
     status.textContent = `Searching for “${query}”…`;
     const data = await tmdb('/search/multi', { query });
     if (my !== token) return;   // a newer keystroke already won
-    const items = data.results.filter(m => m.poster_path && m.media_type !== 'person')
-      .sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+    const qn = query.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    const score = m => { const t=(titleOf(m)+' '+(m.original_title||m.original_name||'')).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+      const words=qn.split(/\s+/).filter(Boolean);
+      if(t===qn) return 1000; if(t.startsWith(qn)) return 800; if(t.includes(qn)) return 600;
+      const hit=words.filter(w=>t.includes(w)).length; return hit? hit/words.length*400 : 0; };
+    const items = data.results.filter(m => m.poster_path && m.media_type !== 'person' && score(m)>0)
+      .sort((a, b) => score(b)-score(a) || (b.popularity || 0) - (a.popularity || 0));
     paintSuggest(items, query);
     status.textContent = ''; const cb = document.getElementById('search-clear'); if (cb) cb.hidden = !query;
     grid.innerHTML = items.length ? items.map(m => landscapeCard(m)).join('')
@@ -1046,7 +1051,7 @@ async function viewDetail(type, id, seasonParam) {
       </div>
     </section>
     ${m.credits?.cast?.length ? `<section class="section detail-cast"><div class="section-head"><div><h2>Top <em>Cast</em></h2></div></div>
-      <div class="cast">${m.credits.cast.slice(0, 16).map(c => `<figure>${c.profile_path ? `<img loading="lazy" src="${IMG}w185${c.profile_path}" alt="">` : '<img alt="">'}<figcaption>${esc(c.name)}<br><small>${esc(c.character || '')}</small></figcaption></figure>`).join('')}</div></section>` : ''}
+      <div class="cast">${m.credits.cast.filter(c=>c.profile_path).slice(0, 16).map((c,i) => `<figure><img ${i<8?'':'loading="lazy" '}src="${IMG}w185${c.profile_path}" alt="${esc(c.name)}"><figcaption>${esc(c.name)}<br><small>${esc(c.character || '')}</small></figcaption></figure>`).join('')}</div></section>` : ''}
     ${type === 'tv' && (m.seasons || []).some(x => x.season_number > 0) ? `
     <section class="section" id="episodes"><div class="section-head"><div><h2>Episodes</h2><p id="ep-count"></p></div>
       <label class="season-pick">Season <select class="input" id="detail-season">
@@ -1095,7 +1100,7 @@ async function viewWatch(type, id, season0, episode0) {
   const seasons = type === 'tv' ? (m.seasons || []).filter(s => s.season_number > 0) : [];
   let season = Math.max(1, +season0 || 1), episode = Math.max(1, +episode0 || 1), server = store.get('zeus_watch_server', { id: 'vidora' }).id || 'vidora';
   const embedUrl = () => server === 'vidy'
-    ? (type === 'tv' ? `https://vidy.st/embed/tv/${id}/${season}/${episode}` : `https://vidy.st/embed/movie/${id}`)
+    ? (type === 'tv' ? `https://vidy.st/tv/${id}/${season}/${episode}` : `https://vidy.st/movie/${id}`)
     : (type === 'tv' ? `https://vidora.ac/tv/${id}/${season}/${episode}` : `https://vidora.ac/movie/${id}`);
   /* Layout exactly as approved mockup lumora-priority-watch.png:
      cinema-wide player, title/meta overlay top-left inside the player,
@@ -1104,7 +1109,7 @@ async function viewWatch(type, id, season0, episode0) {
   app.innerHTML = `<div class="player-wrap">
     <div class="player" id="player-box">
       ${m.backdrop_path ? `<img class="player-poster" src="${IMG}w1280${m.backdrop_path}" alt="">` : ''}
-      <iframe id="player-frame" title="Player" allowfullscreen allow="encrypted-media; fullscreen; picture-in-picture" referrerpolicy="origin"></iframe>
+      <iframe id="player-frame" title="Player" allowfullscreen allow="autoplay *; encrypted-media; fullscreen *; picture-in-picture" referrerpolicy="origin"></iframe>
       <div class="player-shade" aria-hidden="true"></div>
       <div class="player-overlay">
         <h1 class="player-title">${esc(titleOf(m))}</h1>
@@ -1170,7 +1175,7 @@ async function viewWatch(type, id, season0, episode0) {
   document.querySelectorAll('[data-server]').forEach(b => b.onclick = () => {
     server = b.dataset.server; store.set('zeus_watch_server', { id: server });
     document.querySelectorAll('[data-server]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); });
-    if (started) play();
+    play();
   });
   const paintEpisodes = () => {
     const s = seasons.find(x => x.season_number === season);

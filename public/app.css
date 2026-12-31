@@ -2257,3 +2257,23 @@ body{background:radial-gradient(900px 520px at 15% -10%,rgba(124,58,237,.55),tra
 .studio-pop{animation-duration:.09s}
 .studio-pop.closing{opacity:0;transform:translateY(4px) scale(.99);
   transition:opacity .09s ease,transform .09s ease}
+
+/* Left polish + server/nav/hero-gap fix 2026-12-31 */
+/* Nav live icons restored: visible pulsing dot on icon corner (was calmed to 4px/no pulse) */
+.nav-links a .ic i{width:6px;height:6px;opacity:1;background:#f0abfc;box-shadow:0 0 9px #e879f9;animation:livePulse 1.6s infinite}
+.nav-new{opacity:1}
+/* Hero = original V3 screenshot 880px at 941 viewport; keep proportion, no extra */
+.hero{min-height:max(640px,min(93.5svh,880px))}
+/* Gap Top10 -> Popular: sections were 64 top + shelf bottom34; tighten pair */
+.top10{padding-bottom:0}.top10 .shelf{padding-bottom:8px}
+.top10 + .section{padding-top:28px}
+/* Sort orphan: one row, compact chips, scroll-x on narrow */
+.browse-bar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}
+.browse-bar::-webkit-scrollbar{display:none}
+.browse-bar .chip-btn{padding:9px 15px;font-size:13.5px;flex:none;white-space:nowrap}
+.browse-bar .browse-select{flex:none;padding:9px 12px}
+.browse-sort{margin-left:0}
+/* Watch loading: poster stays visible under translucent loader, no black box */
+.player-loading{background:rgba(10,4,26,.45);backdrop-filter:blur(3px)}
+.player-poster{transition:opacity .3s}
+.cast img{object-position:center 20%}
