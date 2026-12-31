@@ -1593,20 +1593,33 @@ function wireWatchParty(ctx) {
              for smooth proof is exactly what lost the seek before. */
           if (now - P.lastResync > 3000 || now - ps.at > 6000) reload();
           return; }
-        /* One reload per seek; a second only on settled proof (>8s after
-           the reload, fresh position still far), never a loop. */
+        /* AUTOMATIC resync, no button, no try cap (guest 5min behind
+           forever): the old cap of 2 tries stranded the guest — once
+           spent, pendingSeek returned early on every poll and blocked
+           the drift branch below permanently. Retries now continue
+           with backoff (12s, 24s, 48s, then 60s) while far proof
+           persists; provenNear above is the only exit. Freshness is
+           not required: a buffering guest's last position may be
+           stale, but stale-and-5min-behind is still proof. */
         const settledFar = P.localTime != null && P.localAt > ps.issuedAt + 8000 &&
-          fresh && Math.abs(P.localTime - t) > 4;
+          Math.abs(P.localTime - t) > 4;
         const noProof = P.localAt <= ps.issuedAt && now - ps.issuedAt > 20000;
-        if ((settledFar || noProof) && P.seekTries < 2 && now - P.lastResync > 12000) reload();
+        const wait = Math.min(60000, 12000 * 2 ** Math.max(0, P.seekTries - 1));
+        if ((settledFar || noProof) && now - ps.issuedAt > wait &&
+            now - P.lastResync > wait) reload();
         return; }
-      /* Playing drift: reload ONLY when far behind/ahead (>12s), the
-         guest is playing smoothly right now (not buffering — reloading
-         a buffering guest discards its buffer and restarts the stall),
-         and at most once a minute. A host seek corrects at once. */
-      const drift = P.localPaused === false && fresh && smooth &&
-        P.localTime != null && Math.abs(P.localTime - t) > 12;
-      if (drift && !P.resyncPending && now - P.lastResync > 60000) reload();
+      /* Playing drift: small drift reloads ONLY when far (>12s), smooth
+         and fresh, at most once a minute (anti-buffering-loop). But
+         HUGE drift (>30s — guest minutes behind) overrides every
+         guard: the anti-buffering rule was absolute, so a buffering
+         guest fell further and further behind and NEVER resynced
+         automatically. A buffer minutes behind the host is worthless;
+         reload at the host moment, at most every 20s, no button. */
+      const gap = P.localTime != null ? Math.abs(P.localTime - t) : 0;
+      const huge = gap > 30;
+      const drift = gap > 12 && (huge || P.localPaused === true ||
+        (P.localPaused === false && fresh && smooth && !P.resyncPending));
+      if (drift && now - P.lastResync > (huge ? 20000 : 60000)) reload();
       return; }
     /* Halo: documented commands. Host pause is enforced at once (seek to
        host moment + pause, no throttle inherited from earlier commands);
@@ -1628,8 +1641,11 @@ function wireWatchParty(ctx) {
       const freshFar = P.localTime != null && P.localAt > ps.issuedAt &&
         Math.abs(P.localTime - t) > 6;
       const noProof = ps.issuedAt && P.localAt <= ps.issuedAt && now - ps.issuedAt > 15000;
+      /* No try cap: capped retries stranded a far guest permanently
+         (pendingSeek blocked the drift branch). Backoff instead. */
+      const wait = Math.min(60000, 8000 * 2 ** Math.max(0, P.seekTries - 1));
       if ((!ps.issuedAt && now - P.lastSeek > 1000) ||
-          (ps.issuedAt && (freshFar || noProof) && P.seekTries < 3 && now - ps.issuedAt > 8000)) {
+          (ps.issuedAt && (freshFar || noProof) && now - ps.issuedAt > wait)) {
         /* Explicit host seek: seek now even if buffering — the buffered
            position is the old one. Retried only on fresh far proof. */
         cmd('seek', t); if (P.localPaused !== false) cmd('play');
@@ -1659,8 +1675,11 @@ function wireWatchParty(ctx) {
        playing smoothly, at most every 20s; host seek at once.
        Play/pause commands only on a real state mismatch, never
        repeated at a guest already in the right state. */
-    const farDrift = P.localTime != null && Math.abs(P.localTime - t) > 6;
-    if (farDrift && smooth && now - P.lastSeek > 20000) { cmd('seek', t); P.lastSeek = now; }
+    const gap = P.localTime != null ? Math.abs(P.localTime - t) : 0;
+    /* Huge drift (>30s) seeks automatically even while buffering —
+       minutes behind is never protected by the anti-buffering guard. */
+    if (((gap > 6 && smooth) || gap > 30) && now - P.lastSeek > 20000) {
+      cmd('seek', t); P.lastSeek = now; }
     const mismatch = playing ? P.localPaused !== false : P.localPaused !== true;
     if (mismatch && now - P.lastCmd > 5000) {
       cmd(playing ? 'play' : 'pause'); P.lastCmd = now; }
