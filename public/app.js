@@ -1,5 +1,5 @@
 'use strict';
-/* LUMORA clean — TMDB data, Vidora/Vidy playback, local accounts.
+/* LUMORA clean — TMDB data, third-party playback, local accounts.
    Logic reused from production; UI rebuilt from zero. */
 const API_KEY = '713e5af0bbfe1f11c6dca936987279ad';
 const API = 'https://api.themoviedb.org/3';
@@ -1108,7 +1108,7 @@ async function viewDetail(type, id, seasonParam) {
 }
 
 /* ---------- Watch servers 1-3 ---------- */
-const SERVERS=[['vidora','Server 1'],['vidy','Server 2'],['binge','Server 3'],['beamcube','Server 4'],['cinesrc','Server 5']];
+const SERVERS=[['vidora','Aurora','Ready'],['vidy','Nebula','Ready'],['binge','Eclipse','Ready'],['beamcube','Halo','Ready'],['cinesrc','Nova','Slow start']];
 const validServer=id=>SERVERS.some(x=>x[0]===id)?id:'vidora';
 const serverName=id=>(SERVERS.find(x=>x[0]===id)||SERVERS[0])[1];
 async function viewWatch(type, id, season0, episode0) {
@@ -1146,9 +1146,9 @@ async function viewWatch(type, id, season0, episode0) {
       <div class="player-loading done" id="player-loading"><span class="spinner" aria-hidden="true"></span>
         <p id="player-loading-text">Loading player…</p></div>
     </div>
-    <div class="server-row" role="group" aria-label="Server">
-      <span class="server-label">Choose<br>source</span>${SERVERS.map(([s,label]) => `<button class="server-btn${s === server ? ' active' : ''}" data-server="${s}" aria-pressed="${s === server}">${s === server ? '<span class="server-dot" aria-hidden="true"></span>' : ''}<span class="server-text"><b>${label}</b><small>${s === 'vidora' ? 'Recommended' : 'Backup'}</small></span>${s === 'vidora' ? '<span class="server-rec">Recommended</span>' : ''}</button>`).join('')}
-      <span class="server-hint">If one source fails, try the next — same ${type === 'tv' ? 'episode' : 'movie'}</span>
+    <div class="server-panel" role="group" aria-label="Server">
+      <div class="server-head"><span class="server-label">Server</span><span class="server-current" id="server-current">Watch on ${serverName(server)}</span><span class="server-hint">If one fails, try the next</span></div>
+      <div class="server-row">${SERVERS.map(([s,label,state],i) => `<button class="server-btn${s === server ? ' active' : ''}" data-server="${s}" aria-pressed="${s === server}"><span class="server-num" aria-hidden="true">${i + 1}</span><span class="server-text"><b>${label}</b><small><span class="server-state-dot${state === 'Ready' ? '' : ' slow'}" aria-hidden="true"></span>${state}</small></span><span class="server-check" aria-hidden="true">✓</span></button>`).join('')}</div>
     </div>
     ${seasons.length ? `<label style="font-weight:700;display:block;margin-top:10px">Season
       <select class="input" id="season-select" style="margin-left:12px">${seasons.map(s => `<option value="${s.season_number}"${s.season_number === season ? ' selected' : ''}>Season ${s.season_number}</option>`).join('')}</select></label>
@@ -1200,7 +1200,7 @@ async function viewWatch(type, id, season0, episode0) {
   };
   document.querySelectorAll('[data-server]').forEach(b => b.onclick = () => {
     server = b.dataset.server; store.set('lumora_watch_server', { id: server });
-    document.querySelectorAll('[data-server]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); x.querySelector('.server-dot')?.remove(); if (x === b) x.insertAdjacentHTML('afterbegin', '<span class="server-dot" aria-hidden="true"></span>'); });
+    document.querySelectorAll('[data-server]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); const cur=document.getElementById('server-current'); if(cur) cur.textContent='Watch on '+serverName(server);
     play();
   });
   const paintEpisodes = () => {
