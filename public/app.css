@@ -2472,9 +2472,15 @@ body{background:radial-gradient(900px 520px at 15% -10%,rgba(124,58,237,.55),tra
    (Mohamed approved 2026-12-31). Desktop hover pointers only;
    mobile/dock untouched. Focus-within expands for keyboard/search. */
 @media (min-width:761px) and (hover:hover) and (pointer:fine){
-  .nav{transform:translateX(-50%) scale(.76);transform-origin:top center;
+  .nav{transform:translateX(-50%) scale(.76);transform-origin:top center;will-change:transform;
     transition:transform .28s cubic-bezier(.22,1,.36,1),background .25s,box-shadow .25s,border-color .25s}
-  .nav:hover,.nav:focus-within{transform:translateX(-50%) scale(1)}
+  /* Invisible hover bridge: the minimized pill is easy to catch on every
+     page, and moving across its edge never drops the hover mid-expand. */
+  .nav::before{content:"";position:absolute;inset:-24px -72px -16px;z-index:-1}
+  /* :focus-visible only — a mouse click on a nav link must not leave the
+     navbar stuck expanded on the next page (focus-within did exactly that).
+     Search typing still expands: text inputs match :focus-visible. */
+  .nav:hover,.nav:has(:focus-visible){transform:translateX(-50%) scale(1)}
 }
 @media (prefers-reduced-motion:reduce){.nav{transition:none}}
 html[data-motion="reduced"] .nav{transition:none}

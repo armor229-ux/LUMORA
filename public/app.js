@@ -2479,6 +2479,12 @@ async function router() {
      which opens it. */
   if (head !== 'settings') closeSettingsCard();
   closeProfileMenu();
+  /* Navbar hover-expand must never stick: a clicked nav link keeps focus
+     across the route change and held the pill expanded on the new page.
+     Blur nav focus on navigation — except the search input while typing
+     on the search route itself. */
+  const ae = document.activeElement;
+  if (ae && ae.closest && ae.closest('#nav') && !(head === 'search' && ae.id === 'nav-search')) ae.blur();
   try {
     if (!head) { setActive('home'); await viewHome(); }
     else if (head === 'movies') { setActive('movies'); await viewMovies(a); }
