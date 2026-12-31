@@ -976,6 +976,264 @@ function viewSettings() {
   if (out) out.onclick = () => { localStorage.removeItem('zeus_current_user'); viewSettings(); };
 }
 
+
+/* ---------- Settings card + guided local account (Mohamed-approved mockup) ----------
+   Opens as a frosted card over the current page on any route — never a new page.
+   Wired to existing storage: lumora_profile, zeus_users, zeus_current_user,
+   streamverse_watchlist, zeus_continue_watching_v1, lumora_prefs/theme. */
+const sha256 = async s => { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return Array.from(new Uint8Array(d)).map(b => b.toString(16).padStart(2, '0')).join(''); };
+function allProfiles() {
+  let list = store.get('lumora_profiles', null);
+  if (!Array.isArray(list) || !list.length) { list = [{ ...currentProfile(), id: 'p1' }]; store.set('lumora_profiles', list); }
+  return list;
+}
+function saveProfiles(list) { store.set('lumora_profiles', list); }
+function activateProfile(p) {
+  store.set('lumora_profile', { name: p.name, avatar: p.avatar });
+  const nav = document.getElementById('nav-avatar'); if (nav) nav.src = p.avatar;
+}
+let settingsOverlay = null, settingsReturnFocus = null, acctDraft = null;
+function closeSettingsCard() {
+  if (!settingsOverlay) return;
+  settingsOverlay.remove(); settingsOverlay = null;
+  document.body.style.overflow = '';
+  if (settingsReturnFocus && settingsReturnFocus.focus) settingsReturnFocus.focus();
+}
+function openSettingsCard(view = 'settings') {
+  closeProfileMenu();
+  if (settingsOverlay) { paintSettings(view); return; }
+  settingsReturnFocus = document.activeElement;
+  settingsOverlay = document.createElement('div');
+  settingsOverlay.className = 'settings-overlay';
+  settingsOverlay.innerHTML = '<div class="settings-dim" data-close></div><div class="settings-card" role="dialog" aria-modal="true" aria-label="Settings"></div>';
+  document.body.appendChild(settingsOverlay);
+  document.body.style.overflow = 'hidden';
+  settingsOverlay.addEventListener('click', e => { if (e.target.hasAttribute('data-close')) closeSettingsCard(); });
+  paintSettings(view);
+}
+document.addEventListener('keydown', e => {
+  if (!settingsOverlay) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeSettingsCard(); }
+  if (e.key === 'Tab') { /* keep focus inside the card */
+    const f = [...settingsOverlay.querySelectorAll('button,input,select,a[href]')].filter(el => !el.disabled && el.offsetParent !== null);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+});
+const progBar = (n, t) => `<div class="acct-bar"><i style="width:${n * 25}%"></i></div><div class="acct-step">Step ${n} of 4 · ${t}</div>`;
+const cardX = '<button class="settings-x" data-act="close" aria-label="Close settings">✕</button>';
+function paintSettings(view, section = '') {
+  if (!settingsOverlay) return;
+  const card = settingsOverlay.querySelector('.settings-card');
+  const profile = currentProfile();
+  const profiles = allProfiles();
+  const user = store.get('zeus_current_user', null);
+  const pf = prefs();
+  const bright = document.documentElement.dataset.theme === 'bright';
+  const server = store.get('zeus_watch_server', { id: 'vidora' }).id || 'vidora';
+  const myList = store.get('streamverse_watchlist', []);
+  const cont = store.get('zeus_continue_watching_v1', []);
+  const lang = pf.language || 'en-US';
+  card.classList.toggle('wide', view === 'avatar' || view === 'profiles');
+  card.classList.toggle('center', view === 'welcome' || view === 'done' || view === 'profiles');
+  const sw = (id, on, label) => `<button class="switch" data-switch="${id}" role="switch" aria-checked="${!!on}" aria-label="${label}"></button>`;
+  const row = (key, icon, title, sub) => `<button class="settings-row" data-section="${key}" aria-expanded="${section === key}">
+      <span class="settings-ric" aria-hidden="true">${icon}</span><span class="settings-row-text"><strong>${title}</strong><small>${sub}</small></span>
+      <span class="settings-chev" aria-hidden="true">${section === key ? '⌄' : '›'}</span></button>`;
+  let body = '';
+  if (view === 'settings') {
+    const idx = Math.max(0, profiles.findIndex(p => p.name === profile.name && p.avatar === profile.avatar));
+    body = `${cardX}<div class="acct-eyebrow">⚙ Settings</div><h2>Your Lumora, <b>your way</b></h2>
+    <button class="settings-profhead" data-act="profiles"><img src="${esc(profile.avatar)}" alt=""><span><strong>${esc(profile.name)}</strong>
+      <small>${user ? 'Local account' : 'Guest profile'} · Profile ${idx + 1} of ${profiles.length}</small></span><span class="settings-chev">›</span></button>
+    ${row('profiles', '👤', 'Profiles', "Who's watching, add & switch")}
+    ${section === 'profiles' ? `<div class="settings-sub">
+      <div class="settings-picker">${profiles.map((p, i) => `<button data-switch-profile="${i}" class="${p.name === profile.name && p.avatar === profile.avatar ? 'sel' : ''}">
+        <img src="${esc(p.avatar)}" alt=""><span>${esc(p.name)}${p.passwordHash ? ' 🔒' : ''}</span></button>`).join('')}
+        <button data-act="create"><span class="settings-add">+</span><span>Add profile</span></button></div></div>` : ''}
+    ${row('playback', '▶', 'Playback', 'Server, language, subtitles')}
+    ${section === 'playback' ? `<div class="settings-sub">
+      <div class="settings-line"><span><strong>Default server</strong><small>Used first when you press Watch.</small></span>
+        <span class="seg">${['vidora', 'vidy'].map(x => `<button class="chip-btn${x === server ? ' active' : ''}" data-defserver="${x}" aria-pressed="${x === server}">${x === 'vidora' ? 'Vidora' : 'Vidy'}</button>`).join('')}</span></div>
+      <div class="settings-line"><span><strong>Catalogue language</strong><small>Titles &amp; descriptions from TMDB.</small></span>
+        <select class="input" id="card-lang" aria-label="Catalogue language">${[['en-US', 'English'], ['ar-SA', 'العربية'], ['fr-FR', 'Français']].map(([v, l]) => `<option value="${v}"${v === lang ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="settings-line"><span><strong>Subtitles</strong><small>Choose them in the player's own controls.</small></span><span class="notice">In player</span></div></div>` : ''}
+    ${row('appearance', '✦', 'Appearance', 'Theme, motion, hero rotation')}
+    ${section === 'appearance' ? `<div class="settings-sub">
+      <div class="settings-line"><span><strong>Light theme</strong><small>Bright violet, easy in daylight.</small></span>${sw('theme', bright, 'Light theme')}</div>
+      <div class="settings-line"><span><strong>Reduce motion</strong><small>Calms hero rotation and animations.</small></span>${sw('motion', pf.reduceMotion, 'Reduce motion')}</div>
+      <div class="settings-line"><span><strong>Hero auto-rotate</strong><small>The featured presentation changes every few seconds.</small></span>${sw('hero', pf.heroRotate !== false, 'Hero auto-rotate')}</div></div>` : ''}
+    ${row('library', '♥', 'My Library', 'My List & Continue Watching')}
+    ${section === 'library' ? `<div class="settings-sub">
+      <div class="settings-line"><span><strong>My List</strong><small>${myList.length} saved title${myList.length === 1 ? '' : 's'}</small></span>
+        ${myList.length ? '<button class="text-btn" data-act="clear-list">Clear all</button>' : '<button class="text-btn" data-act="browse">Browse</button>'}</div>
+      <div class="settings-line"><span><strong>Continue Watching</strong><small>${cont.length} in progress</small></span>
+        ${cont.length ? '<button class="text-btn" data-act="clear-cont">Clear all</button>' : ''}</div></div>` : ''}
+    ${row('account', '🔒', 'Account & Privacy', 'Local only, on this device')}
+    ${section === 'account' ? `<div class="settings-sub">
+      ${user ? `<div class="settings-line"><span><strong>${esc(user.name || user.email || profile.name)}</strong><small>Signed in on this device${user.hasPassword ? ' · password set' : ' · no password'}.</small></span>
+        <button class="btn btn-glass settings-small-btn" data-act="sign-out">Sign Out</button></div>`
+      : `<div class="settings-line"><span><strong>No local account yet</strong><small>Create one in under a minute — no email.</small></span>
+        <button class="btn btn-primary settings-small-btn" data-act="create">Create account</button></div>`}
+      <div class="settings-line"><span><strong>Stored on this device</strong><small>Profile, list, history and preferences never leave your browser.</small></span></div>
+      <div class="settings-line"><span><strong>Catalogue cache</strong><small>Fresh titles load faster from a short local cache.</small></span>
+        <button class="btn btn-glass settings-small-btn" data-act="clear-cache">Clear Cache</button></div>
+      <div class="settings-line"><span><strong>About Lumora</strong><small>Cinematic movies &amp; series. Artwork &amp; metadata by TMDB; Lumora hosts no videos.</small></span></div></div>` : ''}`;
+  } else if (view === 'welcome') {
+    body = `${cardX}<div class="acct-eyebrow">✦ Welcome to Lumora</div><h2>Make it <b>yours</b></h2>
+    <p class="acct-sub">Create your local account in under a minute.<br>No email. No sign-up. Just you and cinema.</p>
+    <div class="acct-feats"><div><span>👤</span><p>Your own profile &amp; avatar</p></div><div><span>♥</span><p>My List &amp; Continue Watching</p></div><div><span>🔒</span><p>Private — stays on this device</p></div></div>
+    ${progBar(1, 'Welcome')}<button class="acct-btn primary" data-act="to-name">Create my account →</button>
+    <button class="acct-skip" data-act="guest">Continue as guest</button>`;
+  } else if (view === 'name') {
+    body = `${cardX}<div class="acct-eyebrow">✦ Create account</div><h2>What should we <b>call you?</b></h2>
+    <p class="acct-sub">This name appears on your profile, greetings and My List.</p>
+    <form id="acct-name-form"><label class="acct-label" for="acct-name">Your name</label>
+    <input class="acct-input" id="acct-name" maxlength="24" autocomplete="nickname" value="${esc(acctDraft?.name || '')}" placeholder="Your name">
+    <p class="error" id="acct-error" hidden></p>${progBar(2, 'Your name')}
+    <button class="acct-btn primary" type="submit">Continue →</button></form>
+    <button class="acct-skip" data-act="to-welcome">← Back</button>`;
+  } else if (view === 'avatar') {
+    body = `${cardX}<div class="acct-eyebrow">✦ Create account</div><h2>Choose your <b>avatar</b></h2>
+    <p class="acct-sub">Pick a picture for ${esc(acctDraft?.name || 'your')} profile. You can change it anytime.</p>
+    <div class="acct-avatars">${[1,2,3,4,5,6,7,8].map(n => `<button data-acct-avatar="${n}" class="${acctDraft?.avatar === `avatars/avatar-${n}.svg` ? 'sel' : ''}" aria-pressed="${acctDraft?.avatar === `avatars/avatar-${n}.svg`}">
+      <img src="avatars/avatar-${n}.svg" alt="Avatar ${n}"><span>${acctDraft?.avatar === `avatars/avatar-${n}.svg` ? 'Selected' : 'Avatar ' + n}</span></button>`).join('')}</div>
+    ${progBar(3, 'Avatar')}<button class="acct-btn primary" data-act="to-password">Continue →</button>
+    <button class="acct-skip" data-act="to-name">← Back</button>`;
+  } else if (view === 'password') {
+    body = `${cardX}<div class="acct-eyebrow">✦ Create account</div><h2>Add a password? <b>Your choice</b></h2>
+    <p class="acct-sub">Optional. A password locks your profile on this device — skip it and you're in instantly.</p>
+    <form id="acct-pw-form"><label class="acct-label" for="acct-pw">Password <span>· optional</span></label>
+    <div class="acct-pw-wrap"><input class="acct-input" id="acct-pw" type="password" minlength="4" autocomplete="new-password" placeholder="••••••••">
+    <button type="button" class="acct-show" data-act="show-pw">Show</button></div>
+    <p class="error" id="acct-error" hidden></p>
+    <div class="acct-note">🔒 Stored only on this device, hashed. Lumora never sees it, and there's no account to recover — choose something you'll remember.</div>
+    ${progBar(4, 'Password (optional)')}<button class="acct-btn primary" type="submit">Create account ✓</button></form>
+    <button class="acct-btn ghost" data-act="skip-password">Skip — no password</button>
+    <button class="acct-skip" data-act="to-avatar">← Back</button>`;
+  } else if (view === 'done') {
+    const p = acctDraft || profile;
+    body = `<div class="acct-check" aria-hidden="true">✓</div><div class="acct-eyebrow">✦ You're in</div><h2>Welcome, <b>${esc(p.name)}</b></h2>
+    <p class="acct-sub">Your local account is ready. My List, Continue Watching<br>and recommendations now belong to your profile.</p>
+    <div class="settings-profhead static"><img src="${esc(p.avatar)}" alt=""><span><strong>${esc(p.name)}</strong>
+      <small>Local account · ${p.hasPassword ? 'Password set' : 'No password'}</small></span><span class="settings-chev">✓</span></div>
+    <button class="acct-btn primary" data-act="close">▶ Start watching</button>
+    <button class="acct-skip" data-act="create">Add another profile</button>`;
+  } else if (view === 'profiles') {
+    body = `${cardX}<div class="acct-eyebrow">✦ Lumora</div><h2>Who's <b>watching?</b></h2>
+    <div class="settings-picker big">${profiles.map((p, i) => `<button data-switch-profile="${i}" class="${p.name === profile.name && p.avatar === profile.avatar ? 'sel' : ''}">
+      <img src="${esc(p.avatar)}" alt=""><span>${esc(p.name)}${p.passwordHash ? ' 🔒' : ''}</span></button>`).join('')}
+      <button data-act="create"><span class="settings-add">+</span><span>Add profile</span></button></div>
+    <button class="acct-skip" data-act="to-settings">✎ Manage profiles</button>`;
+  } else if (view === 'unlock') {
+    const p = profiles[acctDraft?.unlockIndex];
+    body = `${cardX}<div class="acct-eyebrow">🔒 Locked profile</div><h2>Welcome back, <b>${esc(p?.name || '')}</b></h2>
+    <p class="acct-sub">Enter this profile's password to continue.</p>
+    <form id="acct-unlock-form"><label class="acct-label" for="acct-unlock-pw">Password</label>
+    <input class="acct-input" id="acct-unlock-pw" type="password" autocomplete="current-password" placeholder="••••••••">
+    <p class="error" id="acct-error" hidden></p>
+    <button class="acct-btn primary" type="submit">Unlock →</button></form>
+    <button class="acct-skip" data-act="profiles">← Back</button>`;
+  }
+  card.innerHTML = body;
+  card.scrollTop = 0;
+  const focusEl = card.querySelector('input') || card.querySelector('.acct-btn.primary') || card.querySelector('.settings-x');
+  if (focusEl) setTimeout(() => focusEl.focus({ preventScroll: true }), 30);
+  /* wiring */
+  card.querySelectorAll('[data-act]').forEach(el => el.onclick = async () => {
+    const act = el.dataset.act;
+    if (act === 'close') closeSettingsCard();
+    else if (act === 'guest') { try { localStorage.setItem('lumora_guest', '1'); } catch (e) {} closeSettingsCard(); }
+    else if (act === 'create') { acctDraft = { name: '', avatar: 'avatars/avatar-1.svg' }; paintSettings('welcome'); }
+    else if (act === 'to-welcome') paintSettings('welcome');
+    else if (act === 'to-name') paintSettings('name');
+    else if (act === 'to-avatar') paintSettings('avatar');
+    else if (act === 'to-password') paintSettings('password');
+    else if (act === 'to-settings') paintSettings('settings', 'profiles');
+    else if (act === 'profiles') paintSettings('profiles');
+    else if (act === 'browse') closeSettingsCard();
+    else if (act === 'show-pw') { const i = card.querySelector('#acct-pw'); i.type = i.type === 'password' ? 'text' : 'password'; el.textContent = i.type === 'password' ? 'Show' : 'Hide'; i.focus(); }
+    else if (act === 'skip-password') finishAccount('');
+    else if (act === 'sign-out') { localStorage.removeItem('zeus_current_user'); paintSettings('settings', 'account'); }
+    else if (act === 'clear-list') { store.set('streamverse_watchlist', []); paintSettings('settings', 'library'); }
+    else if (act === 'clear-cont') { store.set('zeus_continue_watching_v1', []); paintSettings('settings', 'library'); }
+    else if (act === 'clear-cache') { cache.clear(); try { sessionStorage.removeItem('lumora_cache_v4'); } catch (e) {} el.textContent = 'Cleared ✓'; }
+  });
+  card.querySelectorAll('[data-section]').forEach(el => el.onclick = () =>
+    paintSettings('settings', section === el.dataset.section ? '' : el.dataset.section));
+  card.querySelectorAll('[data-switch-profile]').forEach(el => el.onclick = () => {
+    const i = +el.dataset.switchProfile, p = allProfiles()[i];
+    if (!p) return;
+    if (p.passwordHash && !(p.name === profile.name && p.avatar === profile.avatar)) { acctDraft = { unlockIndex: i }; paintSettings('unlock'); return; }
+    activateProfile(p); paintSettings('settings', 'profiles');
+  });
+  card.querySelectorAll('[data-acct-avatar]').forEach(el => el.onclick = () => {
+    acctDraft.avatar = `avatars/avatar-${el.dataset.acctAvatar}.svg`; paintSettings('avatar');
+  });
+  card.querySelectorAll('[data-defserver]').forEach(el => el.onclick = () => {
+    store.set('zeus_watch_server', { id: el.dataset.defserver }); paintSettings('settings', 'playback');
+  });
+  card.querySelectorAll('[data-switch]').forEach(el => el.onclick = () => {
+    const on = el.getAttribute('aria-checked') !== 'true', k = el.dataset.switch;
+    if (k === 'theme') setTheme(on ? 'bright' : 'dark');
+    else if (k === 'motion') { setPref('reduceMotion', on);
+      if (on) document.documentElement.dataset.motion = 'reduced'; else delete document.documentElement.dataset.motion; }
+    else if (k === 'hero') setPref('heroRotate', on);
+    paintSettings('settings', 'appearance');
+  });
+  const langSel = card.querySelector('#card-lang');
+  if (langSel) langSel.onchange = () => { setPref('language', langSel.value); cache.clear();
+    try { sessionStorage.removeItem('lumora_cache_v4'); } catch (e) {} paintSettings('settings', 'playback'); };
+  const nameForm = card.querySelector('#acct-name-form');
+  if (nameForm) nameForm.onsubmit = e => { e.preventDefault();
+    const name = card.querySelector('#acct-name').value.trim();
+    if (!name) { const err = card.querySelector('#acct-error'); err.textContent = 'Please enter your name.'; err.hidden = false; return; }
+    acctDraft = { ...(acctDraft || {}), name, avatar: acctDraft?.avatar || 'avatars/avatar-1.svg' };
+    paintSettings('avatar'); };
+  const pwForm = card.querySelector('#acct-pw-form');
+  if (pwForm) pwForm.onsubmit = e => { e.preventDefault();
+    const pw = card.querySelector('#acct-pw').value;
+    if (pw && pw.length < 4) { const err = card.querySelector('#acct-error'); err.textContent = 'Use at least 4 characters, or skip — no password.'; err.hidden = false; return; }
+    finishAccount(pw); };
+  const unlockForm = card.querySelector('#acct-unlock-form');
+  if (unlockForm) unlockForm.onsubmit = async e => { e.preventDefault();
+    const p = allProfiles()[acctDraft?.unlockIndex];
+    const pw = card.querySelector('#acct-unlock-pw').value;
+    if (!p || await sha256(p.name.toLowerCase() + ':' + pw) !== p.passwordHash) {
+      const err = card.querySelector('#acct-error'); err.textContent = 'Wrong password.'; err.hidden = false; return; }
+    activateProfile(p); acctDraft = null; paintSettings('settings', 'profiles'); };
+}
+async function finishAccount(pw) {
+  const name = (acctDraft?.name || '').trim() || 'Profile';
+  const avatar = acctDraft?.avatar || 'avatars/avatar-1.svg';
+  const passwordHash = pw ? await sha256(name.toLowerCase() + ':' + pw) : null;
+  const profiles = allProfiles();
+  const existing = profiles.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
+  const rec = { id: existing >= 0 ? profiles[existing].id : 'p' + Date.now(), name, avatar, passwordHash };
+  if (existing >= 0) profiles[existing] = rec; else profiles.push(rec);
+  saveProfiles(profiles);
+  const users = store.get('zeus_users', []);
+  const ui = users.findIndex(u => (u.name || '').toLowerCase() === name.toLowerCase());
+  const userRec = { id: ui >= 0 ? users[ui].id : Date.now(), name, avatar, passwordHash, local: true, createdAt: ui >= 0 ? users[ui].createdAt : Date.now() };
+  if (ui >= 0) users[ui] = { ...users[ui], ...userRec }; else users.push(userRec);
+  store.set('zeus_users', users);
+  store.set('zeus_current_user', { id: userRec.id, name, avatar, hasPassword: !!pw, loginAt: Date.now() });
+  try { localStorage.removeItem('lumora_guest'); } catch (e) {}
+  activateProfile(rec);
+  acctDraft = { name, avatar, hasPassword: !!pw };
+  paintSettings('done');
+}
+/* Settings links anywhere open the card in place — route never changes. */
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[href="#/settings"]');
+  if (!a) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  openSettingsCard('settings');
+}, true);
+
 /* ---------- Theme / nav / router ---------- */
 function setTheme(t) {
   document.documentElement.dataset.theme = t;
@@ -995,7 +1253,7 @@ if (profileBtn && profileMenu) {
   profileBtn.setAttribute('aria-haspopup', 'menu');
   profileBtn.setAttribute('aria-expanded', 'false');
   profileBtn.onclick = e => {
-    e.stopPropagation();
+    e.stopPropagation(); openSettingsCard('settings'); return;
     const open = profileMenu.hidden;
     if (open) {
       const p = currentProfile();
@@ -1121,7 +1379,8 @@ async function router() {
     else if (head === 'title') { setActive(''); await viewDetail(a, b, c); }
     else if (head === 'watch') { setActive(''); await viewWatch(a, b, c, d); }
     else if (head === 'studio') { setActive(''); await viewStudio(a, b, c); }
-    else if (head === 'settings') { setActive('settings'); viewSettings(); }
+    else if (head === 'settings') { setActive('home'); await viewHome();
+      try { history.replaceState(null, '', '#/'); } catch (e) {} currentHash = '#/'; openSettingsCard('settings'); }
     else { setActive(''); app.innerHTML = `<div class="empty" style="padding-top:180px"><h2>Page not found</h2><p><a href="#/" style="color:var(--violet2);font-weight:700">Back to Home</a></p></div>`; }
   } catch (e) { app.innerHTML = fail(e); }
   if (restore != null) {
