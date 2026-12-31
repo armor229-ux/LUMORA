@@ -12,9 +12,22 @@ const typeOf = m => m.media_type || (m.first_air_date ? 'tv' : 'movie');
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /* Curation: real streaming rows never show unrated / obscure filler.
    Require a meaningful vote count + a real rating, rank by popularity. */
+const JUNK_GENRES = new Set([10762, 10763, 10764, 10766, 10767]); // Kids/News/Reality/Soap/Talk
 const curate = (items, minVotes = 50) => (items || [])
-  .filter(m => m && (m.backdrop_path || m.poster_path) && (m.vote_average || 0) > 0 && (m.vote_count == null || m.vote_count >= minVotes))
+  .filter(m => m && (m.backdrop_path || m.poster_path) && (m.vote_average || 0) > 0
+    && (m.vote_count == null || m.vote_count >= minVotes)
+    && !(m.genre_ids || []).some(g => JUNK_GENRES.has(g)))
   .sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+/* No title repeats across home rails: each rail claims its titles. */
+const dedupeRails = (...rails) => {
+  const seen = new Set();
+  return rails.map(items => (items || []).filter(m => {
+    const k = typeOf(m) + ':' + m.id;
+    if (seen.has(k)) return false;
+    seen.add(k); return true;
+  }));
+};
+const setTitle = t => { document.title = t ? `${t} — Lumora` : 'Lumora — Watch Movies & Series'; };
 /* Hide 0.0 — an unrated title shows no star, never a fake-looking zero. */
 const rating = (m, suffix = '') => (m.vote_average > 0)
   ? `<span><span class="star">★</span> ${m.vote_average.toFixed(1)}${suffix}</span>` : '';
@@ -45,19 +58,19 @@ async function tmdb(path, params = {}) {
   const key = url.toString();
   if (cache.has(key)) return cache.get(key);
   try {
-    const hit = JSON.parse(sessionStorage.getItem('lumora_cache') || '{}')[key];
+    const hit = JSON.parse(sessionStorage.getItem('lumora_cache_v3') || '{}')[key];
     if (hit && Date.now() - hit.at < 3e5) { cache.set(key, hit.data); return hit.data; }
   } catch (e) {}
-  const p = fetch(key).then(r => { if (!r.ok) throw new Error('TMDB ' + r.status); return r.json(); });
+  const p = fetch(key, { signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined }).then(r => { if (!r.ok) throw new Error('TMDB ' + r.status); return r.json(); });
   cache.set(key, p);
-  const data = await p;
+  let data; try { data = await p; } catch (e) { cache.delete(key); throw e; }
   cache.set(key, data);
   try {
-    const store = JSON.parse(sessionStorage.getItem('lumora_cache') || '{}');
+    const store = JSON.parse(sessionStorage.getItem('lumora_cache_v3') || '{}');
     store[key] = { at: Date.now(), data };
     const keys = Object.keys(store);
     if (keys.length > 40) keys.slice(0, 20).forEach(k => delete store[k]);
-    sessionStorage.setItem('lumora_cache', JSON.stringify(store));
+    sessionStorage.setItem('lumora_cache_v3', JSON.stringify(store));
   } catch (e) {}
   return data;
 }
@@ -185,10 +198,19 @@ const fail = e => `<div class="empty"><h2>Something went wrong</h2><p>${esc(e.me
 /* ---------- Home ---------- */
 let heroTimer = null;
 async function viewHome() {
+  setTitle('');
+  const today = new Date().toISOString().slice(0, 10);
   app.innerHTML = loading;
   const [trending, popular, series, top] = await Promise.all([
-    tmdb('/trending/all/week'), tmdb('/movie/popular'), tmdb('/tv/popular'), tmdb('/movie/top_rated')
+    Promise.all([tmdb('/trending/all/week'), tmdb('/trending/all/week', { page: 2 })])
+      .then(([a, b]) => ({ results: [...a.results, ...b.results] })),
+    tmdb('/discover/movie', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'primary_release_date.gte': '2018-01-01', 'primary_release_date.lte': today, without_genres: '99' }),
+    tmdb('/discover/tv', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'first_air_date.gte': '2015-01-01', 'first_air_date.lte': today, without_genres: '10762,10763,10764,10766,10767' }),
+    tmdb('/discover/movie', { sort_by: 'vote_average.desc', 'vote_count.gte': 5000 })
   ]);
+  const [popRail, trendRail, seriesRail, topRail] = dedupeRails(
+    curate(popular.results, 300), curate(trending.results, 20),
+    curate(series.results, 300), curate(top.results, 5000));
   const heroes = trending.results.filter(m => m.backdrop_path).slice(0, 5);
   const cont = store.get('zeus_continue_watching_v1', []);
   const watch = store.get('streamverse_watchlist', []);
@@ -198,12 +220,12 @@ async function viewHome() {
       <div><h2><span class="star">★</span> Studio Network</h2><p>World-class studios, premium content.</p></div>
       <div class="studio-logos">${STUDIOS.map(s => `<button data-studio="${s.kind}:${s.id}:${esc(s.name)}" data-name="${esc(s.name)}" title="${esc(s.name)}" aria-label="Browse ${esc(s.name)}"><img draggable="false" loading="lazy" src="${IMG}w300${s.logo}" alt="${esc(s.name)}"></button>`).join('')}</div>
     </div>
-    ${shelf('Popular Movies', 'Most watched this week', curate(popular.results, 100), '#/movies/popular')}
+    ${shelf('Popular Movies', 'Most watched this week', popRail, '#/movies/popular')}
     ${cont.length ? shelf('Continue Watching', 'Pick up where you left off', cont) : ''}
-    ${shelf('Trending Now', 'What everyone is watching', curate(trending.results, 20), '#/trending')}
-    ${shelf('Popular Series', 'Binge-worthy shows', curate(series.results, 100), '#/series/popular')}
+    ${shelf('Trending Now', 'What everyone is watching', trendRail, '#/trending')}
+    ${shelf('Popular Series', 'Binge-worthy shows', seriesRail, '#/series/popular')}
     ${watch.length ? shelf('My List', 'Saved by you', watch) : ''}
-    ${shelf('Top Rated', 'The all-time greats', curate(top.results, 500), '#/movies/top-rated')}`;
+    ${shelf('Top Rated', 'The all-time greats', topRail, '#/movies/top-rated')}`;
   document.querySelectorAll('[data-studio]').forEach(b => b.onclick = () => {
     const [kind, id, name] = b.dataset.studio.split(':');
     location.hash = `#/studio/${kind}/${id}/${encodeURIComponent(name)}`;
@@ -253,12 +275,13 @@ async function viewHome() {
 }
 
 /* ---------- Browse grids (movies / series / categories / studio / search) ---------- */
-async function gridPage({ heading, lede, fetcher, chips, minVotes = 0 }) {
-  app.innerHTML = `<div class="page"><h1>${esc(heading)}</h1><p class="lede">${esc(lede)}</p>
+async function gridPage({ heading, lede, fetcher, chips, minVotes = 0, headerHtml = '' }) {
+  setTitle(heading);
+  app.innerHTML = `<div class="page">${headerHtml || `<h1>${esc(heading)}</h1>`}<p class="lede">${esc(lede)}</p>
     ${chips || ''}<div class="grid" id="grid">${'<div class="skeleton skel-poster"></div>'.repeat(12)}</div>
     <p class="notice" id="grid-error" hidden style="margin-top:18px"></p>
     <button class="btn btn-glass load-more" id="more" hidden>Load More</button></div>`;
-  let page = 0, total = 1, busy = false, token = 0;
+  let page = 0, total = 1, busy = false, token = 0; const seenIds = new Set();
   const grid = document.getElementById('grid'), more = document.getElementById('more'), errBox = document.getElementById('grid-error');
   const load = async (reset = false) => {
     if (busy) return;
@@ -276,12 +299,13 @@ async function gridPage({ heading, lede, fetcher, chips, minVotes = 0 }) {
       const data = await fetcher(nextPage);
       if (my !== token) return;
       total = data.total_pages || 1;
-      const items = minVotes ? curate(data.results.filter(m => m.poster_path), minVotes) : data.results.filter(m => m.poster_path);
+      let items = minVotes ? curate(data.results.filter(m => m.poster_path), minVotes) : data.results.filter(m => m.poster_path);
+      items = items.filter(m => { const k = typeOf(m) + ':' + m.id; if (seenIds.has(k)) return false; seenIds.add(k); return true; });
       if (reset || page === 0) grid.innerHTML = '';
       if (skels) skels.remove();
       grid.insertAdjacentHTML('beforeend', items.map(posterCard).join(''));  // append only: existing cards/images untouched
       page = nextPage;
-      if (!items.length && page < total && page < 5) { busy = false; await load(false); return; }
+      if (items.length < 8 && page < total && page < 8) { busy = false; await load(false); return; }
       if (!grid.children.length) grid.innerHTML = '<p class="notice">Nothing found.</p>';
       more.hidden = page >= total;
     } catch (e) {
@@ -294,22 +318,25 @@ async function gridPage({ heading, lede, fetcher, chips, minVotes = 0 }) {
   };
   more.onclick = () => load(false);
   await load(true);
-  return { reload: () => { page = 0; grid.innerHTML = '<div class="skeleton skel-poster"></div>'.repeat(12); return load(true); } };
+  return { reload: () => { page = 0; seenIds.clear(); grid.innerHTML = '<div class="skeleton skel-poster"></div>'.repeat(12); return load(true); } };
 }
 const viewMovies = (kind = 'popular') => kind === 'top-rated'
   ? gridPage({ heading: 'Top Rated Movies', lede: 'The all-time greats, ranked by TMDB voters.', minVotes: 500,
       fetcher: p => tmdb('/movie/top_rated', { page: p }) })
   : gridPage({ heading: 'Movies', lede: 'Popular films, updated daily from TMDB.', minVotes: 50,
-      fetcher: p => tmdb('/discover/movie', { page: p, sort_by: 'popularity.desc', 'vote_count.gte': 100 }) });
+      fetcher: p => tmdb('/discover/movie', { page: p, sort_by: 'popularity.desc', 'vote_count.gte': 200, without_genres: '99' }) });
 const viewSeries = () => gridPage({ heading: 'Series', lede: 'Popular shows everyone is talking about.', minVotes: 50,
-  fetcher: p => tmdb('/discover/tv', { page: p, sort_by: 'popularity.desc', 'vote_count.gte': 100 }) });
+  fetcher: p => tmdb('/discover/tv', { page: p, sort_by: 'popularity.desc', 'vote_count.gte': 200, 'first_air_date.gte': '2010-01-01', without_genres: '10762,10763,10764,10766,10767' }) });
 const viewTrending = () => gridPage({ heading: 'Trending Now', lede: 'What everyone is watching this week.', minVotes: 20,
   fetcher: p => p === 1 ? tmdb('/trending/all/week') : tmdb('/trending/all/week', { page: p }) });
+const CATEGORY_ORDER = [28, 35, 18, 878, 53, 27, 10749, 16, 80, 12, 14, 9648, 10751, 36, 37, 99];
+const genreSlug = id => GENRES[id].toLowerCase().replace(/[^a-z0-9]+/g, '-');
 async function viewCategories(genreId) {
-  const list = Object.entries(GENRES).slice(0, 16);
-  let genre = list.some(([id]) => +id === +genreId) ? +genreId : 28;
+  const list = CATEGORY_ORDER.map(id => [String(id), GENRES[id]]);
+  const bySlug = list.find(([id]) => genreSlug(+id) === String(genreId || '').toLowerCase());
+  let genre = bySlug ? +bySlug[0] : (list.some(([id]) => +id === +genreId) ? +genreId : 28);
   const chips = `<div class="chips">${list.map(([id, name]) => `<button class="chip-btn${+id === genre ? ' active' : ''}" data-genre="${id}">${name}</button>`).join('')}</div>`;
-  const ctl = await gridPage({ heading: 'Categories', lede: 'Browse movies by genre.', chips, minVotes: 50, fetcher: p => tmdb('/discover/movie', { page: p, with_genres: genre, sort_by: 'popularity.desc', 'vote_count.gte': 100 }) });
+  const ctl = await gridPage({ heading: GENRES[genre] + ' Movies', lede: 'Browse movies by genre.', chips, minVotes: 50, fetcher: p => tmdb('/discover/movie', { page: p, with_genres: genre, sort_by: 'popularity.desc', 'vote_count.gte': 100 }) });
   document.querySelectorAll('[data-genre]').forEach(b => {
     b.setAttribute('aria-pressed', String(+b.dataset.genre === genre));
     b.onclick = () => {
@@ -318,7 +345,7 @@ async function viewCategories(genreId) {
         x.classList.toggle('active', x === b);
         x.setAttribute('aria-pressed', String(x === b));
       });
-      setHashSilently('#/categories/' + genre);   // shareable / refresh-safe, no reroute
+      setHashSilently('#/categories/' + genreSlug(genre)); setTitle(GENRES[genre] + ' Movies');
       ctl.reload();
     };
   });
@@ -326,16 +353,19 @@ async function viewCategories(genreId) {
 const viewStudio = (kind, id, name) => {
   const label = decodeURIComponent(name);
   const isNetwork = kind === 'network';
+  const studio = STUDIOS.find(x => x.kind === kind && x.id === +id);
   return gridPage({
     heading: label,
+    headerHtml: `<div class="studio-head">${studio ? `<span class="studio-head-logo"><img src="${IMG}w300${studio.logo}" alt="${esc(label)}"></span>` : ''}<h1>${esc(label)}</h1><span class="pill">${isNetwork ? 'Series' : 'Movies'}</span></div>`,
     lede: isNetwork ? `Series streaming on ${label.replace(/\.$/,'')}.` : `Movies from ${label.replace(/\.$/,'')}.`,
     minVotes: 50,
     fetcher: p => isNetwork
-      ? tmdb('/discover/tv', { page: p, with_networks: id, sort_by: 'popularity.desc', 'vote_count.gte': 50 })
+      ? tmdb('/discover/tv', { page: p, with_networks: id, sort_by: 'popularity.desc', 'vote_count.gte': 100, without_genres: '10762,10763,10764,10766,10767' })
       : tmdb('/discover/movie', { page: p, with_companies: id, sort_by: 'popularity.desc', 'vote_count.gte': 50 })
   });
 };
 async function viewSearch(q = '') {
+  setTitle(q ? `Search: ${q}` : 'Search');
   app.innerHTML = `<div class="page"><h1>Search</h1><p class="lede">Movies and series, instantly.</p>
     <input class="input" id="search-input" type="search" placeholder="Search titles..." value="${esc(q)}" style="width:min(560px,100%);margin-bottom:14px" aria-label="Search titles">
     <p class="notice" id="search-status" style="margin-bottom:22px"></p>
@@ -354,7 +384,7 @@ async function viewSearch(q = '') {
       grid.innerHTML = '<div class="skeleton skel-poster"></div>'.repeat(12);
       const data = await tmdb('/trending/all/week');
       if (my !== token) return;
-      grid.innerHTML = data.results.filter(m => m.poster_path && m.media_type !== 'person').map(posterCard).join('');
+      grid.innerHTML = curate(data.results.filter(m => m.poster_path && m.media_type !== 'person'), 20).map(posterCard).join('');
       return;
     }
     status.textContent = `Searching for “${query}”…`;
@@ -371,10 +401,28 @@ async function viewSearch(q = '') {
   run().catch(e => { status.textContent = 'Search failed — ' + e.message; });
 }
 
+/* More Like This: franchise first, then recommendations+similar ranked by
+   shared genres, popularity and votes — not TMDB similar order alone. */
+function moreLikeThis(m, type) {
+  const pool = new Map();
+  [...(m.recommendations?.results || []), ...(m.similar?.results || [])]
+    .forEach(x => { if (x.id !== m.id && !pool.has(x.id)) pool.set(x.id, { ...x, media_type: type }); });
+  const myGenres = new Set((m.genres || []).map(g => g.id));
+  const myWords = new Set(titleOf(m).toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ').filter(w => w.length > 3));
+  return curate([...pool.values()], 20)
+    .map(x => {
+      const franchise = titleOf(x).toLowerCase().split(/[:\-]/)[0].trim()
+        && [...myWords].some(w => titleOf(x).toLowerCase().includes(w)) ? 1 : 0;
+      const shared = (x.genre_ids || []).filter(g => myGenres.has(g)).length;
+      return { x, score: franchise * 1000 + shared * 100 + Math.min(60, (x.popularity || 0) / 10) + Math.min(40, (x.vote_count || 0) / 500) };
+    })
+    .sort((a, b) => b.score - a.score).map(o => o.x).slice(0, 18);
+}
 /* ---------- Detail ---------- */
 async function viewDetail(type, id, seasonParam) {
   app.innerHTML = loading;
-  const m = await tmdb(`/${type}/${id}`, { append_to_response: 'credits,videos,similar' });
+  const m = await tmdb(`/${type}/${id}`, { append_to_response: 'credits,videos,similar,recommendations' });
+  setTitle(titleOf(m));
   const runtime = m.runtime ? `${m.runtime} min` : (m.episode_run_time?.[0] ? `${m.episode_run_time[0]} min / ep` : '');
   const genres = (m.genres || []).map(g => g.name).join(' • ');
   app.innerHTML = `
@@ -401,7 +449,7 @@ async function viewDetail(type, id, seasonParam) {
       </select></label></div>
       <div class="ep-list" id="ep-list"><p class="notice" style="padding:0 var(--pad)">Loading episodes…</p></div>
     </section>` : ''}
-    ${shelf('More Like This', '', curate((m.similar?.results || []).map(x => ({ ...x, media_type: type })), 20))}`;
+    ${shelf('More Like This', '', moreLikeThis(m, type))}`;
   if (type === 'tv') {
     const sel = document.getElementById('detail-season'), list = document.getElementById('ep-list');
     const paintEps = async () => {
@@ -434,6 +482,7 @@ async function viewDetail(type, id, seasonParam) {
 async function viewWatch(type, id, season0, episode0) {
   app.innerHTML = loading;
   const m = await tmdb(`/${type}/${id}`);
+  setTitle('Watch ' + titleOf(m));
   markContinue({ ...m, media_type: type });
   const seasons = type === 'tv' ? (m.seasons || []).filter(s => s.season_number > 0) : [];
   let season = Math.max(1, +season0 || 1), episode = Math.max(1, +episode0 || 1), server = store.get('zeus_watch_server', { id: 'vidora' }).id || 'vidora';
@@ -515,6 +564,7 @@ async function viewWatch(type, id, season0, episode0) {
 /* ---------- Settings / profiles / account ---------- */
 function currentProfile() { return store.get('lumora_profile', { name: 'Mohamed', avatar: 'avatars/avatar-1.svg' }); }
 function viewSettings() {
+  setTitle('Settings');
   const bright = document.documentElement.dataset.theme === 'bright';
   const user = store.get('zeus_current_user', null);
   const profile = currentProfile();
@@ -672,8 +722,16 @@ async function router() {
     else if (head === 'settings') { setActive('settings'); viewSettings(); }
     else { setActive(''); app.innerHTML = `<div class="empty" style="padding-top:180px"><h2>Page not found</h2><p><a href="#/" style="color:var(--violet2);font-weight:700">Back to Home</a></p></div>`; }
   } catch (e) { app.innerHTML = fail(e); }
-  if (restore != null) window.scrollTo({ top: restore, behavior: 'instant' });
+  if (restore != null) {
+    const target = restore;
+    const apply = () => { if (currentHash === hash) window.scrollTo({ top: target, behavior: 'instant' }); };
+    apply(); requestAnimationFrame(apply); setTimeout(apply, 120); setTimeout(apply, 450);
+  }
   requestAnimationFrame(() => { rendering = false; });
 }
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[href^="#/"]');
+  if (a) scrollPos.set(currentHash, window.scrollY);
+}, true);
 window.addEventListener('hashchange', router);
 router();
