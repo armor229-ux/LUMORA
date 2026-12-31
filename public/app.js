@@ -1767,21 +1767,29 @@ function wireWatchParty(ctx) {
   $('wp-join').onclick = () => { const code = normCode($('wp-code').value);
     if (!code) return showError('Enter a valid invite code or link.'); begin('join', code); };
   /* Manual Resync (approved mockup): guest jumps to the host's moment
-     NOW, bypassing every automatic guard/throttle. Fresh snapshot first
-     so the target is the host's current moment, not a stale poll.
-     Aurora (no commands in): reload embed at target with correct
-     autoplay permission, latched like follow(). Halo (commands):
-     seek + play/pause, unless autoplay permission must be restored
-     by a reload (paused guest, playing host). */
-  $('wp-resync').onclick = async () => {
-    if (!P.code || P.host) return;
+     NOW, bypassing every automatic guard/throttle. Aurora (no commands
+     in): reload embed at target with correct autoplay permission,
+     latched like follow(). Halo (commands): seek + play/pause, unless
+     autoplay permission must be restored by a reload (paused guest,
+     playing host).
+     ROOT CAUSE (click did nothing): the handler awaited a fresh
+     snapshot RPC BEFORE jumping — seconds on a slow connection while
+     the video kept playing behind, so the click looked dead — then
+     cleared pendingSeek and stamped lastResync=now, so if that one
+     reload landed wrong (embed ignored startAt / buffering), every
+     automatic correction was throttled or blocked and the guest stayed
+     behind. Jump immediately from the extrapolated host moment
+     (target() already adds elapsed time), refresh in the background,
+     and arm pendingSeek so follow() retries with backoff until the
+     guest is PROVEN near the host moment. Playing reloads lead +3s
+     like join, absorbing embed start-up; paused stays exact. */
+  $('wp-resync').onclick = () => {
+    if (!P.code || P.host || !P.snap) return;
     const btn = $('wp-resync');
     btn.disabled = true; btn.innerHTML = '<span aria-hidden="true">↻</span> Resyncing…';
-    try { await refresh(); } catch (e) {}
-    if (!P.snap) { btn.disabled = false;
-      btn.innerHTML = '<span aria-hidden="true">↻</span> Resync'; return; }
     const now = Date.now(), playing = !!P.snap.room.playing, t = target();
-    P.pendingSeek = null; P.seekTries = 0; P.pausedFixes = 0;
+    P.pendingSeek = playing ? { t, playing, at: now, issuedAt: now } : null;
+    P.seekTries = playing ? 1 : 0; P.pausedFixes = 0;
     if (P.partyServer === 'beamcube' && !(playing && P.localPaused !== false)) {
       cmd('seek', t); cmd(playing ? 'play' : 'pause');
       P.lastSeek = now; P.lastCmd = now; P.lastResync = now;
@@ -1791,8 +1799,9 @@ function wireWatchParty(ctx) {
       P.localPaused = playing ? null : true;
       P.pausedLoadT = playing ? null : t; P.pausedLoadAt = now;
       P.lastRoomPlaying = playing; P.ignoreUntil = now + 2500;
-      ctx.usePartyServer(P.partyServer, t, playing);
+      ctx.usePartyServer(P.partyServer, t + (playing ? 3 : 0), playing);
     }
+    refresh().catch(() => {});
     setTimeout(() => { btn.disabled = false;
       btn.innerHTML = '<span aria-hidden="true">↻</span> Resync'; }, 1600); };
   $('wp-copy').onclick = async () => {
