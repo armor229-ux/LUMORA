@@ -337,17 +337,18 @@ function viewSettings() {
     const on = e.currentTarget.getAttribute('aria-checked') !== 'true';
     setTheme(on ? 'bright' : 'dark'); viewSettings();
   };
-  const hash = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return 'h' + h; };
+  const hash = async (email, pw) => { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email + ':' + pw));
+      return Array.from(new Uint8Array(d)).map(b => b.toString(16).padStart(2, '0')).join(''); };
   const form = document.getElementById('auth-form');
   if (form) {
-    const attempt = create => {
+    const attempt = async create => {
       const email = form.email.value.trim().toLowerCase(), pw = form.password.value;
       const users = store.get('zeus_users', []);
       const found = users.find(u => u.email === email);
       const err = document.getElementById('auth-error');
       if (create && found) { err.textContent = 'Account already exists — sign in.'; err.hidden = false; return; }
-      if (!create && (!found || found.passwordHash !== hash(pw))) { err.textContent = 'Wrong email or password.'; err.hidden = false; return; }
-      if (create) { users.push({ id: Date.now(), email, passwordHash: hash(pw), createdAt: Date.now() }); store.set('zeus_users', users); }
+      if (!create && (!found || found.passwordHash !== await hash(email, pw))) { err.textContent = 'Wrong email or password.'; err.hidden = false; return; }
+      if (create) { users.push({ id: Date.now(), email, passwordHash: await hash(email, pw), createdAt: Date.now() }); store.set('zeus_users', users); }
       store.set('zeus_current_user', { id: found?.id || Date.now(), email, loginAt: Date.now() });
       viewSettings();
     };
