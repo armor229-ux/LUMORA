@@ -479,3 +479,78 @@ body{background:
   .studio-logos button[data-name="Sony Pictures"] img,
   .studio-logos button[data-name="Warner Bros."] img{max-width:100%}
 }
+
+/* ---------- Premium gaps round: nav>=1024, dock clearance, skeletons,
+   image fade, focus, reduced motion, hero spacing ---------- */
+/* Top nav is the desktop nav from 1024px up; below that the bottom dock.
+   (Was: dock only <=900, leaving 901-1023 in a cramped in-between state.) */
+@media (max-width:1023px){
+  .nav-links{display:none}
+  .search-pill{display:none}
+  .brand{font-size:25px}
+  .dock{display:flex;position:fixed;inset:auto 10px calc(10px + env(safe-area-inset-bottom)) 10px;z-index:60;
+    background:rgba(16,8,34,.92);border:1px solid var(--line);border-radius:999px;padding:7px;
+    justify-content:space-around;backdrop-filter:blur(14px);
+    box-shadow:0 20px 50px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.12)}
+  [data-theme="bright"] .dock{background:rgba(255,255,255,.94)}
+  .dock a{padding:9px 8px;border-radius:999px;font-weight:650;color:var(--muted);font-size:13px}
+  .dock a.active{background:linear-gradient(92deg,#7c2ff2,#c026d3);color:#fff;box-shadow:0 8px 22px rgba(139,61,255,.55)}
+  /* Dock clearance: nothing (watch controls, footer, grids) hides under it */
+  main{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+  .footer{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+  .player-wrap{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+  .page{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+}
+@media (min-width:1024px){ .dock{display:none!important} }
+/* 1024-1100 compact top nav must still fit brand+4 links+search+icons */
+@media (min-width:1024px) and (max-width:1100px){
+  .nav{gap:10px;padding:0 16px}
+  .brand{font-size:23px}
+  .nav-links a{padding:8px 9px;font-size:14.5px}
+  .search-pill{width:104px}
+  .search-pill:focus-within{width:140px}
+}
+
+/* Skeleton geometry matches the real hero / cards / posters (no CLS jump) */
+.skel-pill{display:block;width:168px;height:38px;border-radius:999px}
+.skel-title{display:block;width:min(560px,78vw);height:clamp(52px,7vw,92px);border-radius:18px;margin:20px 0 16px}
+.skel-line{display:block;width:min(520px,72vw);height:20px;border-radius:8px;margin-bottom:10px}
+.skel-line.short{width:min(340px,52vw)}
+.skel-actions{display:block;width:min(430px,80vw);height:56px;border-radius:999px;margin-top:26px}
+.skel-head{display:block;width:260px;height:36px;border-radius:10px}
+.skel-card{flex:none;width:clamp(210px,16.5vw,272px);aspect-ratio:.94;border-radius:20px}
+.skel-poster{aspect-ratio:2/3;border-radius:18px}
+@media (max-width:640px){ .skel-card{width:62vw} }
+
+/* Image fade-in (loaded class from app.js); art containers hold the space */
+.card-art img,.poster-card .art img,.ep-still img,.cast img,.studio-logos img{
+  opacity:0;transition:opacity .45s var(--ease),transform .65s var(--ease)}
+.card-art img.loaded,.poster-card .art img.loaded,.ep-still img.loaded,
+.cast img.loaded,.studio-logos img.loaded{opacity:1}
+.hero-art img{opacity:0;transition:opacity .5s var(--ease)}
+.hero-art img.loaded{opacity:1}
+
+/* Hero spacing: actions never collide with dots/arrows */
+.hero-body{padding-bottom:118px}
+.hero-dots{bottom:78px}
+@media (max-width:640px){
+  .hero-body{padding-bottom:86px}
+  .hero-dots{bottom:40px}
+}
+
+/* Focus: visible everywhere, incl. cards/dock/chips (keyboard premium) */
+:focus-visible{outline:3px solid var(--violet2);outline-offset:3px;
+  box-shadow:0 0 0 6px rgba(168,85,247,.28)}
+.card:focus-visible,.poster-card:focus-visible,.ep-row:focus-visible{outline-offset:2px}
+.dock a:focus-visible,.chip-btn:focus-visible,.see-all:focus-visible{outline-offset:2px}
+main:focus{outline:none}
+
+/* Reduced motion: truly still — no ken burns, reveal, shimmer or spin */
+@media (prefers-reduced-motion:reduce){
+  .hero-art img,.hero-body>*{animation:none!important}
+  .reveal{opacity:1!important;transform:none!important}
+  .skeleton{animation:none}
+  .spinner{animation-duration:2.4s}
+  .card-art img,.poster-card .art img,.hero-art img{transition:none}
+  .card:hover .card-art img,.poster-card:hover .art img{transform:none}
+}
