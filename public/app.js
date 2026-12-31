@@ -36,20 +36,32 @@ const released = m => { const d = m.release_date || m.first_air_date || ''; retu
    as "Popular" with a rating looks fake (Mohamed screenshot 2026-12-31). */
 const ESTABLISHED = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
 const established = m => { const d = m.release_date || m.first_air_date || ''; return !d || d <= ESTABLISHED; };
-const curate = (items, minVotes = 50, homeRail = false, allowAnimFamily = false) => (items || [])
+const curate = (items, minVotes = 50, homeRail = false, allowAnimFamily = false, byRating = false) => (items || [])
   .filter(m => m && released(m) && (!homeRail || established(m)) && (m.backdrop_path || m.poster_path) && (m.vote_average || 0) > 0
     && (m.vote_count == null || m.vote_count >= minVotes)
     && !(m.genre_ids || []).some(g => JUNK_GENRES.has(g))
     && (allowAnimFamily || !((m.genre_ids || []).includes(16) && (m.genre_ids || []).includes(10751)))) // Animation+Family = kids leakage on general rails
-  .sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
-/* No title repeats across home rails: each rail claims its titles. */
-const dedupeRails = (...rails) => {
-  const seen = new Set();
-  return rails.map(items => (items || []).filter(m => {
-    const k = typeOf(m) + ':' + m.id;
-    if (seen.has(k)) return false;
-    seen.add(k); return true;
-  }));
+  .sort((a, b) => byRating
+    ? (b.vote_average || 0) - (a.vote_average || 0) || (b.vote_count || 0) - (a.vote_count || 0)
+    : (b.popularity || 0) - (a.popularity || 0));
+/* No title repeats across a page's rows (Mohamed-approved dedupe fix):
+   each row CLAIMS its titles in display order — Top 10 first, then every
+   shelf/tab gets different titles. Seeded with Continue/My List so personal
+   titles don't reappear in discovery rows. Pools fetch extra TMDB pages so
+   claiming never starves a row. */
+const keyOf = m => typeOf(m) + ':' + m.id;
+const railClaimer = (seed = []) => {
+  const seen = new Set(seed.filter(Boolean).map(keyOf));
+  return (items, limit = 18) => {
+    const out = [];
+    for (const m of items || []) {
+      if (out.length >= limit) break;
+      const k = keyOf(m);
+      if (seen.has(k)) continue;
+      seen.add(k); out.push(m);
+    }
+    return out;
+  };
 };
 const setTitle = t => { document.title = t ? `${t} — Lumora` : 'Lumora — Watch Movies & Series'; };
 /* Hide 0.0 — an unrated title shows no star, never a fake-looking zero. */
@@ -99,6 +111,11 @@ async function tmdb(path, params = {}) {
   } catch (e) {}
   return data;
 }
+/* Deeper pools for row claiming: page 1 alone repeats the same hits in
+   every row, so shelves draw from 2–3 pages and claim distinct titles. */
+const tmdbPages = (path, params = {}, pages = 2) =>
+  Promise.all(Array.from({ length: pages }, (_, i) => tmdb(path, { ...params, page: i + 1 }).catch(() => ({ results: [] }))))
+    .then(rs => ({ results: rs.flatMap(r => r.results || []) }));
 
 /* ---------- Local state: watchlist / continue / account / profile ---------- */
 const store = {
@@ -340,40 +357,47 @@ async function viewHome() {
   const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   app.innerHTML = loading;
   const cont0 = store.get('zeus_continue_watching_v1', []);
+  const watch0 = store.get('streamverse_watchlist', []);
   const [trending, popular, series, top, anime, cartoon, family, newMovies, newSeries, kdrama, gems, because] = await Promise.all([
-    Promise.all([tmdb('/trending/all/week'), tmdb('/trending/all/week', { page: 2 })])
-      .then(([a, b]) => ({ results: [...a.results, ...b.results] })),
-    tmdb('/discover/movie', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'primary_release_date.gte': '2018-01-01', 'primary_release_date.lte': today, without_genres: '99' }),
-    tmdb('/discover/tv', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'first_air_date.gte': '2015-01-01', 'first_air_date.lte': today, without_genres: '10762,10763,10764,10766,10767' }),
-    tmdb('/discover/movie', { sort_by: 'vote_average.desc', 'vote_count.gte': 5000, 'primary_release_date.lte': today }),
-    tmdb('/discover/tv', { sort_by: 'popularity.desc', with_genres: 16, with_original_language: 'ja', 'vote_count.gte': 100 }),
-    tmdb('/discover/tv', { sort_by: 'popularity.desc', with_genres: 16, without_genres: '10762', with_original_language: 'en', 'vote_count.gte': 100 }),
-    tmdb('/discover/movie', { sort_by: 'popularity.desc', with_genres: '16,10751', 'vote_count.gte': 200 }),
+    tmdbPages('/trending/all/week', {}, 3),
+    tmdbPages('/discover/movie', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'primary_release_date.gte': '2018-01-01', 'primary_release_date.lte': today, without_genres: '99' }),
+    tmdbPages('/discover/tv', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'first_air_date.gte': '2015-01-01', 'first_air_date.lte': today, without_genres: '10762,10763,10764,10766,10767' }),
+    tmdbPages('/discover/movie', { sort_by: 'vote_average.desc', 'vote_count.gte': 5000, 'primary_release_date.lte': today }),
+    tmdbPages('/discover/tv', { sort_by: 'popularity.desc', with_genres: 16, with_original_language: 'ja', 'vote_count.gte': 100 }),
+    tmdbPages('/discover/tv', { sort_by: 'popularity.desc', with_genres: 16, without_genres: '10762', with_original_language: 'en', 'vote_count.gte': 100 }),
+    tmdbPages('/discover/movie', { sort_by: 'popularity.desc', with_genres: '16,10751', 'vote_count.gte': 200 }),
     tmdb('/discover/movie', { sort_by: 'popularity.desc', 'primary_release_date.gte': weekAgo, 'primary_release_date.lte': today, 'vote_count.gte': 10 }),
     tmdb('/discover/tv', { sort_by: 'popularity.desc', 'air_date.gte': weekAgo, 'air_date.lte': today, 'vote_count.gte': 50, without_genres: '10762,10763,10764,10766,10767' }),
-    tmdb('/discover/tv', { sort_by: 'popularity.desc', with_original_language: 'ko', with_origin_country: 'KR', 'vote_count.gte': 100, without_genres: '10762,10763,10764,10766,10767' }),
-    tmdb('/discover/movie', { sort_by: 'vote_average.desc', 'vote_count.gte': 800, 'vote_average.gte': 7.8, 'primary_release_date.lte': today }),
+    tmdbPages('/discover/tv', { sort_by: 'popularity.desc', with_original_language: 'ko', with_origin_country: 'KR', 'vote_count.gte': 100, without_genres: '10762,10763,10764,10766,10767' }),
+    tmdbPages('/discover/movie', { sort_by: 'vote_average.desc', 'vote_count.gte': 800, 'vote_average.gte': 7.8, 'primary_release_date.lte': today }),
     cont0.length ? tmdb(`/${cont0[0].media_type === 'tv' ? 'tv' : 'movie'}/${cont0[0].id}/recommendations`).catch(() => ({ results: [] })) : Promise.resolve({ results: [] })
   ]);
-  const newRailRaw = curate([...newMovies.results, ...newSeries.results.map(m => ({ ...m, media_type: 'tv' }))], 10);
-  const [trendRail, popRail, animeRail, seriesRail, newRail, kdramaRail, becauseRail, topRail, gemsRail] = dedupeRails(
-    curate(trending.results, 20, true), curate(popular.results, 300, true),
-    curate(anime.results, 100, false, true), curate(series.results, 300, true),
-    newRailRaw, curate(kdrama.results, 100, true),
-    curate((because.results || []).map(m => ({ ...m, media_type: cont0[0]?.media_type })), 20),
-    curate(top.results, 5000, true), curate(gems.results, 800, true));
-  const cartoonRail = curate(cartoon.results, 100, false, true);
-  const familyRail = curate(family.results, 200, false, true);
-  const heroes = curate(trending.results.filter(m => m.backdrop_path), 20).slice(0, 4);
+  /* Claim in display order; personal rows seed the claimer so a Continue /
+     My List title never repeats in a discovery row (Dune was in 4 rows). */
   const cont = cont0;
-  const watch = store.get('streamverse_watchlist', []);
+  const contKeys = new Set(cont.map(keyOf));
+  const watch = watch0.filter(m => !contKeys.has(keyOf(m)));
+  const claim = railClaimer([...cont, ...watch]);
+  const trendPool = curate(trending.results, 20, true);
+  const top10Rail = claim(trendPool.filter(m => m.poster_path), 10);
+  const popRail = claim(curate(popular.results, 300, true));
+  const animeRail = claim(curate(anime.results, 100, false, true));
+  const cartoonRail = claim(curate(cartoon.results, 100, false, true));
+  const familyRail = claim(curate(family.results, 200, false, true));
+  const seriesRail = claim(curate(series.results, 300, true));
+  const newRail = claim(curate([...newMovies.results, ...newSeries.results.map(m => ({ ...m, media_type: 'tv' }))], 10));
+  const kdramaRail = claim(curate(kdrama.results, 100, true));
+  const becauseRail = claim(curate((because.results || []).map(m => ({ ...m, media_type: cont0[0]?.media_type })), 20));
+  const topRail = claim(curate(top.results, 5000, true, false, true));
+  const gemsRail = claim(curate(gems.results, 800, true, false, true));
+  const heroes = curate(trending.results.filter(m => m.backdrop_path), 20).slice(0, 4);
   /* Big-company order (Mohamed approved): personal first, then social
      proof, then worldwide-demand rails. Studio panel stays after hero. */
   app.innerHTML = `
     <section class="hero" id="hero"></section>
     ${studioPanel()}
     ${cont.length ? shelf('Continue Watching', 'Pick up where you left off', cont) : ''}
-    ${top10Shelf(trendRail, curate(trending.results, 20))}
+    ${top10Shelf(top10Rail)}
     ${shelf('Popular Movies', 'Most watched this week', popRail, '#/movies/popular', true)}
     ${animShelf('home-anim', animeRail, cartoonRail, familyRail)}
     ${shelf('Popular Series', 'Binge-worthy shows', seriesRail, '#/series/popular')}
@@ -398,38 +422,47 @@ async function viewAnime() {
   app.innerHTML = loading;
   const base = { with_genres: 16, with_original_language: 'ja' };
   const [trending, cartoon, family, newEps, shonen, movies, greats] = await Promise.all([
-    tmdb('/discover/tv', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 200, 'first_air_date.gte': '2008-01-01' }),
-    tmdb('/discover/tv', { sort_by: 'popularity.desc', with_genres: 16, without_genres: '10762', with_original_language: 'en', 'vote_count.gte': 100 }),
-    tmdb('/discover/movie', { sort_by: 'popularity.desc', with_genres: '16,10751', 'vote_count.gte': 200 }),
-    tmdb('/discover/tv', { ...base, sort_by: 'popularity.desc', 'air_date.gte': weekAgo, 'air_date.lte': today, 'vote_count.gte': 20 }),
-    tmdb('/discover/tv', { sort_by: 'popularity.desc', with_genres: '16,10759', with_original_language: 'ja', 'vote_count.gte': 100 }),
-    tmdb('/discover/movie', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 100 }),
-    tmdb('/discover/tv', { ...base, sort_by: 'vote_average.desc', 'vote_count.gte': 500 })
+    tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 200, 'first_air_date.gte': '2008-01-01' }, 3),
+    tmdbPages('/discover/tv', { sort_by: 'popularity.desc', with_genres: 16, without_genres: '10762', with_original_language: 'en', 'vote_count.gte': 100 }),
+    tmdbPages('/discover/movie', { sort_by: 'popularity.desc', with_genres: '16,10751', 'vote_count.gte': 200 }),
+    tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', 'air_date.gte': weekAgo, 'air_date.lte': today, 'vote_count.gte': 20 }),
+    tmdbPages('/discover/tv', { sort_by: 'popularity.desc', with_genres: '16,10759', with_original_language: 'ja', 'vote_count.gte': 100 }),
+    tmdbPages('/discover/movie', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 100 }),
+    tmdbPages('/discover/tv', { ...base, sort_by: 'vote_average.desc', 'vote_count.gte': 500 })
   ]);
-  const [trendRail, newRail, shonenRail, movieRail, greatRail] = dedupeRails(
-    curate(trending.results, 100, false, true), curate(newEps.results, 20, false, true),
-    curate(shonen.results, 100, false, true), curate(movies.results, 100, false, true),
-    curate(greats.results, 500, false, true));
-  const cartoonRail = curate(cartoon.results, 100, false, true);
-  const familyRail = curate(family.results, 200, false, true);
-  const heroes = curate(trending.results.filter(m => m.backdrop_path), 100, false, true).slice(0, 4);
   const cont = store.get('zeus_continue_watching_v1', [])
     .filter(m => (m.genre_ids || []).includes(16) || m.original_language === 'ja');
+  const contKeys = new Set(cont.map(keyOf));
   const watch = store.get('streamverse_watchlist', [])
-    .filter(m => (m.genre_ids || []).includes(16) || m.original_language === 'ja');
+    .filter(m => ((m.genre_ids || []).includes(16) || m.original_language === 'ja') && !contKeys.has(keyOf(m)));
+  /* Top 10, Trending and the Anime tab were the identical 10 titles shown
+     3 times — each now claims a different set from the deeper pool. */
+  const claim = railClaimer([...cont, ...watch]);
+  const trendPool = curate(trending.results, 100, false, true);
+  const top10Rail = claim(trendPool.filter(m => m.poster_path), 10);
+  const trendRail = claim(trendPool);
+  const animeTabRail = claim(trendPool);
+  const cartoonRail = claim(curate(cartoon.results, 100, false, true));
+  const familyRail = claim(curate(family.results, 200, false, true));
+  const newRail = claim(curate(newEps.results, 20, false, true));
+  const shonenRail = claim(curate(shonen.results, 100, false, true)
+    .filter(m => (m.genre_ids || []).includes(16) && (m.genre_ids || []).includes(10759)));
+  const movieRail = claim(curate(movies.results, 100, false, true));
+  const greatRail = claim(curate(greats.results, 500, false, true, true));
+  const heroes = curate(trending.results.filter(m => m.backdrop_path), 100, false, true).slice(0, 4);
   app.innerHTML = `
     <section class="hero" id="hero"></section>
     ${cont.length ? shelf('Continue Watching', 'Pick up where you left off', cont) : ''}
-    ${top10Shelf(trendRail, curate(trending.results, 100, false, true), '#/anime/trending')}
+    ${top10Shelf(top10Rail, [], '#/anime/trending')}
     ${shelf('Trending Anime', 'What anime fans are watching now', trendRail, '#/anime/trending')}
-    ${animShelf('anime-anim', trendRail, cartoonRail, familyRail)}
+    ${animShelf('anime-anim', animeTabRail, cartoonRail, familyRail)}
     ${shelf('New Episodes This Week', 'Fresh episodes, just aired', newRail, '#/anime/new')}
     ${shelf('Action & Shonen', 'Big battles, bigger heart', shonenRail, '#/anime/shonen')}
     ${shelf('Anime Movies', 'Feature-length anime cinema', movieRail, '#/anime/movies')}
     ${watch.length ? shelf('My List', 'Saved by you', watch) : ''}
     ${shelf('All-Time Greats', 'The highest-rated anime ever', greatRail, '#/anime/greats')}
     ${genreChips([['Animation', 'animation'], ['Action', 'action'], ['Adventure', 'adventure'], ['Fantasy', 'fantasy'], ['Sci-Fi', 'sci-fi'], ['Comedy', 'comedy'], ['Drama', 'drama'], ['Family', 'family']])}`;
-  wireAnimShelf('anime-anim', trendRail, cartoonRail, familyRail);
+  wireAnimShelf('anime-anim', animeTabRail, cartoonRail, familyRail);
   wireShelves();
   wireHero(heroes, 'Anime');
 }
@@ -454,26 +487,40 @@ async function viewKdrama() {
   const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   app.innerHTML = loading;
   const base = { with_original_language: 'ko', with_origin_country: 'KR', without_genres: '10762,10763,10764,10766,10767' };
+  /* TMDB TV has NO Romance genre — with_genres:18 is just Drama, which put
+     Squid Game in "Romance". Romance = keyword 9840 + Drama, excluding
+     Action & Adventure / Mystery / Crime so thrillers can't leak in. */
+  const romanceQ = { ...base, sort_by: 'popularity.desc', with_genres: 18, with_keywords: 9840, without_genres: '10762,10763,10764,10766,10767,10759,9648,80', 'vote_count.gte': 50 };
   const [trending, romance, newWeek, thriller, comedy, greats] = await Promise.all([
-    tmdb('/discover/tv', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 100 }),
-    tmdb('/discover/tv', { ...base, sort_by: 'popularity.desc', with_genres: 18, 'vote_count.gte': 100 }),
-    tmdb('/discover/tv', { ...base, sort_by: 'popularity.desc', 'air_date.gte': new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10), 'air_date.lte': today, 'vote_count.gte': 5 }),
-    tmdb('/discover/tv', { ...base, sort_by: 'popularity.desc', with_genres: '9648|80', 'vote_count.gte': 50 }),
-    tmdb('/discover/tv', { ...base, sort_by: 'popularity.desc', with_genres: 35, 'vote_count.gte': 50 }),
-    tmdb('/discover/tv', { ...base, sort_by: 'vote_average.desc', 'vote_count.gte': 300 })
+    tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 100 }, 3),
+    tmdbPages('/discover/tv', romanceQ),
+    tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', 'air_date.gte': new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10), 'air_date.lte': today, 'vote_count.gte': 5 }),
+    tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', with_genres: '9648|80', 'vote_count.gte': 50 }),
+    tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', with_genres: 35, 'vote_count.gte': 50 }),
+    tmdbPages('/discover/tv', { ...base, sort_by: 'vote_average.desc', 'vote_count.gte': 300 })
   ]);
-  const [trendRail, thrillerRail, comedyRail, greatRail] = dedupeRails(
-    curate(trending.results, 100, true), curate(thriller.results, 50, true),
-    curate(comedy.results, 50, true), curate(greats.results, 300, true));
-  const romanceRail = curate(romance.results, 100, true).slice(0, 18);
-  const newRail = curate(newWeek.results, 5).slice(0, 18);
-  const heroes = curate(trending.results.filter(m => m.backdrop_path), 100).slice(0, 4);
   const cont = store.get('zeus_continue_watching_v1', []).filter(m => m.original_language === 'ko');
-  const watch = store.get('streamverse_watchlist', []).filter(m => m.original_language === 'ko');
+  const contKeys = new Set(cont.map(keyOf));
+  const watch = store.get('streamverse_watchlist', [])
+    .filter(m => m.original_language === 'ko' && !contKeys.has(keyOf(m)));
+  const claim = railClaimer([...cont, ...watch]);
+  const trendPool = curate(trending.results, 100, true);
+  const top10Rail = claim(trendPool.filter(m => m.poster_path), 10);
+  const trendRail = claim(trendPool);
+  const romanceRail = claim(curate(romance.results, 50, true)
+    .filter(m => (m.genre_ids || []).includes(18)
+      && !(m.genre_ids || []).some(g => [10759, 9648, 80].includes(g))));
+  const newRail = claim(curate(newWeek.results, 5));
+  const thrillerRail = claim(curate(thriller.results, 50, true)
+    .filter(m => (m.genre_ids || []).some(g => g === 9648 || g === 80)));
+  const comedyRail = claim(curate(comedy.results, 50, true)
+    .filter(m => (m.genre_ids || []).includes(35)));
+  const greatRail = claim(curate(greats.results, 300, true, false, true));
+  const heroes = curate(trending.results.filter(m => m.backdrop_path), 100).slice(0, 4);
   app.innerHTML = `
     <section class="hero" id="hero"></section>
     ${cont.length ? shelf('Continue Watching', 'Pick up where you left off', cont) : ''}
-    ${top10Shelf(trendRail, curate(trending.results, 100), '#/kdrama/trending')}
+    ${top10Shelf(top10Rail, [], '#/kdrama/trending')}
     ${shelf('Trending K-Drama', 'Korean dramas the world is watching', trendRail, '#/kdrama/trending')}
     ${shelf('Romance & Melodrama', 'Love stories that stay with you', romanceRail, '#/kdrama/romance')}
     ${shelf('New This Week', 'Fresh episodes, just aired', newRail, '#/kdrama/new')}
@@ -491,7 +538,7 @@ const viewKdramaGrid = (kind = 'trending') => {
   const base = { with_original_language: 'ko', with_origin_country: 'KR', without_genres: '10762,10763,10764,10766,10767' };
   const conf = {
     trending: ['Trending K-Drama', 'Korean dramas the world is watching', p => tmdb('/discover/tv', { ...base, page: p, sort_by: 'popularity.desc', 'vote_count.gte': 50 })],
-    romance: ['Romance & Melodrama', 'Love stories that stay with you', p => tmdb('/discover/tv', { ...base, page: p, sort_by: 'popularity.desc', with_genres: 18, 'vote_count.gte': 50 })],
+    romance: ['Romance & Melodrama', 'Love stories that stay with you', p => tmdb('/discover/tv', { ...base, page: p, sort_by: 'popularity.desc', with_genres: 18, with_keywords: 9840, without_genres: '10762,10763,10764,10766,10767,10759,9648,80', 'vote_count.gte': 50 })],
     new: ['New K-Drama This Week', 'Fresh episodes, just aired', p => tmdb('/discover/tv', { ...base, page: p, sort_by: 'popularity.desc', 'air_date.gte': weekAgo, 'air_date.lte': today, 'vote_count.gte': 10 })],
     thriller: ['Thriller & Crime K-Drama', 'Twists you will not see coming', p => tmdb('/discover/tv', { ...base, page: p, sort_by: 'popularity.desc', with_genres: '9648|80', 'vote_count.gte': 30 })],
     comedy: ['Comedy & Feel-Good K-Drama', 'Light, warm and funny', p => tmdb('/discover/tv', { ...base, page: p, sort_by: 'popularity.desc', with_genres: 35, 'vote_count.gte': 30 })],

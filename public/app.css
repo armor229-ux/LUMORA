@@ -1664,3 +1664,101 @@ html[data-motion="reduced"] .nav-links a::after{animation:none}
   .nav-links a{font-size:10.5px;padding:8px 6px;gap:4px}
   .search-pill{width:44px}
 }
+
+/* ============================================================
+   Nav = approved mockup exactly (Mohamed: "nav bar not like
+   screenshots/mockup", 2026-12-31). Specs copied from
+   mockup/lumora-anime-page.html + lumora-sections-anime-nav:
+   pill 1142x62 natural width, top22, gap14, padding10/14,
+   rgba(38,10,74,.72) blur18, border rgba(196,141,255,.55),
+   glow 0 0 42px rgba(147,51,234,.55); logo 24px/.08em,
+   ring 38px; links 800 12px/.12em #ddd6fe padding10/11,
+   outline icons 18px stroke1.9 with live dot on icon corner;
+   NEW badge only on the inactive new section; search pill
+   padding10/18 13px; avatar 38px circle, 2px #f0abfc.
+   ============================================================ */
+.nav{top:22px;width:auto;max-width:calc(100% - 32px);height:62px;gap:14px;
+  padding:10px 14px;background:rgba(38,10,74,.72);
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  border:1px solid rgba(196,141,255,.55);
+  box-shadow:0 0 42px rgba(147,51,234,.55)}
+[data-theme="bright"] .nav{background:rgba(255,255,255,.88);
+  border-color:rgba(124,58,237,.35);box-shadow:0 0 42px rgba(147,51,234,.28)}
+.brand{font-size:24px;font-weight:900;letter-spacing:.08em;gap:8px;color:#fff}
+[data-theme="bright"] .brand{color:#1b0b38}
+.brand em{background:none;-webkit-background-clip:initial;background-clip:initial;color:#e879f9}
+.brand-mark{width:38px;height:38px}
+.nav-links{gap:14px;margin:0}
+.nav-links a{gap:7px;padding:10px 11px;font-size:12px;font-weight:800;
+  letter-spacing:.12em;color:#ddd6fe}
+[data-theme="bright"] .nav-links a{color:rgba(59,32,110,.78)}
+.nav-links a::after{display:none}
+.nav-links a .ic{position:relative;width:18px;height:18px;flex:none;display:block}
+.nav-links a .ic svg{display:block;width:18px;height:18px;fill:none;
+  stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;opacity:1}
+.nav-links a .ic i{position:absolute;right:-3px;top:-3px;width:6px;height:6px;
+  border-radius:50%;background:#f0abfc;box-shadow:0 0 9px #e879f9;
+  animation:livePulse 1.6s infinite}
+@keyframes livePulse{50%{transform:scale(1.7);opacity:.45}}
+.nav-links a.active{background:linear-gradient(90deg,#7c3aed,#d946ef);color:#fff;
+  box-shadow:0 0 22px rgba(217,70,239,.7)}
+.nav-new{font-size:8px;font-weight:400;letter-spacing:0;background:#f0abfc;
+  color:#581c87;border-radius:99px;padding:2px 5px;line-height:1.2}
+.nav-links a.active .nav-new{display:none}
+.nav-right{gap:14px}
+.search-pill{width:104px;height:40px;padding:0 18px;gap:7px;
+  border:1px solid rgba(167,139,250,.4);background:transparent;color:#ddd6fe}
+.search-pill:focus-within{width:150px}
+.search-pill svg{width:14px;height:14px;color:#ddd6fe}
+.search-pill input{font-size:13px;font-weight:500;letter-spacing:0;text-transform:none}
+.search-pill input::placeholder{color:#ddd6fe}
+[data-theme="bright"] .search-pill{color:#3b206e}
+[data-theme="bright"] .search-pill svg,[data-theme="bright"] .search-pill input::placeholder{color:#3b206e}
+.avatar-btn img{width:38px;height:38px;border-radius:50%;border:2px solid #f0abfc;
+  box-shadow:none;object-fit:cover}
+.profile-menu{transform:translateX(calc(min(1142px,100vw - 32px)/2 - 100%))}
+/* Compact at Mohamed's ~844px PC zoom: same mockup proportions, scaled */
+@media (min-width:761px) and (max-width:1100px){
+  .nav{gap:8px;padding:8px 10px;height:56px;top:16px}
+  .brand{font-size:17px;gap:6px}.brand-mark{width:30px;height:30px}
+  .nav-links{gap:2px}
+  .nav-links a{font-size:11px;letter-spacing:.06em;padding:8px 7px;gap:5px}
+  .nav-links a .ic,.nav-links a .ic svg{width:15px;height:15px}
+  .nav-new{display:none}
+  .nav-right{gap:8px}
+  .search-pill{width:92px;height:36px;padding:0 12px}
+  .search-pill:focus-within{width:92px}
+  .avatar-btn img{width:34px;height:34px}
+}
+@media (min-width:761px) and (max-width:900px){
+  .nav-links a[data-route="categories"]{font-size:0;gap:0;padding:9px 9px}
+  .nav-links a[data-route="categories"] .ic,
+  .nav-links a[data-route="categories"] .ic svg{width:17px;height:17px}
+  .search-pill{width:40px;padding:0;justify-content:center}
+  .search-pill input{display:none}
+  .search-pill:focus-within{width:120px}
+  .search-pill:focus-within input{display:block}
+}
+@media (max-width:760px){
+  .nav{top:12px;width:calc(100% - 20px);height:56px;padding:8px 10px 8px 14px}
+  .brand{font-size:19px}.brand-mark{width:32px;height:32px}
+  .avatar-btn img{width:36px;height:36px;border-radius:50%}
+}
+@media (prefers-reduced-motion:reduce){.nav-links a .ic i{animation:none}}
+html[data-motion="reduced"] .nav-links a .ic i{animation:none}
+.nav{width:fit-content}
+.nav>*{flex:none}
+.search-pill{width:120px;padding:0 16px}
+.search-pill input{min-width:0}
+@media (min-width:761px) and (max-width:1100px){.search-pill{width:92px;padding:0 12px}}
+@media (min-width:761px) and (max-width:900px){.search-pill{width:40px;padding:0}.search-pill:focus-within{width:120px}}
+.nav{width:max-content}
+@media (max-width:760px){.nav{width:calc(100% - 20px)}}
+.search-pill{width:108px;padding:0 14px}
+@media (min-width:761px) and (max-width:1100px){.search-pill{width:92px;padding:0 12px}}
+@media (min-width:761px) and (max-width:900px){.search-pill{width:40px;padding:0}.search-pill:focus-within{width:120px}}
+@media (min-width:761px) and (max-width:900px){
+  .search-pill{width:92px;padding:0 12px;justify-content:flex-start}
+  .search-pill input{display:block}
+  .search-pill:focus-within{width:92px}
+}
