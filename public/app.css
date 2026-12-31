@@ -2695,3 +2695,12 @@ html[data-motion="reduced"] .season-panel{transition:none}
 .top10 .shelf-wrap:focus-within .shelf-arrow:disabled{opacity:.32}
 .top10 .shelf-arrow:disabled:hover{background:rgba(30,15,69,.7);transform:none}
 [data-theme="bright"] .top10 .shelf-arrow:disabled:hover{background:#fff}
+
+/* Top 10 vertical scroll trap fix 2026-12-31 (Mohamed): the giant
+   rank numeral's scrollable overflow made the horizontal shelf
+   21px taller inside than its client box, and overflow-x:auto
+   turned overflow-y into auto — so the mouse wheel sometimes
+   scrolled only the Top 10 cards up/down instead of the page.
+   The shelf is horizontal-only: lock its vertical axis so wheel
+   and touch always chain to the page. Design unchanged. */
+.top10 .shelf{overflow-y:hidden;overscroll-behavior-y:auto}

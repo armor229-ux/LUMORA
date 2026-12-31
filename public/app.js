@@ -218,7 +218,7 @@ function top10Shelf(items, pool = [], seeAll = '#/trending') {
     if (m.poster_path && !seen.has(k)) { seen.add(k); top.push(m); }
   }
   if (!top.length) return '';
-  return `<section class="section top10"><div class="section-head"><div><h2>Top 10 Today</h2><p>The biggest titles right now</p></div>
+  return `<section class="section top10"><div class="section-head"><div><h2>Top 10 Today</h2></div>
     <div class="section-actions">
       <a class="see-all" href="${seeAll}">See All →</a>
     </div></div>
@@ -232,7 +232,7 @@ function posterCard(m) {
 }
 function shelf(title, sub, items, seeAll, badge = false) {
   if (!items.length) return '';
-  return `<section class="section"><div class="section-head"><div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>
+  return `<section class="section"><div class="section-head"><div><h2>${esc(title)}</h2></div>
     <div class="section-actions">
       ${seeAll ? `<a class="see-all" href="${seeAll}">See All →</a>` : ''}
     </div></div>
@@ -399,7 +399,7 @@ function wireHero(heroes, eyebrow) {
 }
 const studioPanel = () => `
     <section class="studio" aria-label="Studio Network">
-      <div class="studio-copy"><div><div class="studio-eyebrow">✦ Lumora Original Network</div><h2>Studio <em>Network</em></h2><p>The world’s great studios — one luminous home for cinema.</p></div><span class="studio-badge">9 Studios</span></div>
+      <div class="studio-copy"><div><div class="studio-eyebrow">✦ Lumora Original Network</div><h2>Studio <em>Network</em></h2></div><span class="studio-badge">9 Studios</span></div>
       <div class="studio-panel"><div class="studio-logos">${STUDIOS.map(s => `<button class="studio-tile" data-studio="${s.kind}:${s.id}:${esc(s.name)}" data-name="${esc(s.name)}" title="${esc(s.name)}" aria-label="${esc(s.name)} — hover to preview" aria-haspopup="true" aria-expanded="false"><img draggable="false" loading="lazy" src="${s.name==='Warner Bros.'?'warner-bros.svg':`${IMG}original${s.logo}`}" alt="${esc(s.name)}"></button>`).join('')}</div></div>
     </section>`;
 /* Studio hover peek (Mohamed chose A hover-only 2026-12-31): hover a tile
@@ -552,7 +552,7 @@ addEventListener('hashchange', () => closeStudioPop());
 function animShelf(id, anime, cartoon, family) {
   const tabs = [['Anime', anime], ['Cartoon', cartoon], ['Family', family]].filter(([, v]) => v.length);
   if (!tabs.length) return '';
-  return `<section class="section" id="${id}"><div class="section-head"><div><h2>Anime &amp; Animation</h2><p>Japanese anime, cartoons and family favourites</p></div>
+  return `<section class="section" id="${id}"><div class="section-head"><div><h2>Anime &amp; Animation</h2></div>
     <div class="section-actions"><div class="tabs" role="tablist" aria-label="Animation type">${tabs.map(([n], i) => `<button type="button" role="tab" class="tab-btn${i === 0 ? ' active' : ''}" data-anim-tab="${i}" aria-selected="${i === 0}">${n}</button>`).join('')}</div>
     <a class="see-all" href="#/anime">See All →</a></div></div>
     <div class="shelf-wrap"><button class="shelf-arrow prev" aria-label="Scroll back">‹</button><button class="shelf-arrow next" aria-label="Scroll forward">›</button><div class="shelf" data-anim-shelf>${tabs[0][1].map((m, i) => landscapeCard(m, i)).join('')}</div></div></section>`;
@@ -568,9 +568,9 @@ function wireAnimShelf(id, anime, cartoon, family) {
     sh.scrollLeft = 0;
   });
 }
-const moodSection = () => `<section class="section mood"><div class="section-head"><div><h2>Browse by Mood</h2><p>Pick a feeling, we will do the rest</p></div></div>
+const moodSection = () => `<section class="section mood"><div class="section-head"><div><h2>Browse by Mood</h2></div></div>
   <div class="mood-chips">${[['Feel-Good', 'comedy'], ['Adrenaline', 'action'], ['Cozy Night', 'romance'], ['Mind-Bending', 'sci-fi'], ['Dark &amp; Gritty', 'crime'], ['Family Time', 'family'], ['True Stories', 'documentary'], ['Scary', 'horror']].map(([n, slug]) => `<a class="mood-chip" href="#/categories/${slug}">${n}</a>`).join('')}</div></section>`;
-const genreChips = pairs => `<section class="section mood"><div class="section-head"><div><h2>Browse by Genre</h2><p>Jump straight to what you love</p></div></div>
+const genreChips = pairs => `<section class="section mood"><div class="section-head"><div><h2>Browse by Genre</h2></div></div>
   <div class="mood-chips">${pairs.map(([n, slug]) => `<a class="mood-chip" href="#/categories/${slug}">${n}</a>`).join('')}</div></section>`;
 
 /* ---------- Home ---------- */
