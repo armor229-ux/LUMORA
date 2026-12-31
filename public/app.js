@@ -101,13 +101,23 @@ function markContinue(m) {
 
 /* ---------- Cards ---------- */
 const playSvg = '<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>';
-function landscapeCard(m, i = 0) {
-  const art = m.poster_path || m.backdrop_path;
+function landscapeCard(m, i = 0, badge = false) {
+  const art = m.backdrop_path || m.poster_path;
   return `<a class="card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="${esc(titleOf(m))}" title="${esc(titleOf(m))}">
-    <div class="card-art">${art ? `<img draggable="false" loading="lazy" decoding="async" width="342" height="513" src="${IMG}w342${art}" srcset="${IMG}w185${art} 185w, ${IMG}w342${art} 342w" sizes="(max-width:760px) 42vw, 230px" alt="">` : ''}<span class="card-play">${playSvg}</span></div>
-    <div class="card-idx">No. ${i + 1}</div>
+    <div class="card-art">${art ? `<img draggable="false" loading="lazy" decoding="async" width="500" height="313" src="${IMG}w500${art}" srcset="${IMG}w342${art} 342w, ${IMG}w500${art} 500w" sizes="(max-width:760px) 68vw, 290px" alt="">` : ''}${badge && i === 0 ? '<span class="card-badge">#1 TODAY</span>' : ''}<span class="card-play">${playSvg}</span></div>
     <div class="card-shade"><div class="card-title">${esc(titleOf(m))}</div>
-    <div class="card-sub"><span>${yearOf(m)}</span>${rating(m)}</div></div></a>`;
+    <div class="card-sub">${rating(m)}<span>${yearOf(m)}</span></div></div></a>`;
+}
+function top10Shelf(items) {
+  const top = items.filter(m => m.poster_path).slice(0, 10);
+  if (!top.length) return '';
+  return `<section class="section top10"><div class="section-head"><div><h2>Top 10 Today</h2><p>The biggest titles right now</p></div>
+    <div class="section-actions">
+      <button class="shelf-arrow prev" aria-label="Scroll Top 10 Today left">‹</button>
+      <button class="shelf-arrow next" aria-label="Scroll Top 10 Today right">›</button>
+      <a class="see-all" href="#/trending">See All →</a>
+    </div></div>
+    <div class="shelf-wrap"><div class="shelf">${top.map((m, i) => `<a class="top-card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="#${i + 1} ${esc(titleOf(m))}" title="${esc(titleOf(m))}"><span class="top-num" aria-hidden="true">${i + 1}</span><span class="top-art"><img draggable="false" loading="lazy" decoding="async" width="342" height="513" src="${IMG}w342${m.poster_path}" alt=""><span class="card-play">${playSvg}</span></span></a>`).join('')}</div></div></section>`;
 }
 function posterCard(m) {
   return `<a class="poster-card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="${esc(titleOf(m))}" title="${esc(titleOf(m))}">
@@ -115,7 +125,7 @@ function posterCard(m) {
     <div class="info"><div class="t">${esc(titleOf(m))}</div>
     <div class="s">${yearOf(m)}${ratingText(m)}</div></div></a>`;
 }
-function shelf(title, sub, items, seeAll) {
+function shelf(title, sub, items, seeAll, badge = false) {
   if (!items.length) return '';
   return `<section class="section"><div class="section-head"><div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>
     <div class="section-actions">
@@ -123,7 +133,7 @@ function shelf(title, sub, items, seeAll) {
       <button class="shelf-arrow next" aria-label="Scroll ${esc(title)} right">›</button>
       ${seeAll ? `<a class="see-all" href="${seeAll}">See All →</a>` : ''}
     </div></div>
-    <div class="shelf-wrap"><div class="shelf">${items.map((m, i) => landscapeCard(m, i)).join('')}</div></div></section>`;
+    <div class="shelf-wrap"><div class="shelf">${items.map((m, i) => landscapeCard(m, i, badge)).join('')}</div></div></section>`;
 }
 function wireDrag(el) {
   if (!el || el.dataset.dragWired) return;
@@ -228,12 +238,12 @@ async function viewHome() {
   app.innerHTML = `
     <section class="hero" id="hero"></section>
     <div class="studio">
-      <h2>Studio Network</h2>
+      <div class="studio-copy"><h2>✦ Studio <em>Network</em></h2><p>World-class studios, premium content.</p></div>
       <div class="studio-logos">${STUDIOS.map(s => `<button data-studio="${s.kind}:${s.id}:${esc(s.name)}" data-name="${esc(s.name)}" title="${esc(s.name)}" aria-label="Browse ${esc(s.name)}"><img draggable="false" loading="lazy" src="${IMG}w300${s.logo}" alt="${esc(s.name)}"></button>`).join('')}</div>
     </div>
-    ${shelf('Popular Movies', 'Most watched this week', popRail, '#/movies/popular')}
+    ${shelf('Popular Movies', 'Most watched this week', popRail, '#/movies/popular', true)}
+    ${top10Shelf(trendRail)}
     ${cont.length ? shelf('Continue Watching', 'Pick up where you left off', cont) : ''}
-    ${shelf('Trending Now', 'What everyone is watching', trendRail, '#/trending')}
     ${shelf('Popular Series', 'Binge-worthy shows', seriesRail, '#/series/popular')}
     ${watch.length ? shelf('My List', 'Saved by you', watch) : ''}
     ${shelf('Top Rated', 'The all-time greats', topRail, '#/movies/top-rated')}`;
@@ -246,13 +256,14 @@ async function viewHome() {
   const heroEl = document.getElementById('hero');
   const paint = () => {
     const m = heroes[i];
-    const t = esc(titleOf(m));
+    const words = titleOf(m).split(/\s+/).filter(Boolean);
+    const t = words.length > 1 ? `${esc(words[0])}<br><span class="accent">${esc(words.slice(1).join(' '))}</span>` : esc(titleOf(m));
     const genres = (m.genre_ids || []).slice(0, 3).map(g => GENRES[g]).filter(Boolean).join(' • ');
     heroEl.innerHTML = `
       <div class="hero-art hero-fade"><img fetchpriority="high" src="${IMG}w1280${m.backdrop_path}" srcset="${IMG}w780${m.backdrop_path} 780w, ${IMG}w1280${m.backdrop_path} 1280w" sizes="100vw" alt=""></div>
       <div class="hero-shade"></div>
       <div class="hero-body">
-        <span class="pill eyebrow">The Featured Presentation</span>
+        <span class="pill eyebrow">✦ Trending Now</span>
         <h1>${t}</h1>
         <p class="hero-tag">${esc(m.overview || '')}</p>
         <div class="meta">${rating(m)}<span>${yearOf(m)}</span>${genres ? `<span>${esc(genres)}</span>` : ''}<span class="chip">4K</span></div>
@@ -613,7 +624,7 @@ function viewSettings() {
         </select></div>
     </section>
     <section class="panel"><h2>Appearance</h2>
-      <div class="row"><div><strong>Light theme</strong><p>Ivory editorial, easy in daylight.</p></div>${sw('theme-switch', bright, 'Light theme')}</div>
+      <div class="row"><div><strong>Light theme</strong><p>Bright violet, easy in daylight.</p></div>${sw('theme-switch', bright, 'Light theme')}</div>
       <div class="row"><div><strong>Reduce motion</strong><p>Calms hero rotation and animations.</p></div>${sw('motion-switch', pf.reduceMotion, 'Reduce motion')}</div>
       <div class="row"><div><strong>Hero auto-rotate</strong><p>The featured presentation changes every few seconds.</p></div>${sw('hero-switch', pf.heroRotate !== false, 'Hero auto-rotate')}</div>
     </section>
