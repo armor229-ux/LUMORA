@@ -2395,7 +2395,26 @@ function openProfileMenu() {
     cancelAnimationFrame(profileRaf); profileRaf = requestAnimationFrame(profileMenuLoop);
   }
   const nav = document.getElementById('nav');
-  if (nav) nav.classList.add('nav-profile-open');
+  if (nav) {
+    nav.classList.add('nav-profile-open');
+    /* Root fix (inconsistent on every page): hovering the avatar of the
+       MINIMIZED navbar also hovers the navbar, which expands and moves
+       the avatar ~140px away from a stationary pointer — pointerleave
+       then closed the card by itself within ~300ms, timing varying by
+       page. Freeze the navbar at the exact scale it had when the card
+       opened (minimized stays minimized, expanded stays expanded) so
+       the avatar never moves out from under the pointer. Released on
+       close, when the navbar resumes its normal hover behaviour. */
+    if (!nav.dataset.profileFrozen) {
+      const r = nav.getBoundingClientRect();
+      const s = nav.offsetWidth ? r.width / nav.offsetWidth : 1;
+      if (s > 0.5 && s < 0.99) {
+        nav.dataset.profileFrozen = '1';
+        nav.style.transform = 'translateX(-50%) scale(' + s.toFixed(4) + ')';
+      }
+    }
+    positionProfileMenu();
+  }
   profileBtn.setAttribute('aria-expanded', 'true');
 }
 function closeProfileMenu() {
@@ -2403,7 +2422,10 @@ function closeProfileMenu() {
   if (!profileMenu) return;
   profileMenu.classList.remove('open');
   const nav = document.getElementById('nav');
-  if (nav) nav.classList.remove('nav-profile-open');
+  if (nav) {
+    nav.classList.remove('nav-profile-open');
+    if (nav.dataset.profileFrozen) { delete nav.dataset.profileFrozen; nav.style.transform = ''; }
+  }
   if (profileBtn) profileBtn.setAttribute('aria-expanded', 'false');
   clearTimeout(profileHideTimer);
   profileHideTimer = setTimeout(() => {
