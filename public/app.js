@@ -15,13 +15,54 @@ const displayTitle = m => {
   const keep = new Set(['II','III','IV','VI','VII','VIII','IX','XI','XII','USA','UK','TV','AI','FBI','CIA','NYC','LA']);
   return t.toLowerCase().replace(/[a-z][a-z']*/g, w => keep.has(w.toUpperCase()) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1));
 };
-/* Synopsis ends at a word boundary, never mid-word (Chrome re-audit). */
+/* Synopsis: complete sentence when one fits, else whole-word ending —
+   never mid-word and never dangling mid-phrase ("a letter of…").
+   fitHeroTag then trims word-by-word to the real 2-line box at the
+   current width/font, so CSS line-clamp never cuts a word either
+   (root cause: 140 chars > 2 lines at several widths, Mohamed's Chrome). */
+const SYN_DANGLING = new Set(['a','an','the','of','to','and','or','but','with','in','on','at','for','from','by','his','her','their','its','is','are','was','were','be','as','into','after','before','when','while','who','that','this','it','he','she','they']);
+const trimDangling = words => {
+  const w = [...words];
+  while (w.length > 8 && SYN_DANGLING.has(w[w.length - 1].toLowerCase().replace(/[^a-z']/g, ''))) w.pop();
+  return w;
+};
 const cleanSynopsis = s => {
   const t = String(s || '').replace(/\s+/g, ' ').trim();
   if (t.length <= 140) return t;
+  const sentence = t.slice(0, 141).match(/^.{70,140}?[.!?](?=\s|$)/);
+  if (sentence) return sentence[0];
   const cut = t.slice(0, 140), at = cut.lastIndexOf(' ');
-  return (at > 90 ? cut.slice(0, at) : cut).replace(/[\s,;:—-]+$/, '') + '…';
+  const words = trimDangling((at > 90 ? cut.slice(0, at) : cut).replace(/[\s,;:—-]+$/, '').split(' '));
+  return words.join(' ').replace(/[\s,;:—-]+$/, '') + '…';
 };
+function fitHeroTag(tag) {
+  if (!tag) return;
+  const full = (tag.dataset.synopsis || tag.textContent || '').trim();
+  if (!full) return;
+  let words = full.replace(/…$/, '').split(/\s+/).filter(Boolean);
+  let ellipsis = full.endsWith('…');
+  /* Measure unclamped (same frame, no flash): clamp scrollHeight lies
+     at some widths, which is how "classic ca…" reached Mohamed. */
+  tag.style.display = 'block';
+  tag.style.webkitLineClamp = 'unset';
+  const maxH = parseFloat(getComputedStyle(tag).lineHeight) * 2 + 1;
+  for (;;) {
+    words = ellipsis ? trimDangling(words) : words;
+    tag.textContent = words.join(' ').replace(/[\s,;:—-]+$/, '') + (ellipsis ? '…' : '');
+    if (tag.scrollHeight <= maxH || words.length <= 8) break;
+    words.pop(); ellipsis = true;
+  }
+  tag.style.display = '';
+  tag.style.webkitLineClamp = '';
+}
+let heroTagRefitWired = false;
+function wireHeroTagRefit() {
+  if (heroTagRefitWired) return;
+  heroTagRefitWired = true;
+  let t = 0;
+  addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => fitHeroTag(document.querySelector('.hero-tag')), 120); }, { passive: true });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitHeroTag(document.querySelector('.hero-tag')));
+}
 const yearOf = m => (m.release_date || m.first_air_date || '').slice(0, 4);
 const typeOf = m => m.media_type || (m.first_air_date ? 'tv' : 'movie');
 const prefs = () => { try { return JSON.parse(localStorage.getItem('lumora_prefs') || '{}'); } catch (e) { return {}; } };
@@ -275,7 +316,7 @@ function wireHero(heroes, eyebrow) {
       <div class="hero-body">
         <span class="pill eyebrow">✦ ${esc(eyebrow)}</span>
         <h1>${t}</h1>
-        <p class="hero-tag">${esc(cleanSynopsis(m.overview))}</p>
+        <p class="hero-tag" data-synopsis="${esc(cleanSynopsis(m.overview))}">${esc(cleanSynopsis(m.overview))}</p>
         <div class="meta">${rating(m)}<span>${yearOf(m)}</span>${genres ? `<span>${esc(genres)}</span>` : ''}</div>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#/watch/${typeOf(m)}/${m.id}">${playSvg} Watch Now</a>
@@ -284,6 +325,8 @@ function wireHero(heroes, eyebrow) {
         </div>
       </div>
       <div class="hero-dots" role="group" aria-label="Featured titles">${heroes.map((h, d) => `<button type="button" class="hero-dot${d === i ? ' on' : ''}" data-hero-dot="${d}" aria-label="Show featured title ${d + 1}: ${esc(displayTitle(h))}"${d === i ? ' aria-current="true"' : ''}></button>`).join('')}</div>`;
+    fitHeroTag(heroEl.querySelector('.hero-tag'));
+    wireHeroTagRefit();
     heroEl.querySelectorAll('[data-hero-dot]').forEach(b => b.onclick = () => go(+b.dataset.heroDot, true));
     heroEl.querySelector('#hero-plus').onclick = e => { e.currentTarget.textContent = toggleWatchlist(m) ? '✓' : '+'; };
   };

@@ -1948,3 +1948,16 @@ html[data-motion="reduced"] .settings-card,html[data-motion="reduced"] .settings
 @media (max-width:640px){.studio-pop-grid{gap:10px}.studio-pop-head b{font-size:20px}}
 @media (prefers-reduced-motion:reduce){.studio-pop{animation:none}.studio-pop-art img{transition:none}}
 html[data-motion="reduced"] .studio-pop{animation:none}
+
+/* Hero fix (Mohamed approved 2026-12-31): light-theme bottom fade was
+   var(--bg) to 40% — a white wash over artwork + dots. Shorten the
+   blend to the bottom edge only (18%) and give bright dots a dark
+   ring/shadow so they read on light artwork. Hero size/title/buttons
+   untouched; dark theme untouched. */
+[data-theme="bright"] .hero-shade{background:linear-gradient(90deg,rgba(6,2,14,.97) 2%,rgba(26,6,58,.8) 38%,rgba(88,28,135,.18) 66%,transparent 84%),
+  linear-gradient(0deg,var(--bg) 0%,rgba(244,241,251,.42) 7%,transparent 18%),linear-gradient(180deg,rgba(6,2,14,.6),transparent 24%)}
+[data-theme="bright"] .hero-dot::after{background:rgba(255,255,255,.92);
+  box-shadow:0 0 0 1px rgba(24,8,52,.55),0 2px 10px rgba(10,4,28,.55)}
+[data-theme="bright"] .hero-dot:hover::after{background:#fff}
+[data-theme="bright"] .hero-dot.on::after{background:linear-gradient(90deg,#a855f7,#f0abfc);
+  box-shadow:0 0 0 1px rgba(24,8,52,.45),0 2px 12px rgba(124,58,237,.55)}
