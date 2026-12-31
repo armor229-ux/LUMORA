@@ -15,8 +15,14 @@ const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').match
 /* Curation: real streaming rows never show unrated / obscure filler.
    Require a meaningful vote count + a real rating, rank by popularity. */
 const JUNK_GENRES = new Set([10762, 10763, 10764, 10766, 10767]); // Kids/News/Reality/Soap/Talk
-const curate = (items, minVotes = 50) => (items || [])
-  .filter(m => m && (m.backdrop_path || m.poster_path) && (m.vote_average || 0) > 0
+const TODAY = new Date().toISOString().slice(0, 10);
+const released = m => { const d = m.release_date || m.first_air_date || ''; return !d || d <= TODAY; };
+/* Home rails = established titles only: a film released days ago in cinemas
+   as "Popular" with a rating looks fake (Mohamed screenshot 2026-12-31). */
+const ESTABLISHED = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+const established = m => { const d = m.release_date || m.first_air_date || ''; return !d || d <= ESTABLISHED; };
+const curate = (items, minVotes = 50, homeRail = false) => (items || [])
+  .filter(m => m && released(m) && (!homeRail || established(m)) && (m.backdrop_path || m.poster_path) && (m.vote_average || 0) > 0
     && (m.vote_count == null || m.vote_count >= minVotes)
     && !(m.genre_ids || []).some(g => JUNK_GENRES.has(g))
     && !((m.genre_ids || []).includes(16) && (m.genre_ids || []).includes(10751))) // Animation+Family = kids leakage
@@ -62,7 +68,7 @@ async function tmdb(path, params = {}) {
   const key = url.toString();
   if (cache.has(key)) return cache.get(key);
   try {
-    const hit = JSON.parse(sessionStorage.getItem('lumora_cache_v3') || '{}')[key];
+    const hit = JSON.parse(sessionStorage.getItem('lumora_cache_v4') || '{}')[key];
     if (hit && Date.now() - hit.at < 3e5) { cache.set(key, hit.data); return hit.data; }
   } catch (e) {}
   const p = fetch(key, { signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined }).then(r => { if (!r.ok) throw new Error('TMDB ' + r.status); return r.json(); });
@@ -70,11 +76,11 @@ async function tmdb(path, params = {}) {
   let data; try { data = await p; } catch (e) { cache.delete(key); throw e; }
   cache.set(key, data);
   try {
-    const store = JSON.parse(sessionStorage.getItem('lumora_cache_v3') || '{}');
+    const store = JSON.parse(sessionStorage.getItem('lumora_cache_v4') || '{}');
     store[key] = { at: Date.now(), data };
     const keys = Object.keys(store);
     if (keys.length > 40) keys.slice(0, 20).forEach(k => delete store[k]);
-    sessionStorage.setItem('lumora_cache_v3', JSON.stringify(store));
+    sessionStorage.setItem('lumora_cache_v4', JSON.stringify(store));
   } catch (e) {}
   return data;
 }
@@ -104,7 +110,7 @@ const playSvg = '<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>';
 function landscapeCard(m, i = 0, badge = false) {
   const art = m.backdrop_path || m.poster_path;
   return `<a class="card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="${esc(titleOf(m))}" title="${esc(titleOf(m))}">
-    <div class="card-art">${art ? `<img draggable="false" loading="lazy" decoding="async" width="500" height="313" src="${IMG}w500${art}" srcset="${IMG}w342${art} 342w, ${IMG}w500${art} 500w" sizes="(max-width:760px) 68vw, 290px" alt="">` : ''}${badge && i === 0 ? '<span class="card-badge">#1 TODAY</span>' : ''}<span class="card-play">${playSvg}</span></div>
+    <div class="card-art">${art ? `<img draggable="false" loading="lazy" decoding="async" width="500" height="313" src="${IMG}w500${art}" srcset="${IMG}w342${art} 342w, ${IMG}w500${art} 500w" sizes="(max-width:760px) 44vw, 290px" alt="">` : ''}${badge && i === 0 ? '<span class="card-badge">#1 TODAY</span>' : ''}<span class="card-play">${playSvg}</span></div>
     <div class="card-shade"><div class="card-title">${esc(titleOf(m))}</div>
     <div class="card-sub">${rating(m)}<span>${yearOf(m)}</span></div></div></a>`;
 }
@@ -113,8 +119,6 @@ function top10Shelf(items) {
   if (!top.length) return '';
   return `<section class="section top10"><div class="section-head"><div><h2>Top 10 Today</h2><p>The biggest titles right now</p></div>
     <div class="section-actions">
-      <button class="shelf-arrow prev" aria-label="Scroll Top 10 Today left">‹</button>
-      <button class="shelf-arrow next" aria-label="Scroll Top 10 Today right">›</button>
       <a class="see-all" href="#/trending">See All →</a>
     </div></div>
     <div class="shelf-wrap"><div class="shelf">${top.map((m, i) => `<a class="top-card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="#${i + 1} ${esc(titleOf(m))}" title="${esc(titleOf(m))}"><span class="top-num" aria-hidden="true">${i + 1}</span><span class="top-art"><img draggable="false" loading="lazy" decoding="async" width="342" height="513" src="${IMG}w342${m.poster_path}" alt=""><span class="card-play">${playSvg}</span></span></a>`).join('')}</div></div></section>`;
@@ -129,8 +133,6 @@ function shelf(title, sub, items, seeAll, badge = false) {
   if (!items.length) return '';
   return `<section class="section"><div class="section-head"><div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>
     <div class="section-actions">
-      <button class="shelf-arrow prev" aria-label="Scroll ${esc(title)} left">‹</button>
-      <button class="shelf-arrow next" aria-label="Scroll ${esc(title)} right">›</button>
       ${seeAll ? `<a class="see-all" href="${seeAll}">See All →</a>` : ''}
     </div></div>
     <div class="shelf-wrap"><div class="shelf">${items.map((m, i) => landscapeCard(m, i, badge)).join('')}</div></div></section>`;
@@ -227,12 +229,12 @@ async function viewHome() {
       .then(([a, b]) => ({ results: [...a.results, ...b.results] })),
     tmdb('/discover/movie', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'primary_release_date.gte': '2018-01-01', 'primary_release_date.lte': today, without_genres: '99' }),
     tmdb('/discover/tv', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'first_air_date.gte': '2015-01-01', 'first_air_date.lte': today, without_genres: '10762,10763,10764,10766,10767' }),
-    tmdb('/discover/movie', { sort_by: 'vote_average.desc', 'vote_count.gte': 5000 })
+    tmdb('/discover/movie', { sort_by: 'vote_average.desc', 'vote_count.gte': 5000, 'primary_release_date.lte': today })
   ]);
   const [popRail, trendRail, seriesRail, topRail] = dedupeRails(
-    curate(popular.results, 300), curate(trending.results, 20),
-    curate(series.results, 300), curate(top.results, 5000));
-  const heroes = curate(trending.results.filter(m => m.backdrop_path), 20).slice(0, 5);
+    curate(popular.results, 300, true), curate(trending.results, 20, true),
+    curate(series.results, 300, true), curate(top.results, 5000, true));
+  const heroes = curate(trending.results.filter(m => m.backdrop_path), 20).slice(0, 4);
   const cont = store.get('zeus_continue_watching_v1', []);
   const watch = store.get('streamverse_watchlist', []);
   app.innerHTML = `
@@ -273,11 +275,8 @@ async function viewHome() {
           <button class="btn btn-glass btn-round" id="hero-plus" aria-label="Add to My List">${inWatchlist(m.id) ? '✓' : '+'}</button>
         </div>
       </div>
-      <div class="hero-nav"><button id="hero-prev" aria-label="Previous">‹</button><button id="hero-next" aria-label="Next">›</button></div>
       <div class="hero-dots">${heroes.map((_, d) => `<i class="${d === i ? 'on' : ''}"></i>`).join('')}</div>`;
     heroEl.querySelector('#hero-plus').onclick = e => { e.currentTarget.textContent = toggleWatchlist(m) ? '✓' : '+'; };
-    heroEl.querySelector('#hero-prev').onclick = () => go(i - 1);
-    heroEl.querySelector('#hero-next').onclick = () => go(i + 1);
   };
   const go = n => { i = (n + heroes.length) % heroes.length; paint(); restart(); };
   let heroPaused = false;
@@ -674,7 +673,7 @@ function viewSettings() {
   document.getElementById('lang-select').onchange = e => {
     setPref('language', e.target.value);
     cache.clear();
-    try { sessionStorage.removeItem('lumora_cache_v3'); } catch (err) {}
+    try { sessionStorage.removeItem('lumora_cache_v4'); } catch (err) {}
     viewSettings();
   };
   const wireSwitch = (id, fn) => { const el = document.getElementById(id);
@@ -698,7 +697,7 @@ function viewSettings() {
   if (cc) cc.onclick = () => { store.set('zeus_continue_watching_v1', []); viewSettings(); };
   document.getElementById('clear-cache').onclick = e => {
     cache.clear();
-    try { sessionStorage.removeItem('lumora_cache_v3'); } catch (err) {}
+    try { sessionStorage.removeItem('lumora_cache_v4'); } catch (err) {}
     e.currentTarget.textContent = 'Cleared ✓';
   };
   const hash = async (email, pw) => { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email + ':' + pw));
