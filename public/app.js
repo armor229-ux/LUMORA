@@ -2485,6 +2485,12 @@ async function router() {
      on the search route itself. */
   const ae = document.activeElement;
   if (ae && ae.closest && ae.closest('#nav') && !(head === 'search' && ae.id === 'nav-search')) ae.blur();
+  /* Minimized by default on EVERY page: after a nav click the pointer
+     still rests over the pill, so :hover alone kept it expanded on the
+     new page. Suppress hover-expand until the pointer leaves the nav
+     once (listener below), then hover works normally again. */
+  const navEl = document.getElementById('nav');
+  if (navEl && head !== 'search') navEl.classList.add('nav-suppress');
   try {
     if (!head) { setActive('home'); await viewHome(); }
     else if (head === 'movies') { setActive('movies'); await viewMovies(a); }
@@ -2523,4 +2529,10 @@ document.addEventListener('click', e => {
   if (href === currentHash) window.scrollTo({ top: 0, behavior: 'instant' }); /* same-page Home click */
 }, true);
 window.addEventListener('hashchange', router);
+/* Pointer left the navbar once after a navigation: hover-expand re-arms. */
+document.addEventListener('pointermove', e => {
+  const navEl = document.getElementById('nav');
+  if (navEl && navEl.classList.contains('nav-suppress') &&
+      !(e.target.closest && e.target.closest('#nav'))) navEl.classList.remove('nav-suppress');
+}, { passive: true });
 router();
