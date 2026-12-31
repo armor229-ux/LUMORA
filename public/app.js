@@ -1,0 +1,1829 @@
+'use strict';
+/* LUMORA clean — TMDB data, Vidora/Vidy playback, local accounts.
+   Logic reused from production; UI rebuilt from zero. */
+const API_KEY = '713e5af0bbfe1f11c6dca936987279ad';
+const API = 'https://api.themoviedb.org/3';
+const IMG = 'https://image.tmdb.org/t/p/';
+const app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const titleOf = m => m.title || m.name || 'Untitled';
+/* Normalize ALL-CAPS TMDB titles to Title Case so cards don't shout
+   beside Title Case neighbours (Chrome audit P1). Acronyms/roman numerals kept. */
+const displayTitle = m => {
+  const t = titleOf(m), letters = t.replace(/[^A-Za-z]/g, '');
+  if (letters.length < 4 || letters.replace(/[^A-Z]/g, '').length / letters.length < 0.8) return t;
+  const keep = new Set(['II','III','IV','VI','VII','VIII','IX','XI','XII','USA','UK','TV','AI','FBI','CIA','NYC','LA']);
+  return t.toLowerCase().replace(/[a-z][a-z']*/g, w => keep.has(w.toUpperCase()) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1));
+};
+/* Synopsis: complete sentence when one fits, else whole-word ending —
+   never mid-word and never dangling mid-phrase ("a letter of…").
+   fitHeroTag then trims word-by-word to the real 2-line box at the
+   current width/font, so CSS line-clamp never cuts a word either
+   (root cause: 140 chars > 2 lines at several widths, Mohamed's Chrome). */
+const SYN_DANGLING = new Set(['a','an','the','of','to','and','or','but','with','in','on','at','for','from','by','his','her','their','its','is','are','was','were','be','as','into','after','before','when','while','who','that','this','it','he','she','they']);
+const trimDangling = words => {
+  const w = [...words];
+  while (w.length > 8 && SYN_DANGLING.has(w[w.length - 1].toLowerCase().replace(/[^a-z']/g, ''))) w.pop();
+  return w;
+};
+const cleanSynopsis = s => {
+  const t = String(s || '').replace(/\s+/g, ' ').trim();
+  if (t.length <= 140) return t;
+  const sentence = t.slice(0, 141).match(/^.{70,140}?[.!?](?=\s|$)/);
+  if (sentence) return sentence[0];
+  const cut = t.slice(0, 140), at = cut.lastIndexOf(' ');
+  let words = trimDangling((at > 90 ? cut.slice(0, at) : cut).replace(/[\s,;:—-]+$/, '').split(' '));
+  /* End on a complete clause, not a dangling purpose phrase
+     ("…secret casino to buy a $1M classic…" -> "…secret casino…"). */
+  const toAt = words.map(w => w.toLowerCase()).lastIndexOf('to');
+  if (toAt > 10 && words.length - toAt <= 7) words = trimDangling(words.slice(0, toAt));
+  return words.join(' ').replace(/[\s,;:—-]+$/, '') + '…';
+};
+function fitHeroTag(tag) {
+  if (!tag) return;
+  const full = (tag.dataset.synopsis || tag.textContent || '').trim();
+  if (!full) return;
+  let words = full.replace(/…$/, '').split(/\s+/).filter(Boolean);
+  let ellipsis = full.endsWith('…');
+  /* Measure unclamped (same frame, no flash): clamp scrollHeight lies
+     at some widths, which is how "classic ca…" reached Mohamed. */
+  tag.style.display = 'block';
+  tag.style.webkitLineClamp = 'unset';
+  const maxH = parseFloat(getComputedStyle(tag).lineHeight) * 2 + 1;
+  for (;;) {
+    words = ellipsis ? trimDangling(words) : words;
+    tag.textContent = words.join(' ').replace(/[\s,;:—-]+$/, '') + (ellipsis ? '…' : '');
+    if (tag.scrollHeight <= maxH || words.length <= 8) break;
+    words.pop(); ellipsis = true;
+  }
+  tag.style.display = '';
+  tag.style.webkitLineClamp = '';
+}
+let heroTagRefitWired = false;
+function wireHeroTagRefit() {
+  if (heroTagRefitWired) return;
+  heroTagRefitWired = true;
+  let t = 0;
+  addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => fitHeroTag(document.querySelector('.hero-tag')), 120); }, { passive: true });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitHeroTag(document.querySelector('.hero-tag')));
+}
+const yearOf = m => (m.release_date || m.first_air_date || '').slice(0, 4);
+const typeOf = m => m.media_type || (m.first_air_date ? 'tv' : 'movie');
+const prefs = () => { try { return JSON.parse(localStorage.getItem('lumora_prefs') || '{}'); } catch (e) { return {}; } };
+const setPref = (k, v) => { const p = prefs(); p[k] = v; try { localStorage.setItem('lumora_prefs', JSON.stringify(p)); } catch (e) {} };
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches || !!prefs().reduceMotion;
+/* Curation: real streaming rows never show unrated / obscure filler.
+   Require a meaningful vote count + a real rating, rank by popularity. */
+const JUNK_GENRES = new Set([10762, 10763, 10764, 10766, 10767]); // Kids/News/Reality/Soap/Talk
+const TODAY = new Date().toISOString().slice(0, 10);
+const released = m => { const d = m.release_date || m.first_air_date || ''; return !d || d <= TODAY; };
+/* Home rails = established titles only: a film released days ago in cinemas
+   as "Popular" with a rating looks fake (Mohamed screenshot 2026-12-31). */
+const ESTABLISHED = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+const established = m => { const d = m.release_date || m.first_air_date || ''; return !d || d <= ESTABLISHED; };
+const curate = (items, minVotes = 50, homeRail = false, allowAnimFamily = false, byRating = false) => (items || [])
+  .filter(m => m && released(m) && (!homeRail || established(m)) && (m.backdrop_path || m.poster_path) && (m.vote_average || 0) > 0
+    && (m.vote_count == null || m.vote_count >= minVotes)
+    && !(m.genre_ids || []).some(g => JUNK_GENRES.has(g))
+    && (allowAnimFamily || !((m.genre_ids || []).includes(16) && (m.genre_ids || []).includes(10751)))) // Animation+Family = kids leakage on general rails
+  .sort((a, b) => byRating
+    ? (b.vote_average || 0) - (a.vote_average || 0) || (b.vote_count || 0) - (a.vote_count || 0)
+    : (b.popularity || 0) - (a.popularity || 0));
+/* No title repeats across a page's rows (Mohamed-approved dedupe fix):
+   each row CLAIMS its titles in display order — Top 10 first, then every
+   shelf/tab gets different titles. Seeded with Continue/My List so personal
+   titles don't reappear in discovery rows. Pools fetch extra TMDB pages so
+   claiming never starves a row. */
+const keyOf = m => typeOf(m) + ':' + m.id;
+const railClaimer = (seed = []) => {
+  const seen = new Set(seed.filter(Boolean).map(keyOf));
+  return (items, limit = 14) => {
+    const out = [];
+    for (const m of items || []) {
+      if (out.length >= limit) break;
+      const k = keyOf(m);
+      if (seen.has(k)) continue;
+      seen.add(k); out.push(m);
+    }
+    return out;
+  };
+};
+const setTitle = t => { document.title = t ? `${t} — Lumora` : 'Lumora — Watch Movies & Series'; };
+/* Hide 0.0 — an unrated title shows no star, never a fake-looking zero. */
+const rating = (m, suffix = '') => (m.vote_average > 0)
+  ? `<span><span class="star">★</span> ${m.vote_average.toFixed(1)}${suffix}</span>` : '';
+const ratingText = m => (m.vote_average > 0) ? ` · ★ ${m.vote_average.toFixed(1)}` : '';
+/* Meta line with each fact once — a year must never render twice
+   ("2021 · 2021" seen in Mohamed's Chrome audit). */
+const metaLine = (m, facts) => rating(m) + [...new Set(facts.map(f => String(f || '').trim()).filter(Boolean))]
+  .map(f => `<span>${esc(f)}</span>`).join('');
+/* Image fade-in: one capture-phase listener covers every card/poster/hero. */
+document.addEventListener('load', e => {
+  if (e.target && e.target.tagName === 'IMG') e.target.classList.add('loaded');
+}, true);
+const GENRES = {28:'Action',12:'Adventure',16:'Animation',35:'Comedy',80:'Crime',99:'Documentary',18:'Drama',10751:'Family',14:'Fantasy',36:'History',27:'Horror',9648:'Mystery',10749:'Romance',878:'Sci-Fi',53:'Thriller',37:'Western',10759:'Action & Adventure',10765:'Sci-Fi & Fantasy',10768:'War & Politics',10762:'Kids',10763:'News',10764:'Reality',10766:'Soap',10767:'Talk'};
+const STUDIOS = [
+  {kind:'network',id:213,name:'Netflix',logo:'/wwemzKWzjKYJFfCeiB57q3r4Bcm.png'},
+  {kind:'network',id:2739,name:'Disney+',logo:'/1edZOYAfoyZyZ3rklNSiUpXX30Q.png'},
+  {kind:'company',id:174,name:'Warner Bros.',logo:'/88GEmsC7FLTZ0761UOF0wWomozW.png'},
+  {kind:'company',id:33,name:'Universal',logo:'/8lvHyhjr8oUKOOy2dKXoALWKdp0.png'},
+  {kind:'company',id:4,name:'Paramount',logo:'/jay6WcMgagAklUt7i9Euwj1pzTF.png'},
+  {kind:'company',id:34,name:'Sony Pictures',logo:'/xAb1o9HrSvKBo9mnXC8fJKDNu00.png'},
+  {kind:'network',id:3186,name:'HBO Max',logo:'/nmU0UMDJB3dRRQSTUqawzF2Od1a.png'},
+  {kind:'network',id:1024,name:'Prime Video',logo:'/w7HfLNm9CWwRmAMU58udl2L7We7.png'},
+  {kind:'network',id:2552,name:'Apple TV+',logo:'/bngHRFi794mnMq34gfVcm9nDxN1.png'}
+];
+
+/* ---------- TMDB with session cache ---------- */
+const cache = new Map();
+async function tmdb(path, params = {}) {
+  const url = new URL(API + path);
+  url.searchParams.set('api_key', API_KEY);
+  if (!params.language) url.searchParams.set('language', prefs().language || 'en-US');
+  for (const [k, v] of Object.entries(params)) if (v != null) url.searchParams.set(k, v);
+  const key = url.toString();
+  if (cache.has(key)) return cache.get(key);
+  try {
+    const hit = JSON.parse(sessionStorage.getItem('lumora_cache_v4') || '{}')[key];
+    if (hit && Date.now() - hit.at < 3e5) { cache.set(key, hit.data); return hit.data; }
+  } catch (e) {}
+  const p = fetch(key, { signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined }).then(r => { if (!r.ok) throw new Error('TMDB ' + r.status); return r.json(); });
+  cache.set(key, p);
+  let data; try { data = await p; } catch (e) { cache.delete(key); throw e; }
+  cache.set(key, data);
+  try {
+    const store = JSON.parse(sessionStorage.getItem('lumora_cache_v4') || '{}');
+    store[key] = { at: Date.now(), data };
+    const keys = Object.keys(store);
+    if (keys.length > 40) keys.slice(0, 20).forEach(k => delete store[k]);
+    sessionStorage.setItem('lumora_cache_v4', JSON.stringify(store));
+  } catch (e) {}
+  return data;
+}
+/* Deeper pools for row claiming: page 1 alone repeats the same hits in
+   every row, so shelves draw from 2–3 pages and claim distinct titles. */
+const tmdbPages = (path, params = {}, pages = 2) =>
+  Promise.all(Array.from({ length: pages }, (_, i) => tmdb(path, { ...params, page: i + 1 }).catch(() => ({ results: [] }))))
+    .then(rs => ({ results: rs.flatMap(r => r.results || []) }));
+
+/* ---------- Local state: watchlist / continue / account / profile ---------- */
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+const inWatchlist = id => store.get('streamverse_watchlist', []).some(m => m.id === id);
+function toggleWatchlist(m) {
+  let list = store.get('streamverse_watchlist', []);
+  if (list.some(x => x.id === m.id)) list = list.filter(x => x.id !== m.id);
+  else list.unshift({ id: m.id, title: titleOf(m), poster_path: m.poster_path, backdrop_path: m.backdrop_path, vote_average: m.vote_average, media_type: typeOf(m), release_date: m.release_date, first_air_date: m.first_air_date });
+  store.set('streamverse_watchlist', list);
+  return inWatchlist(m.id);
+}
+function markContinue(m) {
+  let list = store.get('zeus_continue_watching_v1', []);
+  list = list.filter(x => x.id !== m.id);
+  list.unshift({ id: m.id, title: titleOf(m), poster_path: m.poster_path, backdrop_path: m.backdrop_path, vote_average: m.vote_average, media_type: typeOf(m), genre_ids: m.genre_ids || (m.genres || []).map(g => g.id), original_language: m.original_language, release_date: m.release_date, first_air_date: m.first_air_date, runtime: m.runtime || m.episode_run_time?.[0] || null, at: Date.now() });
+  store.set('zeus_continue_watching_v1', list.slice(0, 20));
+}
+
+/* ---------- Cards ---------- */
+const playSvg = '<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>';
+function landscapeCard(m, i = 0, badge = false) {
+  const art = m.backdrop_path || m.poster_path;
+  return `<a class="card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="${esc(displayTitle(m))}" title="${esc(displayTitle(m))}">
+    <div class="card-art">${art ? `<img draggable="false" loading="lazy" decoding="async" width="500" height="313" src="${IMG}w500${art}" srcset="${IMG}w342${art} 342w, ${IMG}w500${art} 500w" sizes="(max-width:760px) 44vw, 290px" alt="">` : ''}${badge && i === 0 ? '<span class="card-badge">#1 TODAY</span>' : ''}<span class="card-play">${playSvg}</span></div>
+    ${m.progressPct ? `<span class="card-progress" aria-hidden="true"><i style="width:${Math.min(96,Math.max(4,m.progressPct))}%"></i></span>` : ''}<div class="card-shade"><div class="card-title">${esc(displayTitle(m))}</div>
+    <div class="card-sub"><span>${yearOf(m)}</span>${rating(m)}</div></div></a>`;
+}
+function top10Shelf(items, pool = [], seeAll = '#/trending') {
+  const top = items.filter(m => m.poster_path).slice(0, 10);
+  /* Rail dedupe can starve this row to 9 (Chrome audit P0): fill to a real
+     10 from the trending pool, unique by type+id. */
+  const seen = new Set(top.map(m => typeOf(m) + ':' + m.id));
+  for (const m of pool) {
+    if (top.length >= 10) break;
+    const k = typeOf(m) + ':' + m.id;
+    if (m.poster_path && !seen.has(k)) { seen.add(k); top.push(m); }
+  }
+  if (!top.length) return '';
+  return `<section class="section top10"><div class="section-head"><div><h2>Top 10 Today</h2><p>The biggest titles right now</p></div>
+    <div class="section-actions">
+      <a class="see-all" href="${seeAll}">See All →</a>
+    </div></div>
+    <div class="shelf-wrap"><button class="shelf-arrow prev" aria-label="Scroll back">‹</button><button class="shelf-arrow next" aria-label="Scroll forward">›</button><div class="shelf">${top.map((m, i) => `<a class="top-card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="#${i + 1} ${esc(displayTitle(m))}" title="${esc(displayTitle(m))}"><span class="top-num" aria-hidden="true">${i + 1}</span><span class="top-art"><img draggable="false" loading="lazy" decoding="async" width="342" height="513" src="${IMG}w342${m.poster_path}" alt=""><span class="card-play">${playSvg}</span></span><span class="top-meta"><b>${esc(displayTitle(m))}</b><small>${yearOf(m)}${ratingText(m)}</small></span></a>`).join('')}</div></div></section>`;
+}
+function posterCard(m) {
+  return `<a class="poster-card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="${esc(displayTitle(m))}" title="${esc(displayTitle(m))}">
+    <div class="art">${m.poster_path ? `<img draggable="false" loading="lazy" decoding="async" width="342" height="513" src="${IMG}w342${m.poster_path}" alt="">` : ''}</div>
+    <div class="info"><div class="t">${esc(displayTitle(m))}</div>
+    <div class="s">${yearOf(m)}${ratingText(m)}</div></div></a>`;
+}
+function shelf(title, sub, items, seeAll, badge = false) {
+  if (!items.length) return '';
+  return `<section class="section"><div class="section-head"><div><h2>${esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>
+    <div class="section-actions">
+      ${seeAll ? `<a class="see-all" href="${seeAll}">See All →</a>` : ''}
+    </div></div>
+    <div class="shelf-wrap"><button class="shelf-arrow prev" aria-label="Scroll back">‹</button><button class="shelf-arrow next" aria-label="Scroll forward">›</button><div class="shelf">${items.map((m, i) => landscapeCard(m, i, badge)).join('')}</div></div></section>`;
+}
+function wireDrag(el) {
+  if (!el || el.dataset.dragWired) return;
+  el.dataset.dragWired = '1';
+  let down = false, startX = 0, startL = 0, moved = false, lastX = 0, lastT = 0, vel = 0, raf = 0, pid = null, suppressClick = false;
+  el.addEventListener('dragstart', e => e.preventDefault());
+  el.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    cancelAnimationFrame(raf);
+    down = true; moved = false; vel = 0; pid = e.pointerId;
+    startX = lastX = e.clientX; startL = el.scrollLeft; lastT = performance.now();
+    /* Do NOT capture here: pointer capture retargets the following click to
+       this container, so studio buttons / cards never receive it. Capture
+       only once a real drag starts (below). */
+  });
+  el.addEventListener('pointermove', e => {
+    if (!down || e.pointerId !== pid) return;
+    const dx = e.clientX - startX;
+    if (Math.abs(dx) > 6 && !moved) {
+      moved = true; el.classList.add('dragging');
+      try { el.setPointerCapture(pid); } catch (err) {}
+    }
+    if (!moved) return;
+    e.preventDefault();
+    el.scrollLeft = startL - dx;
+    const now = performance.now(), dt = Math.max(1, now - lastT);
+    vel = (lastX - e.clientX) / dt; lastX = e.clientX; lastT = now;
+  });
+  const up = e => {
+    if (!down || (e && e.pointerId !== pid)) return;
+    down = false; pid = null; el.classList.remove('dragging');
+    if (moved) {
+      suppressClick = true;                          // swallow only the click this drag produces
+      setTimeout(() => { suppressClick = false; }, 350);
+      if (!reducedMotion() && Math.abs(vel) > 0.05) {   // momentum glide
+        let v = vel * 16;
+        const glide = () => { el.scrollLeft += v; v *= 0.94; if (Math.abs(v) > 0.4) raf = requestAnimationFrame(glide); };
+        raf = requestAnimationFrame(glide);
+      }
+    }
+    moved = false;
+  };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('click', e => { if (suppressClick) { e.preventDefault(); e.stopPropagation(); suppressClick = false; } }, true);
+}
+function wireShelves(root = document) {
+  root.querySelectorAll('.section').forEach(sec => {
+    const el = sec.querySelector('.shelf');
+    if (!el) return;
+    wireDrag(el);
+    const step = () => el.clientWidth * 0.85;
+    const prev = sec.querySelector('.shelf-arrow.prev'), next = sec.querySelector('.shelf-arrow.next');
+    if (prev) prev.onclick = () => el.scrollBy({ left: -step(), behavior: reducedMotion() ? 'auto' : 'smooth' });
+    if (next) next.onclick = () => el.scrollBy({ left: step(), behavior: reducedMotion() ? 'auto' : 'smooth' });
+  });
+  root.querySelectorAll('.cast').forEach(wireDrag); /* studio row is a fixed grid, never scrolls/drags */
+  /* Gentle reveal as sections enter — transform/opacity only, once. */
+  const targets = root.querySelectorAll('.section,.studio');
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(entries => entries.forEach(en => {
+      if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); }
+    }), { rootMargin: '0px 0px -6% 0px', threshold: 0.04 });
+    targets.forEach(t => { if (reducedMotion()) { t.classList.add('in'); } else { t.classList.add('reveal'); io.observe(t); } });
+  }
+}
+const skelCards = `<div class="skel-card" aria-hidden="true"><div class="skeleton skel-card-art"></div>
+  <div class="skel-card-shade"><span class="skeleton skel-t"></span><span class="skeleton skel-t short"></span>
+  <span class="skel-card-sub"><span class="skeleton skel-dot"></span><span class="skeleton skel-s"></span></span></div></div>`.repeat(6);
+const skelPoster = `<div class="skel-poster" aria-hidden="true"><div class="skeleton skel-art"></div>
+  <div class="skel-info"><span class="skeleton skel-t"></span><span class="skeleton skel-t short"></span>
+  <span class="skeleton skel-s"></span></div></div>`;
+const skelPosters = n => skelPoster.repeat(n);
+const loading = `<section class="hero" aria-busy="true"><div class="hero-shade"></div><div class="hero-body">
+  <span class="skeleton skel-pill"></span><span class="skeleton skel-title"></span>
+  <span class="skeleton skel-line"></span><span class="skeleton skel-line short"></span>
+  <span class="skeleton skel-actions"></span></div></section>
+  <div class="studio" style="min-height:118px" aria-hidden="true"></div>
+  <section class="section" aria-hidden="true"><div class="section-head"><div><span class="skeleton skel-head"></span></div></div>
+  <div class="shelf">${skelCards}</div></section>`;
+const fail = e => `<div class="empty"><h2>Something went wrong</h2><p>${esc(e.message)}</p><p style="margin-top:16px"><button class="btn btn-primary" onclick="location.reload()">Retry</button></p></div>`;
+
+/* ---------- Hero (shared: Home / Anime / K-Drama) ---------- */
+let heroTimer = null;
+function wireHero(heroes, eyebrow) {
+  const heroEl = document.getElementById('hero');
+  if (!heroEl || !heroes.length) return;
+  let i = 0;
+  const paint = () => {
+    const m = heroes[i];
+    const words = titleOf(m).split(/\s+/).filter(Boolean);
+    const t = words.length > 1 ? `${esc(words[0])}<br><span class="accent">${esc(words.slice(1).join(' '))}</span>` : esc(titleOf(m));
+    /* Long titles step down so every hero keeps the same height/bottom
+       alignment (Anime 3-line title made its hero 790px vs Home 766px). */
+    const longTitle = titleOf(m).length > 17 || words.slice(1).join(' ').length > 13;
+    const genres = (m.genre_ids || []).slice(0, 3).map(g => GENRES[g]).filter(Boolean).join(' • ');
+    heroEl.innerHTML = `
+      <div class="hero-art hero-fade"><img fetchpriority="high" src="${IMG}w1280${m.backdrop_path}" srcset="${IMG}w780${m.backdrop_path} 780w, ${IMG}w1280${m.backdrop_path} 1280w" sizes="100vw" alt=""></div>
+      <div class="hero-shade"></div>
+      <div class="hero-body">
+        <span class="pill eyebrow">✦ ${esc(eyebrow)}</span>
+        <h1${longTitle ? ' class="long"' : ''}>${t}</h1>
+        <p class="hero-tag" data-synopsis="${esc(cleanSynopsis(m.overview))}">${esc(cleanSynopsis(m.overview))}</p>
+        <div class="meta">${metaLine(m, [yearOf(m), genres])}</div>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#/watch/${typeOf(m)}/${m.id}">${playSvg} Watch Now</a>
+          <a class="btn btn-glass" href="#/title/${typeOf(m)}/${m.id}">More Info</a>
+          <button class="btn btn-glass btn-round" id="hero-plus" aria-label="Add to My List">${inWatchlist(m.id) ? '✓' : '+'}</button>
+        </div>
+      </div>
+      <div class="hero-dots" role="group" aria-label="Featured titles">${heroes.map((h, d) => `<button type="button" class="hero-dot${d === i ? ' on' : ''}" data-hero-dot="${d}" aria-label="Show featured title ${d + 1}: ${esc(displayTitle(h))}"${d === i ? ' aria-current="true"' : ''}></button>`).join('')}</div>`;
+    fitHeroTag(heroEl.querySelector('.hero-tag'));
+    wireHeroTagRefit();
+    heroEl.querySelectorAll('[data-hero-dot]').forEach(b => b.onclick = () => go(+b.dataset.heroDot, true));
+    heroEl.querySelector('#hero-plus').onclick = e => { e.currentTarget.textContent = toggleWatchlist(m) ? '✓' : '+'; };
+  };
+  /* Pause reasons are a SET: pointer leaving must not clear focus pause
+     (and vice versa) — one shared boolean was why hover pause failed in
+     Mohamed's Chrome. Dot click also holds rotation for 20s. */
+  const pauseReasons = new Set();
+  let manualHoldUntil = 0;
+  const go = (n, manual = false) => {
+    i = (n + heroes.length) % heroes.length;
+    if (manual) manualHoldUntil = Date.now() + 20000;
+    paint(); restart();
+  };
+  const restart = () => { clearInterval(heroTimer); if (reducedMotion() || prefs().heroRotate === false) return;
+    heroTimer = setInterval(() => {
+      if (pauseReasons.size || Date.now() < manualHoldUntil) return;
+      if (window.scrollY > 80 || document.hidden) return;
+      if (!['', '#/', '#/anime', '#/kdrama'].includes(location.hash)) return;
+      if (!heroEl.isConnected) { clearInterval(heroTimer); return; }
+      go(i + 1);
+    }, 6500); };
+  heroEl.addEventListener('pointerenter', () => pauseReasons.add('pointer'));
+  heroEl.addEventListener('pointerleave', () => pauseReasons.delete('pointer'));
+  heroEl.addEventListener('focusin', () => pauseReasons.add('focus'));
+  heroEl.addEventListener('focusout', e => {
+    if (!heroEl.contains(e.relatedTarget)) pauseReasons.delete('focus');
+  });
+  paint(); restart();
+  heroes.slice(1).forEach(m => { const im = new Image(); im.src = `${IMG}w1280${m.backdrop_path}`; });
+}
+const studioPanel = () => `
+    <section class="studio" aria-label="Studio Network">
+      <div class="studio-copy"><div><div class="studio-eyebrow">✦ Lumora Original Network</div><h2>Studio <em>Network</em></h2><p>The world’s great studios — one luminous home for cinema.</p></div><span class="studio-badge">9 Studios</span></div>
+      <div class="studio-panel"><div class="studio-logos">${STUDIOS.map(s => `<button class="studio-tile" data-studio="${s.kind}:${s.id}:${esc(s.name)}" data-name="${esc(s.name)}" title="${esc(s.name)}" aria-label="${esc(s.name)} — hover to preview" aria-haspopup="true" aria-expanded="false"><img draggable="false" loading="lazy" src="${s.name==='Warner Bros.'?'warner-bros.svg':`${IMG}original${s.logo}`}" alt="${esc(s.name)}"></button>`).join('')}</div></div>
+    </section>`;
+/* Studio hover peek (Mohamed chose A hover-only 2026-12-31): hover a tile
+   ~300ms -> movies popup, no click/tap needed on desktop. Mobile tap opens
+   the same popup as a bottom sheet. Popup movies link to title pages. */
+let studioPop = null, studioPopTile = null, studioShowT = 0, studioHideT = 0, studioSeq = 0, studioOpenScrollY = 0, studioEscTile = null;
+const studioCache = new Map();
+function studioData(tile) {
+  const key = tile.dataset.studio;
+  if (!studioCache.has(key)) {
+    const [kind, id] = key.split(':'); const isNetwork = kind === 'network';
+    studioCache.set(key, (isNetwork
+      ? tmdb('/discover/tv', { page: 1, with_networks: id, sort_by: 'popularity.desc', 'vote_count.gte': 100, without_genres: '10762,10763,10764,10766,10767' })
+      : tmdb('/discover/movie', { page: 1, with_companies: id, sort_by: 'popularity.desc', 'vote_count.gte': 50 }))
+      .then(data => curate(data.results, isNetwork ? 100 : 50).filter(m => m.poster_path).slice(0, 4))
+      .catch(e => { studioCache.delete(key); throw e; }));
+  }
+  return studioCache.get(key);
+}
+function closeStudioPop(returnFocus = false) {
+  clearTimeout(studioShowT); clearTimeout(studioHideT); studioSeq++;
+  const tile = studioPopTile;
+  if (studioPopTile) studioPopTile.setAttribute('aria-expanded', 'false');
+  studioPopTile = null;
+  if (studioPop) {
+    const el = studioPop; studioPop = null;
+    if (reducedMotion() || el.classList.contains('sheet')) el.remove();
+    else { el.classList.add('closing'); el.style.pointerEvents = 'none';
+      setTimeout(() => el.remove(), 95); }
+  }
+  document.querySelector('.studio-scrim')?.remove();
+  if (returnFocus && tile) { studioEscTile = tile; tile.focus({ preventScroll: true }); }
+}
+function positionStudioPop(tile) {
+  if (!studioPop || studioPop.classList.contains('sheet')) return;
+  const r = tile.getBoundingClientRect(), w = studioPop.offsetWidth, h = studioPop.offsetHeight;
+  const left = Math.max(12, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 12));
+  /* Anchored under the tile so it never covers the Studio heading;
+     flips above only when below truly cannot fit in the viewport. */
+  let top = r.bottom + 12, below = true;
+  if (top + h > innerHeight - 12 && r.top - h - 12 >= 12) { top = r.top - h - 12; below = false; }
+  top = Math.max(12, Math.min(top, innerHeight - h - 12));
+  studioPop.style.left = left + 'px'; studioPop.style.top = top + 'px';
+  studioPop.classList.toggle('below', below);
+  studioPop.style.setProperty('--arrow-x', Math.max(28, Math.min(r.left + r.width / 2 - left, w - 28)) + 'px');
+}
+async function showStudioPop(tile, sheet) {
+  const [kind, id, name] = tile.dataset.studio.split(':');
+  const seq = ++studioSeq;
+  const switching = !!(studioPop && !sheet && !studioPop.classList.contains('sheet'));
+  if (studioPopTile && studioPopTile !== tile) studioPopTile.setAttribute('aria-expanded', 'false');
+  if (!switching) closeStudioPop(), studioSeq = seq;
+  studioPopTile = tile; tile.setAttribute('aria-expanded', 'true');
+  studioOpenScrollY = scrollY;
+  const isNetwork = kind === 'network';
+  if (sheet && !document.querySelector('.studio-scrim')) {
+    const scrim = document.createElement('div'); scrim.className = 'studio-scrim';
+    scrim.onclick = () => closeStudioPop(); document.body.appendChild(scrim);
+  }
+  if (!studioPop) {
+    studioPop = document.createElement('div');
+    studioPop.id = 'studio-pop';
+    document.body.appendChild(studioPop);
+    studioPop.addEventListener('pointerenter', () => clearTimeout(studioHideT));
+    studioPop.addEventListener('pointerleave', scheduleStudioHide);
+    studioPop.addEventListener('focusin', () => clearTimeout(studioHideT));
+    studioPop.addEventListener('focusout', e => {
+      if (!studioPop.contains(e.relatedTarget) && e.relatedTarget !== studioPopTile) scheduleStudioHide();
+    });
+  }
+  studioPop.className = 'studio-pop' + (sheet ? ' sheet' : '') + (switching ? ' switching' : '');
+  studioPop.setAttribute('role', 'dialog');
+  studioPop.setAttribute('aria-label', name + (isNetwork ? ' series' : ' movies'));
+  tile.setAttribute('aria-controls', 'studio-pop');
+  const head = `<div class="studio-pop-head"><b>${esc(name)}</b><span>${isNetwork ? 'Top series' : 'Biggest titles'}</span>${sheet ? '<button class="studio-pop-x" aria-label="Close">✕</button>' : ''}</div>`;
+  if (switching) {
+    /* Keep old titles visible while new ones load — no skeleton flash/flicker */
+    const oldHead = studioPop.querySelector('.studio-pop-head');
+    if (oldHead) oldHead.outerHTML = head; else studioPop.insertAdjacentHTML('afterbegin', head);
+    studioPop.querySelector('.studio-pop-grid')?.classList.add('loading');
+  } else {
+    studioPop.innerHTML = head + `<div class="studio-pop-grid">${'<div class="studio-pop-skel"></div>'.repeat(4)}</div>`;
+  }
+  studioPop.querySelector('.studio-pop-x')?.addEventListener('click', () => closeStudioPop());
+  if (!sheet) {
+    positionStudioPop(tile);
+    requestAnimationFrame(() => { if (studioPopTile === tile) positionStudioPop(tile); });
+  }
+  try {
+    const items = await studioData(tile);
+    if (seq !== studioSeq || !studioPop || studioPopTile !== tile) return;
+    const grid = studioPop.querySelector('.studio-pop-grid');
+    grid.classList.remove('loading');
+    grid.innerHTML = items.length ? items.map(m => `
+      <a class="studio-pop-movie" href="#/title/${isNetwork ? 'tv' : 'movie'}/${m.id}" aria-label="${esc(displayTitle(m))}">
+        <span class="studio-pop-art"><img decoding="async" width="342" height="513" src="${IMG}w342${m.poster_path}" alt=""><span class="card-play">${playSvg}</span></span>
+        <b>${esc(displayTitle(m))}</b><small>${rating(m)}<span>${yearOf(m)}</span></small></a>`).join('')
+      : '<p class="studio-pop-empty">Nothing to show yet.</p>';
+    grid.querySelectorAll('a').forEach(a => a.addEventListener('click', () => closeStudioPop()));
+    if (!sheet) positionStudioPop(tile);
+  } catch (e) {
+    if (seq === studioSeq && studioPop) studioPop.querySelector('.studio-pop-grid').innerHTML = '<p class="studio-pop-empty">Could not load titles.</p>';
+  }
+}
+function scheduleStudioHide() {
+  clearTimeout(studioHideT);
+  studioHideT = setTimeout(() => closeStudioPop(), 100); /* short grace to cross tile->popup gap */
+}
+function wireStudio() {
+  const hoverable = matchMedia('(hover:hover) and (pointer:fine)').matches;
+  document.querySelectorAll('[data-studio]').forEach(b => {
+    if (hoverable) {
+      b.addEventListener('pointerenter', () => {
+        if (studioEscTile === b) return;
+        clearTimeout(studioHideT); clearTimeout(studioShowT);
+        studioData(b).catch(() => {}); /* prefetch during intent delay */
+        if (studioPopTile === b && studioPop) return;
+        /* Intent: 80ms first open (scroll pass-over never triggers),
+           30ms when switching tiles with popup already open. */
+        studioShowT = setTimeout(() => showStudioPop(b, false), studioPop ? 30 : 80);
+      });
+      b.addEventListener('pointerleave', () => { if (studioEscTile === b) studioEscTile = null; clearTimeout(studioShowT); scheduleStudioHide(); });
+      b.addEventListener('focus', () => { if (studioEscTile === b) return; clearTimeout(studioHideT); clearTimeout(studioShowT);
+        studioData(b).catch(() => {});
+        studioShowT = setTimeout(() => showStudioPop(b, false), 80); });
+      b.addEventListener('blur', e => {
+        if (studioPop && studioPop.contains(e.relatedTarget)) return;
+        scheduleStudioHide();
+      });
+      b.addEventListener('click', e => { e.preventDefault(); studioEscTile = null; clearTimeout(studioShowT);
+        if (studioPopTile === b && studioPop) closeStudioPop(); else showStudioPop(b, false); });
+    } else {
+      b.addEventListener('click', () => showStudioPop(b, true));
+    }
+  });
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && studioPop) closeStudioPop(true); });
+let studioScrollRaf = 0;
+addEventListener('scroll', () => {
+  if (!studioPop || studioPop.classList.contains('sheet') || !studioPopTile) return;
+  if (Math.abs(scrollY - studioOpenScrollY) > 56) { closeStudioPop(); return; }
+  if (!studioScrollRaf) studioScrollRaf = requestAnimationFrame(() => {
+    studioScrollRaf = 0;
+    if (studioPop && studioPopTile) positionStudioPop(studioPopTile);
+  });
+}, { passive: true });
+addEventListener('resize', () => { if (studioPop && studioPopTile) positionStudioPop(studioPopTile); }, { passive: true });
+addEventListener('hashchange', () => closeStudioPop());
+/* Anime & Animation tabbed shelf: Anime | Cartoon | Family (real TMDB) */
+function animShelf(id, anime, cartoon, family) {
+  const tabs = [['Anime', anime], ['Cartoon', cartoon], ['Family', family]].filter(([, v]) => v.length);
+  if (!tabs.length) return '';
+  return `<section class="section" id="${id}"><div class="section-head"><div><h2>Anime &amp; Animation</h2><p>Japanese anime, cartoons and family favourites</p></div>
+    <div class="section-actions"><div class="tabs" role="tablist" aria-label="Animation type">${tabs.map(([n], i) => `<button type="button" role="tab" class="tab-btn${i === 0 ? ' active' : ''}" data-anim-tab="${i}" aria-selected="${i === 0}">${n}</button>`).join('')}</div>
+    <a class="see-all" href="#/anime">See All →</a></div></div>
+    <div class="shelf-wrap"><button class="shelf-arrow prev" aria-label="Scroll back">‹</button><button class="shelf-arrow next" aria-label="Scroll forward">›</button><div class="shelf" data-anim-shelf>${tabs[0][1].map((m, i) => landscapeCard(m, i)).join('')}</div></div></section>`;
+}
+function wireAnimShelf(id, anime, cartoon, family) {
+  const root = document.getElementById(id);
+  if (!root) return;
+  const sets = [anime, cartoon, family].filter(v => v.length);
+  root.querySelectorAll('[data-anim-tab]').forEach(b => b.onclick = () => {
+    root.querySelectorAll('[data-anim-tab]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-selected', String(x === b)); });
+    const sh = root.querySelector('[data-anim-shelf]');
+    sh.innerHTML = sets[+b.dataset.animTab].map((m, i) => landscapeCard(m, i)).join('');
+    sh.scrollLeft = 0;
+  });
+}
+const moodSection = () => `<section class="section mood"><div class="section-head"><div><h2>Browse by Mood</h2><p>Pick a feeling, we will do the rest</p></div></div>
+  <div class="mood-chips">${[['Feel-Good', 'comedy'], ['Adrenaline', 'action'], ['Cozy Night', 'romance'], ['Mind-Bending', 'sci-fi'], ['Dark &amp; Gritty', 'crime'], ['Family Time', 'family'], ['True Stories', 'documentary'], ['Scary', 'horror']].map(([n, slug]) => `<a class="mood-chip" href="#/categories/${slug}">${n}</a>`).join('')}</div></section>`;
+const genreChips = pairs => `<section class="section mood"><div class="section-head"><div><h2>Browse by Genre</h2><p>Jump straight to what you love</p></div></div>
+  <div class="mood-chips">${pairs.map(([n, slug]) => `<a class="mood-chip" href="#/categories/${slug}">${n}</a>`).join('')}</div></section>`;
+
+/* ---------- Home ---------- */
+async function viewHome() {
+  setTitle('');
+  const today = new Date().toISOString().slice(0, 10);
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  app.innerHTML = loading;
+  const cont0 = store.get('zeus_continue_watching_v1', []);
+  const watch0 = store.get('streamverse_watchlist', []);
+  const [trending, popular, series, top, anime, cartoon, family, newMovies, newSeries, kdrama, gems, because] = await Promise.all([
+    tmdbPages('/trending/all/week', {}, 3),
+    tmdbPages('/discover/movie', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'primary_release_date.gte': '2018-01-01', 'primary_release_date.lte': today, without_genres: '99' }),
+    tmdb('/discover/tv', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'first_air_date.gte': '2015-01-01', 'first_air_date.lte': today, without_genres: '10762,10763,10764,10766,10767' }),
+    tmdb('/discover/movie', { sort_by: 'vote_average.desc', 'vote_count.gte': 5000, 'primary_release_date.lte': today }),
+    tmdb('/discover/tv', { sort_by: 'popularity.desc', with_genres: 16, with_original_language: 'ja', 'vote_count.gte': 100 }),
+    tmdb('/discover/tv', { sort_by: 'popularity.desc', with_genres: 16, without_genres: '10762', with_original_language: 'en', 'vote_count.gte': 100 }),
+    tmdb('/discover/movie', { sort_by: 'popularity.desc', with_genres: '16,10751', 'vote_count.gte': 200 }),
+    tmdb('/discover/movie', { sort_by: 'popularity.desc', 'primary_release_date.gte': weekAgo, 'primary_release_date.lte': today, 'vote_count.gte': 10 }),
+    tmdb('/discover/tv', { sort_by: 'popularity.desc', 'air_date.gte': weekAgo, 'air_date.lte': today, 'vote_count.gte': 50, without_genres: '10762,10763,10764,10766,10767' }),
+    tmdb('/discover/tv', { sort_by: 'popularity.desc', with_original_language: 'ko', with_origin_country: 'KR', 'vote_count.gte': 100, without_genres: '10762,10763,10764,10766,10767' }),
+    tmdbPages('/discover/movie', { sort_by: 'vote_average.desc', 'vote_count.gte': 800, 'vote_average.gte': 7.8, 'primary_release_date.lte': today }),
+    cont0.length ? tmdb(`/${cont0[0].media_type === 'tv' ? 'tv' : 'movie'}/${cont0[0].id}/recommendations`).catch(() => ({ results: [] })) : Promise.resolve({ results: [] })
+  ]);
+  /* Claim in display order; personal rows seed the claimer so a Continue /
+     My List title never repeats in a discovery row (Dune was in 4 rows). */
+  const cont = cont0;
+  const contKeys = new Set(cont.map(keyOf));
+  const watch = watch0.filter(m => !contKeys.has(keyOf(m)));
+  const claim = railClaimer([...cont, ...watch]);
+  const trendPool = curate(trending.results, 20, true);
+  const top10Rail = claim(trendPool.filter(m => m.poster_path), 10);
+  const popRail = claim(curate(popular.results, 300, true));
+  const animeRail = claim(curate(anime.results, 100, false, true));
+  const cartoonRail = claim(curate(cartoon.results, 100, false, true));
+  const familyRail = claim(curate(family.results, 200, false, true));
+  const seriesRail = claim(curate(series.results, 300, true));
+  const newRail = claim(curate([...newMovies.results, ...newSeries.results.map(m => ({ ...m, media_type: 'tv' }))], 10));
+  const kdramaRail = claim(curate(kdrama.results, 100, true));
+  const becauseRail = claim(curate((because.results || []).map(m => ({ ...m, media_type: cont0[0]?.media_type })), 20));
+  const topRail = claim(curate(top.results, 5000, true, false, true));
+  const gemsRail = claim(curate(gems.results, 800, true, false, true));
+  const heroes = curate(trending.results.filter(m => m.backdrop_path), 20).slice(0, 4);
+  /* Big-company order (Mohamed approved): personal first, then social
+     proof, then worldwide-demand rails. Studio panel stays after hero. */
+  app.innerHTML = `
+    <section class="hero" id="hero"></section>
+    ${studioPanel()}
+    ${cont.length ? shelf('Continue Watching', 'Pick up where you left off', cont) : ''}
+    ${top10Shelf(top10Rail)}
+    ${shelf('Popular Movies', 'Most watched this week', popRail, '#/movies/popular', true)}
+    ${animShelf('home-anim', animeRail, cartoonRail, familyRail)}
+    ${shelf('Popular Series', 'Binge-worthy shows', seriesRail, '#/series/popular')}
+    ${shelf('New This Week', 'Fresh releases and new episodes', newRail, '#/trending')}
+    ${shelf('K-Drama & International', 'Korean dramas the world is watching', kdramaRail, '#/kdrama')}
+    ${becauseRail.length && cont.length ? shelf(`Because You Watched ${displayTitle(cont[0])}`, 'More like your last watch', becauseRail) : ''}
+    ${moodSection()}
+    ${watch.length ? shelf('My List', 'Saved by you', watch) : ''}
+    ${shelf('Top Rated', 'The all-time greats', topRail, '#/movies/top-rated')}
+    ${shelf('Hidden Gems', 'Loved by critics, missed by many', gemsRail, '#/movies/top-rated')}`;
+  wireStudio();
+  wireAnimShelf('home-anim', animeRail, cartoonRail, familyRail);
+  wireShelves();
+  wireHero(heroes, 'Trending Now');
+}
+
+/* ---------- Anime page (whole page, only anime/animation) ---------- */
+async function viewAnime() {
+  setTitle('Anime');
+  const today = new Date().toISOString().slice(0, 10);
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  app.innerHTML = loading;
+  const base = { with_genres: 16, with_original_language: 'ja' };
+  const [trending, cartoon, family, newEps, shonen, movies, greats] = await Promise.all([
+    tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 200, 'first_air_date.gte': '2008-01-01' }, 3),
+    tmdbPages('/discover/tv', { sort_by: 'popularity.desc', with_genres: 16, without_genres: '10762', with_original_language: 'en', 'vote_count.gte': 100 }),
+    tmdbPages('/discover/movie', { sort_by: 'popularity.desc', with_genres: '16,10751', 'vote_count.gte': 200 }),
+    tmdb('/discover/tv', { ...base, sort_by: 'popularity.desc', 'air_date.gte': weekAgo, 'air_date.lte': today, 'vote_count.gte': 20 }),
+    tmdbPages('/discover/tv', { sort_by: 'popularity.desc', with_genres: '16,10759', with_original_language: 'ja', 'vote_count.gte': 100 }),
+    tmdb('/discover/movie', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 100 }),
+    tmdb('/discover/tv', { ...base, sort_by: 'vote_average.desc', 'vote_count.gte': 500 })
+  ]);
+  const cont = store.get('zeus_continue_watching_v1', [])
+    .filter(m => (m.genre_ids || []).includes(16) || m.original_language === 'ja');
+  const contKeys = new Set(cont.map(keyOf));
+  const watch = store.get('streamverse_watchlist', [])
+    .filter(m => ((m.genre_ids || []).includes(16) || m.original_language === 'ja') && !contKeys.has(keyOf(m)));
+  /* Top 10, Trending and the Anime tab were the identical 10 titles shown
+     3 times — each now claims a different set from the deeper pool. */
+  const contShown = cont.length >= 3 ? cont : []; /* 1-2 cards = vast empty row; hide honestly */
+  const claim = railClaimer([...contShown, ...watch]);
+  const trendPool = curate(trending.results, 100, false, true);
+  const top10Rail = claim(trendPool.filter(m => m.poster_path), 10);
+  const trendRail = claim(trendPool);
+  const animeTabRail = claim(trendPool);
+  const cartoonRail = claim(curate(cartoon.results, 100, false, true));
+  const familyRail = claim(curate(family.results, 200, false, true));
+  const newRail = claim(curate(newEps.results, 20, false, true));
+  const shonenRail = claim(curate(shonen.results, 100, false, true)
+    .filter(m => (m.genre_ids || []).includes(16) && (m.genre_ids || []).includes(10759)));
+  const movieRail = claim(curate(movies.results, 100, false, true));
+  const greatRail = claim(curate(greats.results, 500, false, true, true));
+  const heroes = curate(trending.results.filter(m => m.backdrop_path), 100, false, true).slice(0, 4);
+  app.innerHTML = `
+    <section class="hero" id="hero"></section>
+    ${contShown.length ? shelf('Continue Watching', 'Pick up where you left off', contShown) : ''}
+    ${top10Shelf(top10Rail, [], '#/anime/trending')}
+    ${shelf('Trending Anime', 'What anime fans are watching now', trendRail, '#/anime/trending')}
+    ${animShelf('anime-anim', animeTabRail, cartoonRail, familyRail)}
+    ${shelf('New Episodes This Week', 'Fresh episodes, just aired', newRail, '#/anime/new')}
+    ${shelf('Action & Shonen', 'Big battles, bigger heart', shonenRail, '#/anime/shonen')}
+    ${shelf('Anime Movies', 'Feature-length anime cinema', movieRail, '#/anime/movies')}
+    ${watch.length ? shelf('My List', 'Saved by you', watch) : ''}
+    ${shelf('All-Time Greats', 'The highest-rated anime ever', greatRail, '#/anime/greats')}
+    ${genreChips([['Animation', 'animation'], ['Action', 'action'], ['Adventure', 'adventure'], ['Fantasy', 'fantasy'], ['Sci-Fi', 'sci-fi'], ['Comedy', 'comedy'], ['Drama', 'drama'], ['Family', 'family']])}`;
+  wireAnimShelf('anime-anim', animeTabRail, cartoonRail, familyRail);
+  wireShelves();
+  wireHero(heroes, 'Anime');
+}
+const viewAnimeGrid = (kind = 'trending') => {
+  const today = new Date().toISOString().slice(0, 10);
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const conf = {
+    trending: ['Trending Anime', 'What anime fans are watching now', p => tmdb('/discover/tv', { page: p, sort_by: 'popularity.desc', with_genres: 16, with_original_language: 'ja', 'vote_count.gte': 50 })],
+    new: ['New Episodes This Week', 'Fresh anime episodes, just aired', p => tmdb('/discover/tv', { page: p, sort_by: 'popularity.desc', with_genres: 16, with_original_language: 'ja', 'air_date.gte': weekAgo, 'air_date.lte': today, 'vote_count.gte': 10 })],
+    shonen: ['Action & Shonen', 'Big battles, bigger heart', p => tmdb('/discover/tv', { page: p, sort_by: 'popularity.desc', with_genres: '16,10759', with_original_language: 'ja', 'vote_count.gte': 50 })],
+    movies: ['Anime Movies', 'Feature-length anime cinema', p => tmdb('/discover/movie', { page: p, sort_by: 'popularity.desc', with_genres: 16, with_original_language: 'ja', 'vote_count.gte': 50 })],
+    greats: ['All-Time Great Anime', 'The highest-rated anime ever', p => tmdb('/discover/tv', { page: p, sort_by: 'vote_average.desc', with_genres: 16, with_original_language: 'ja', 'vote_count.gte': 300 })]
+  }[kind] || null;
+  if (!conf) return viewAnime();
+  return gridPage({ heading: conf[0], lede: conf[1], minVotes: 0, fetcher: conf[2] });
+};
+
+/* ---------- K-Drama page (whole page, only Korean drama) ---------- */
+async function viewKdrama() {
+  setTitle('K-Drama');
+  const today = new Date().toISOString().slice(0, 10);
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  app.innerHTML = loading;
+  const base = { with_original_language: 'ko', with_origin_country: 'KR', without_genres: '10762,10763,10764,10766,10767' };
+  /* TMDB TV has NO Romance genre — with_genres:18 is just Drama, which put
+     Squid Game in "Romance". Romance = keyword 9840 + Drama, excluding
+     Action & Adventure / Mystery / Crime so thrillers can't leak in. */
+  const romanceQ = { ...base, sort_by: 'popularity.desc', with_genres: 18, with_keywords: 9840, without_genres: '10762,10763,10764,10766,10767,10759,9648,80', 'vote_count.gte': 50 };
+  const [trending, romance, newWeek, thriller, comedy, greats] = await Promise.all([
+    tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 100 }, 3),
+    tmdbPages('/discover/tv', romanceQ),
+    tmdb('/discover/tv', { ...base, sort_by: 'popularity.desc', 'air_date.gte': new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10), 'air_date.lte': today, 'vote_count.gte': 5 }),
+    tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', with_genres: '9648|80', 'vote_count.gte': 50 }),
+    tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', with_genres: 35, 'vote_count.gte': 50 }),
+    tmdb('/discover/tv', { ...base, sort_by: 'vote_average.desc', 'vote_count.gte': 300 })
+  ]);
+  const cont = store.get('zeus_continue_watching_v1', []).filter(m => m.original_language === 'ko');
+  const contKeys = new Set(cont.map(keyOf));
+  const watch = store.get('streamverse_watchlist', [])
+    .filter(m => m.original_language === 'ko' && !contKeys.has(keyOf(m)));
+  const contShown = cont.length >= 3 ? cont : []; /* 1-2 cards = vast empty row; hide honestly */
+  const claim = railClaimer([...contShown, ...watch]);
+  const trendPool = curate(trending.results, 100, true);
+  const top10Rail = claim(trendPool.filter(m => m.poster_path), 10);
+  const trendRail = claim(trendPool);
+  const romanceRail = claim(curate(romance.results, 50, true)
+    .filter(m => (m.genre_ids || []).includes(18)
+      && !(m.genre_ids || []).some(g => [10759, 9648, 80].includes(g))));
+  const newRail = claim(curate(newWeek.results, 5));
+  const thrillerRail = claim(curate(thriller.results, 50, true)
+    .filter(m => (m.genre_ids || []).some(g => g === 9648 || g === 80)));
+  const comedyRail = claim(curate(comedy.results, 50, true)
+    .filter(m => (m.genre_ids || []).includes(35)));
+  const greatRail = claim(curate(greats.results, 300, true, false, true));
+  const heroes = curate(trending.results.filter(m => m.backdrop_path), 100).slice(0, 4);
+  app.innerHTML = `
+    <section class="hero" id="hero"></section>
+    ${contShown.length ? shelf('Continue Watching', 'Pick up where you left off', contShown) : ''}
+    ${top10Shelf(top10Rail, [], '#/kdrama/trending')}
+    ${shelf('Trending K-Drama', 'Korean dramas the world is watching', trendRail, '#/kdrama/trending')}
+    ${shelf('Romance & Melodrama', 'Love stories that stay with you', romanceRail, '#/kdrama/romance')}
+    ${shelf('New This Week', 'Fresh episodes, just aired', newRail, '#/kdrama/new')}
+    ${shelf('Thriller & Crime', 'Twists you will not see coming', thrillerRail, '#/kdrama/thriller')}
+    ${shelf('Comedy & Feel-Good', 'Light, warm and funny', comedyRail, '#/kdrama/comedy')}
+    ${watch.length ? shelf('My List', 'Saved by you', watch) : ''}
+    ${shelf('All-Time Greats', 'The highest-rated K-dramas ever', greatRail, '#/kdrama/greats')}
+    ${genreChips([['Drama', 'drama'], ['Romance', 'romance'], ['Comedy', 'comedy'], ['Crime', 'crime'], ['Mystery', 'mystery'], ['Action', 'action'], ['Family', 'family']])}`;
+  wireShelves();
+  wireHero(heroes, 'K-Drama');
+}
+const viewKdramaGrid = (kind = 'trending') => {
+  const today = new Date().toISOString().slice(0, 10);
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const base = { with_original_language: 'ko', with_origin_country: 'KR', without_genres: '10762,10763,10764,10766,10767' };
+  const conf = {
+    trending: ['Trending K-Drama', 'Korean dramas the world is watching', p => tmdb('/discover/tv', { ...base, page: p, sort_by: 'popularity.desc', 'vote_count.gte': 50 })],
+    romance: ['Romance & Melodrama', 'Love stories that stay with you', p => tmdb('/discover/tv', { ...base, page: p, sort_by: 'popularity.desc', with_genres: 18, with_keywords: 9840, without_genres: '10762,10763,10764,10766,10767,10759,9648,80', 'vote_count.gte': 50 })],
+    new: ['New K-Drama This Week', 'Fresh episodes, just aired', p => tmdb('/discover/tv', { ...base, page: p, sort_by: 'popularity.desc', 'air_date.gte': weekAgo, 'air_date.lte': today, 'vote_count.gte': 10 })],
+    thriller: ['Thriller & Crime K-Drama', 'Twists you will not see coming', p => tmdb('/discover/tv', { ...base, page: p, sort_by: 'popularity.desc', with_genres: '9648|80', 'vote_count.gte': 30 })],
+    comedy: ['Comedy & Feel-Good K-Drama', 'Light, warm and funny', p => tmdb('/discover/tv', { ...base, page: p, sort_by: 'popularity.desc', with_genres: 35, 'vote_count.gte': 30 })],
+    greats: ['All-Time Great K-Drama', 'The highest-rated K-dramas ever', p => tmdb('/discover/tv', { ...base, page: p, sort_by: 'vote_average.desc', 'vote_count.gte': 200 })]
+  }[kind] || null;
+  if (!conf) return viewKdrama();
+  return gridPage({ heading: conf[0], lede: conf[1], minVotes: 0, fetcher: conf[2] });
+};
+
+/* ---------- Browse grids (movies / series / categories / studio / search) ---------- */
+async function gridPage({ heading, lede, fetcher, chips, minVotes = 0, headerHtml = '', onReady, eyebrow = '' }) {
+  setTitle(heading);
+  const headWords = heading.trim().split(/\s+/);
+  const headHtml = headWords.length > 1 ? `${esc(headWords.slice(0,-1).join(' '))} <em>${esc(headWords.at(-1))}</em>` : esc(heading);
+  app.innerHTML = `<div class="page">${headerHtml || `${eyebrow ? `<p class="page-eyebrow">✦ ${esc(eyebrow)}</p>` : ''}<h1>${headHtml}</h1>`}<p class="lede">${esc(lede)}</p>
+    ${chips || ''}<div class="grid" id="grid">${skelPosters(12)}</div>
+    <p class="notice" id="grid-error" hidden style="margin-top:18px"></p>
+    <button class="btn btn-glass load-more" id="more" hidden>Load More</button></div>`;
+  let page = 0, total = 1, busy = false, token = 0; const seenIds = new Set();
+  /* Complete rows only: leftover titles are held in reserve for Load More
+     instead of stranding an orphan card on the last row (sort/filter
+     counts rarely divide by the column count). Exhausted catalogues
+     render their true final partial row. */
+  let pending = [], renderedItems = [], exhausted = false;
+  const grid = document.getElementById('grid'), more = document.getElementById('more'), errBox = document.getElementById('grid-error');
+  const gridCols = () => Math.max(1, getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length);
+  const flushGrid = () => {
+    const cols = gridCols();
+    let n = exhausted ? pending.length
+      : Math.floor((renderedItems.length + pending.length) / cols) * cols - renderedItems.length;
+    if (n <= 0) return;
+    const batch = pending.splice(0, n);
+    renderedItems.push(...batch);
+    grid.insertAdjacentHTML('beforeend', batch.map(m => landscapeCard(m)).join(''));
+  };
+  let rebalanceT = 0;
+  const rebalance = () => { /* column count changed: never leave an orphan */
+    if (!grid.isConnected || exhausted || busy) return;
+    const cols = gridCols();
+    while (renderedItems.length > cols && renderedItems.length % cols !== 0) {
+      pending.unshift(renderedItems.pop());
+      grid.lastElementChild?.remove();
+    }
+    flushGrid();
+    more.hidden = exhausted && !pending.length;
+  };
+  addEventListener('resize', () => { clearTimeout(rebalanceT); rebalanceT = setTimeout(rebalance, 180); }, { passive: true });
+  const load = async (reset = false) => {
+    if (busy) return;
+    busy = true; const my = ++token;
+    const nextPage = reset ? 1 : page + 1;
+    more.disabled = true; more.textContent = 'Loading…'; errBox.hidden = true;
+    let skels = null;
+    if (!reset && page > 0) {  // reserve space so the button/footer don't jump
+      skels = document.createElement('div');
+      skels.style.display = 'contents';
+      skels.innerHTML = skelPosters(6);
+      grid.appendChild(skels);
+    }
+    try {
+      const data = await fetcher(nextPage);
+      if (my !== token) return;
+      total = data.total_pages || 1;
+      let items = minVotes ? curate(data.results.filter(m => m.poster_path), minVotes) : data.results.filter(m => m.poster_path);
+      items = items.filter(m => { const k = typeOf(m) + ':' + m.id; if (seenIds.has(k)) return false; seenIds.add(k); return true; });
+      if (reset || page === 0) { grid.innerHTML = ''; pending = []; renderedItems = []; }
+      if (skels) skels.remove();
+      page = nextPage;
+      exhausted = page >= total;
+      pending.push(...items);
+      flushGrid();  // append only: existing cards/images untouched
+      if (page < total && page < 12 && (renderedItems.length === 0 || (items.length < 8 && renderedItems.length < gridCols() * 2))) {
+        busy = false; await load(false); return;
+      }
+      if (!renderedItems.length && !pending.length) grid.innerHTML = '<p class="notice">Nothing found.</p>';
+      more.hidden = exhausted && !pending.length;
+    } catch (e) {
+      if (skels) skels.remove();
+      errBox.textContent = 'Could not load more — ' + e.message + '. Try again.';
+      errBox.hidden = false; more.hidden = false;
+    } finally {
+      busy = false; more.disabled = false; more.textContent = 'Load More';
+    }
+  };
+  more.onclick = () => load(false);
+  const ctl = { reload: () => { page = 0; seenIds.clear(); pending = []; renderedItems = []; exhausted = false; grid.innerHTML = skelPosters(12); return load(true); } };
+  if (onReady) onReady(ctl);
+  await load(true);
+  return ctl;
+}
+const BROWSE_GENRES = {
+  movie: [[0,'All'],[28,'Action'],[878,'Sci-Fi'],[18,'Drama'],[35,'Comedy'],[27,'Horror'],[53,'Thriller'],[10749,'Romance'],[16,'Animation']],
+  tv: [[0,'All'],[10759,'Action'],[10765,'Sci-Fi'],[18,'Drama'],[35,'Comedy'],[80,'Crime'],[9648,'Mystery'],[16,'Animation']]
+};
+function viewBrowse(type) {
+  const isMovie = type === 'movie';
+  const state = { genre: 0, year: '', rating: '', sort: 'popularity.desc' };
+  const toolbar = `<div class="browse-bar" role="group" aria-label="Filter and sort">
+    <span class="browse-label">Genre</span>
+    ${BROWSE_GENRES[type].map(([id,name]) => `<button class="chip-btn${id===0?' active':''}" data-bgenre="${id}" aria-pressed="${id===0}">${name}</button>`).join('')}
+    <select class="input browse-select" data-byear aria-label="Year"><option value="">Year</option>${[2026,2025,2024,2023,2022,2021,2020].map(y=>`<option value="${y}">${y}</option>`).join('')}</select>
+    <select class="input browse-select" data-brating aria-label="Minimum rating"><option value="">★ Any</option><option value="7">★ 7.0+</option><option value="7.5">★ 7.5+</option><option value="8">★ 8.0+</option></select>
+    <select class="input browse-select browse-sort" data-bsort aria-label="Sort by">
+      <option value="popularity.desc">Sort: Most popular</option>
+      <option value="vote_average.desc">Sort: Highest rated</option>
+      <option value="${isMovie?'primary_release_date':'first_air_date'}.desc">Sort: Newest</option>
+      <option value="${isMovie?'original_title':'name'}.asc">Sort: A–Z</option>
+    </select></div>`;
+  return gridPage({
+    heading: isMovie ? 'Popular Movies' : 'Popular Series', eyebrow: isMovie ? 'Cinema Library' : 'Series Library',
+    lede: 'Filter by genre, year and rating — sort the way you like.',
+    chips: toolbar, minVotes: 50,
+    fetcher: p => tmdb(isMovie ? '/discover/movie' : '/discover/tv', {
+      page: p, sort_by: state.sort,
+      'vote_count.gte': state.sort === 'vote_average.desc' ? 500 : 200,
+      ...(state.genre ? { with_genres: state.genre } : {}),
+      ...(state.year ? { [isMovie ? 'primary_release_year' : 'first_air_date_year']: state.year } : {}),
+      ...(state.rating ? { 'vote_average.gte': state.rating } : {}),
+      ...(isMovie ? { without_genres: '99' } : { without_genres: '10762,10763,10764,10766,10767', 'first_air_date.gte': '2010-01-01' })
+    }),
+    onReady: ctl => {
+      document.querySelectorAll('[data-bgenre]').forEach(b => b.onclick = () => {
+        state.genre = +b.dataset.bgenre;
+        document.querySelectorAll('[data-bgenre]').forEach(x => { x.classList.toggle('active', x===b); x.setAttribute('aria-pressed', String(x===b)); });
+        ctl.reload();
+      });
+      const wire = (sel, key) => { const el = document.querySelector(sel); if (el) el.onchange = () => { state[key] = el.value; ctl.reload(); }; };
+      wire('[data-byear]','year'); wire('[data-brating]','rating'); wire('[data-bsort]','sort');
+    }
+  });
+}
+const viewMovies = (kind = 'popular') => kind === 'top-rated'
+  ? gridPage({ heading: 'Top Rated Movies', lede: 'The all-time greats, ranked by TMDB voters.', minVotes: 500,
+      fetcher: p => tmdb('/movie/top_rated', { page: p }) })
+  : viewBrowse('movie');
+const viewSeries = () => viewBrowse('tv');
+const viewTrending = () => gridPage({ heading: 'Trending Now', lede: 'What everyone is watching this week.', minVotes: 20,
+  fetcher: p => p === 1 ? tmdb('/trending/all/week') : tmdb('/trending/all/week', { page: p }) });
+const CATEGORY_ORDER = [28, 35, 18, 878, 53, 27, 10749, 16, 80, 12, 14, 9648, 10751, 36, 37, 99];
+const genreSlug = id => GENRES[id].toLowerCase().replace(/[^a-z0-9]+/g, '-');
+async function viewCategories(genreId, mediaParam) {
+  const list = CATEGORY_ORDER.map(id => [String(id), GENRES[id]]);
+  const bySlug = list.find(([id]) => genreSlug(+id) === String(genreId || '').toLowerCase());
+  let genre = bySlug ? +bySlug[0] : (list.some(([id]) => +id === +genreId) ? +genreId : 28);
+  let media = mediaParam === 'series' ? 'tv' : 'movie';
+  /* TV genre ids differ: map movie genre -> closest TV genre (Romance has
+     no TV genre, so it uses the romance keyword instead). */
+  const TV_MAP = {28:10759,878:10765,53:9648,27:9648,10749:0,12:10759,14:10765,36:18,37:18,99:99};
+  const chips = `<div class="cat-head">
+    <div class="seg cat-toggle" role="group" aria-label="Movies or series">
+      <button class="chip-btn${media==='movie'?' active':''}" data-catmedia="movie" aria-pressed="${media==='movie'}">Movies</button>
+      <button class="chip-btn${media==='tv'?' active':''}" data-catmedia="tv" aria-pressed="${media==='tv'}">Series</button>
+    </div>
+    <p class="cat-status" id="cat-status"></p></div>
+    <div class="chips">${list.map(([id, name]) => `<button class="chip-btn${+id === genre ? ' active' : ''}" data-genre="${id}" aria-pressed="${+id === genre}">${name}</button>`).join('')}</div>`;
+  const fetcher = p => {
+    if (media === 'movie') return tmdb('/discover/movie', { page: p, with_genres: genre, sort_by: 'popularity.desc', 'vote_count.gte': 50 });
+    const tvGenre = TV_MAP[genre] ?? genre;
+    return tmdb('/discover/tv', { page: p, sort_by: 'popularity.desc', 'vote_count.gte': 50,
+      ...(genre === 10749 ? { with_keywords: 9840, with_genres: 18 } : { with_genres: tvGenre }),
+      without_genres: '10762,10763,10764,10766,10767' });
+  };
+  const paintHead = () => {
+    const h1 = document.querySelector('.page h1'); if (h1) h1.textContent = 'Categories';
+    const st = document.getElementById('cat-status');
+    if (st) st.textContent = `${GENRES[genre]} ${media === 'tv' ? 'series' : 'movies'} · sorted by popularity`;
+    setTitle(`${GENRES[genre]} ${media === 'tv' ? 'Series' : 'Movies'}`);
+    setHashSilently('#/categories/' + genreSlug(genre) + (media === 'tv' ? '/series' : ''));
+  };
+  const ctl = await gridPage({ heading: 'Categories', lede: 'Movies and series, side by side — switch anytime.', chips, minVotes: 20, fetcher,
+    onReady: () => paintHead() });
+  document.querySelectorAll('[data-genre]').forEach(b => b.onclick = () => {
+    genre = +b.dataset.genre;
+    document.querySelectorAll('[data-genre]').forEach(x => { x.classList.toggle('active', x===b); x.setAttribute('aria-pressed', String(x===b)); });
+    paintHead(); ctl.reload();
+  });
+  document.querySelectorAll('[data-catmedia]').forEach(b => b.onclick = () => {
+    media = b.dataset.catmedia;
+    document.querySelectorAll('[data-catmedia]').forEach(x => { x.classList.toggle('active', x===b); x.setAttribute('aria-pressed', String(x===b)); });
+    paintHead(); ctl.reload();
+  });
+}
+const viewStudio = (kind, id, name) => {
+  const label = decodeURIComponent(name);
+  const isNetwork = kind === 'network';
+  const studio = STUDIOS.find(x => x.kind === kind && x.id === +id);
+  return gridPage({
+    heading: label,
+    headerHtml: `<div class="studio-head">${studio ? `<span class="studio-head-logo"><img src="${studio.name==='Warner Bros.'?'warner-bros.svg':`${IMG}w300${studio.logo}`}" alt="${esc(label)}"></span>` : ''}<h1>${esc(label)}</h1><span class="pill">${isNetwork ? 'Series' : 'Movies'}</span></div>`,
+    lede: isNetwork ? `Series streaming on ${label.replace(/\.$/,'')}.` : `Movies from ${label.replace(/\.$/,'')}.`,
+    minVotes: 50,
+    fetcher: p => isNetwork
+      ? tmdb('/discover/tv', { page: p, with_networks: id, sort_by: 'popularity.desc', 'vote_count.gte': 100, without_genres: '10762,10763,10764,10766,10767' })
+      : tmdb('/discover/movie', { page: p, with_companies: id, sort_by: 'popularity.desc', 'vote_count.gte': 50 })
+  });
+};
+async function viewSearch(q = '') {
+  setTitle(q ? `Search: ${q}` : 'Search');
+  app.innerHTML = `<div class="page search-page"><p class="page-eyebrow">✦ Search Lumora</p><h1>Find Your <em>Next Story</em></h1>
+    <div class="search-big"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="search-input" type="search" placeholder="Search titles..." value="${esc(q)}" aria-label="Search titles" autocomplete="off">
+    <button id="search-clear" aria-label="Clear search" ${q ? '' : 'hidden'}>✕</button></div>
+    <div class="search-panel" id="search-suggest" aria-label="Suggestions"></div>
+    <div class="search-trending" id="search-trending"></div>
+    <p class="notice" id="search-status"></p>
+    <div class="grid" id="grid"></div></div>`;
+  const input = document.getElementById('search-input'), grid = document.getElementById('grid'), suggest = document.getElementById('search-suggest'),
+        status = document.getElementById('search-status'), navInput = document.getElementById('nav-search');
+  if (navInput && navInput.value !== q) navInput.value = q;
+  let timer, token = 0;
+  const paintSuggest = (items, query) => {
+    if (!suggest) return;
+    const top = items.slice(0, 2);
+    suggest.innerHTML = top.length ? top.map(m => `<a class="search-row" href="#/title/${typeOf(m)}/${m.id}">
+      <span class="search-row-art">${(m.backdrop_path || m.poster_path) ? `<img loading="lazy" src="${IMG}w300${m.backdrop_path || m.poster_path}" alt="">` : ''}</span>
+      <span class="search-row-text"><b>${esc(displayTitle(m))}</b><small>${typeOf(m) === 'tv' ? 'Series' : 'Movie'} · ${yearOf(m)}${ratingText(m)}</small></span>
+      <span class="search-row-go">▶ Watch</span></a>`).join('')
+      + (query ? `<button class="search-row search-row-query" data-suggest="${esc(query)}"><span class="search-row-art plain">⌕</span>
+        <span class="search-row-text"><b>${esc(query.toLowerCase())}</b><small>Search series &amp; movies</small></span>
+        <span class="search-row-go">Search</span></button>` : '') : '';
+    suggest.querySelectorAll('[data-suggest]').forEach(b => b.onclick = () => {
+      input.value = b.dataset.suggest;
+      const ni = document.getElementById('nav-search'); if (ni) ni.value = b.dataset.suggest;
+      run().catch(() => {});
+    });
+  };
+  const paintTrending = titles => {
+    const box = document.getElementById('search-trending');
+    if (!box || !titles.length) return;
+    box.innerHTML = `<span class="browse-label">Trending searches</span>` + titles.slice(0, 4).map(t =>
+      `<button class="chip-btn" data-trend="${esc(t)}">${esc(t)}</button>`).join('');
+    box.querySelectorAll('[data-trend]').forEach(b => b.onclick = () => {
+      input.value = b.dataset.trend;
+      const ni = document.getElementById('nav-search'); if (ni) ni.value = b.dataset.trend;
+      run().catch(() => {});
+    });
+  };
+  tmdb('/trending/all/week').then(d => paintTrending(
+    curate(d.results.filter(m => m.poster_path && m.media_type !== 'person'), 20).map(m => displayTitle(m)))).catch(() => {});
+  const clearBtn = document.getElementById('search-clear');
+  if (clearBtn) clearBtn.onclick = () => { input.value = ''; const ni = document.getElementById('nav-search'); if (ni) ni.value = ''; input.focus(); run().catch(() => {}); };
+  const run = async () => {
+    const query = input.value.trim();
+    const my = ++token;
+    setHashSilently(query ? '#/search/' + encodeURIComponent(query) : '#/search', false);
+    if (!query) {   // blank search shows trending, never an empty page
+      status.textContent = 'Trending this week — or start typing to search.';
+      grid.innerHTML = skelPosters(12);
+      const data = await tmdb('/trending/all/week');
+      if (my !== token) return;
+      const trend = curate(data.results.filter(m => m.poster_path && m.media_type !== 'person'), 20);
+      paintSuggest(trend, '');
+      grid.innerHTML = trend.map(m => landscapeCard(m)).join('');
+      return;
+    }
+    status.textContent = `Searching for “${query}”…`;
+    const data = await tmdb('/search/multi', { query });
+    if (my !== token) return;   // a newer keystroke already won
+    const qn = query.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    const score = m => { const t=(titleOf(m)+' '+(m.original_title||m.original_name||'')).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+      const words=qn.split(/\s+/).filter(Boolean);
+      if(t===qn) return 1000; if(t.startsWith(qn)) return 800; if(t.includes(qn)) return 600;
+      const hit=words.filter(w=>t.includes(w)).length; return hit? hit/words.length*400 : 0; };
+    const items = data.results.filter(m => m.poster_path && m.media_type !== 'person' && score(m)>0)
+      .sort((a, b) => score(b)-score(a) || (b.popularity || 0) - (a.popularity || 0));
+    paintSuggest(items, query);
+    status.textContent = ''; const cb = document.getElementById('search-clear'); if (cb) cb.hidden = !query;
+    grid.innerHTML = items.length ? items.map(m => landscapeCard(m)).join('')
+      : `<p class="notice">No results for “${esc(query)}”. Check the spelling or try a shorter title.</p>`;
+  };
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => run().catch(() => {}), 300); });
+  if (!q && matchMedia('(pointer:fine)').matches) input.focus();
+  run().catch(e => { status.textContent = 'Search failed — ' + e.message; });
+}
+
+/* More Like This: franchise first, then recommendations+similar ranked by
+   shared genres, popularity and votes — not TMDB similar order alone. */
+function moreLikeThis(m, type) {
+  const pool = new Map();
+  [...(m.recommendations?.results || []), ...(m.similar?.results || [])]
+    .forEach(x => { if (x.id !== m.id && !pool.has(x.id)) pool.set(x.id, { ...x, media_type: type }); });
+  const myGenres = new Set((m.genres || []).map(g => g.id));
+  const myWords = new Set(titleOf(m).toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ').filter(w => w.length > 3));
+  return curate([...pool.values()], 20)
+    .map(x => {
+      const franchise = titleOf(x).toLowerCase().split(/[:\-]/)[0].trim()
+        && [...myWords].some(w => titleOf(x).toLowerCase().includes(w)) ? 1 : 0;
+      const shared = (x.genre_ids || []).filter(g => myGenres.has(g)).length;
+      return { x, score: franchise * 1000 + shared * 100 + Math.min(60, (x.popularity || 0) / 10) + Math.min(40, (x.vote_count || 0) / 500) };
+    })
+    .sort((a, b) => b.score - a.score).map(o => o.x).slice(0, 18);
+}
+/* ---------- Detail ---------- */
+async function viewDetail(type, id, seasonParam) {
+  app.innerHTML = loading;
+  const m = await tmdb(`/${type}/${id}`, { append_to_response: 'credits,videos,similar,recommendations' });
+  setTitle(titleOf(m));
+  const fmtRuntime = mins => mins >= 60 ? `${Math.floor(mins/60)}h ${String(mins%60).padStart(2,'0')}m` : `${mins} min`;
+  const runtime = m.runtime ? fmtRuntime(m.runtime) : (m.episode_run_time?.[0] ? `${fmtRuntime(m.episode_run_time[0])} / ep` : '');
+  const LANG = {en:'English',ar:'Arabic',fr:'French',ja:'Japanese',ko:'Korean',es:'Spanish',hi:'Hindi',de:'German',it:'Italian',pt:'Portuguese',tr:'Turkish',zh:'Chinese',ru:'Russian'};
+  const language = LANG[m.original_language] || '';
+  const genreNames = (m.genres || []).map(g => g.name === 'Science Fiction' ? 'Sci-Fi' : g.name);
+  const genres = genreNames.join(' · ');
+  app.innerHTML = `
+    <section class="detail-hero">
+      <div class="hero-art">${m.backdrop_path ? `<img fetchpriority="high" src="${IMG}w1280${m.backdrop_path}" alt="">` : ''}</div>
+      <div class="hero-shade"></div>
+      <div class="detail-body">
+        <p class="detail-eyebrow">✦ ${esc(genreNames[0] || (type === 'tv' ? 'Series' : 'Movie'))} ${type === 'tv' ? 'Series' : 'Movie'}</p>
+        <h1>${esc(titleOf(m))}</h1>
+        <div class="meta">${metaLine(m, [yearOf(m), runtime, genres, language])}</div>
+        <p class="overview">${esc(cleanSynopsis(m.overview || ''))}</p>
+        <div class="hero-actions" style="margin-top:26px">
+          <a class="btn btn-primary" href="#/watch/${type}/${id}">${playSvg} Watch Now</a>
+          <button class="btn btn-glass" id="detail-plus">${inWatchlist(m.id) ? '✓ In My List' : '+ My List'}</button>
+          <button class="btn btn-glass btn-round detail-heart${inWatchlist(m.id) ? ' on' : ''}" id="detail-heart" aria-label="Add to My List" aria-pressed="${inWatchlist(m.id)}">♥</button>
+        </div>
+      </div>
+    </section>
+    ${m.credits?.cast?.length ? `<section class="section detail-cast"><div class="section-head"><div><h2>Top <em>Cast</em></h2></div></div>
+      <div class="cast">${m.credits.cast.filter(c=>c.profile_path).slice(0, 16).map((c,i) => `<figure><img ${i<8?'':'loading="lazy" '}src="${IMG}w185${c.profile_path}" alt="${esc(c.name)}"><figcaption>${esc(c.name)}<br><small>${esc(c.character || '')}</small></figcaption></figure>`).join('')}</div></section>` : ''}
+    ${type === 'tv' && (m.seasons || []).some(x => x.season_number > 0) ? `
+    <section class="section" id="episodes"><div class="section-head"><div><h2>Episodes</h2><p id="ep-count"></p></div>
+      <label class="season-pick">Season <select class="input" id="detail-season">
+        ${m.seasons.filter(x => x.season_number > 0).map(x => `<option value="${x.season_number}"${x.season_number === +seasonParam ? ' selected' : ''}>Season ${x.season_number}</option>`).join('')}
+      </select></label></div>
+      <div class="ep-list" id="ep-list"><p class="notice" style="padding:0 var(--pad)">Loading episodes…</p></div>
+    </section>` : ''}
+    ${shelf('More Like This', '', moreLikeThis(m, type))}`;
+  if (type === 'tv') {
+    const sel = document.getElementById('detail-season'), list = document.getElementById('ep-list');
+    const paintEps = async () => {
+      if (!sel || !list) return;
+      const sn = +sel.value;
+      list.innerHTML = '<p class="notice" style="padding:0 var(--pad)">Loading episodes…</p>';
+      try {
+        const season = await tmdb(`/tv/${id}/season/${sn}`);
+        const eps = season.episodes || [];
+        document.getElementById('ep-count').textContent = `${eps.length} episode${eps.length === 1 ? '' : 's'}`;
+        list.innerHTML = eps.length ? eps.map(ep => `
+          <a class="ep-row" draggable="false" href="#/watch/tv/${id}/${sn}/${ep.episode_number}">
+            <span class="ep-num">${ep.episode_number}</span>
+            <span class="ep-still">${ep.still_path ? `<img draggable="false" loading="lazy" src="${IMG}w300${ep.still_path}" alt="">` : ''}<span class="card-play">${playSvg}</span></span>
+            <span class="ep-meta"><strong>${esc(ep.name || 'Episode ' + ep.episode_number)}</strong>
+              <small>${[ep.air_date, ep.runtime ? ep.runtime + ' min' : '', ep.vote_average ? '★ ' + ep.vote_average.toFixed(1) : ''].filter(Boolean).join(' · ')}</small>
+              <span class="ep-overview">${esc(ep.overview || '')}</span></span>
+          </a>`).join('') : '<p class="notice" style="padding:0 var(--pad)">No episodes listed for this season yet.</p>';
+      } catch (e) {
+        list.innerHTML = `<p class="notice" style="padding:0 var(--pad)">Episodes could not load — ${esc(e.message)}</p>`;
+      }
+    };
+    if (sel) { sel.onchange = () => { setHashSilently(`#/title/${type}/${id}/${sel.value}`); paintEps(); }; paintEps(); }
+  }
+  const syncListBtns = on => { document.getElementById('detail-plus').textContent = on ? '✓ In My List' : '+ My List';
+    const h = document.getElementById('detail-heart'); h.classList.toggle('on', on); h.setAttribute('aria-pressed', String(on)); };
+  document.getElementById('detail-plus').onclick = () => syncListBtns(toggleWatchlist({ ...m, media_type: type }));
+  document.getElementById('detail-heart').onclick = () => syncListBtns(toggleWatchlist({ ...m, media_type: type }));
+  wireShelves();
+}
+
+/* ---------- Watch (playback preserved: Vidora + Vidy) ---------- */
+async function viewWatch(type, id, season0, episode0) {
+  app.innerHTML = loading;
+  const m = await tmdb(`/${type}/${id}`);
+  setTitle('Watch ' + titleOf(m));
+  markContinue({ ...m, media_type: type });
+  const seasons = type === 'tv' ? (m.seasons || []).filter(s => s.season_number > 0) : [];
+  let season = Math.max(1, +season0 || 1), episode = Math.max(1, +episode0 || 1), server = store.get('zeus_watch_server', { id: 'vidora' }).id || 'vidora';
+  const embedUrl = () => server === 'vidy'
+    ? (type === 'tv' ? `https://vidy.st/tv/${id}/${season}/${episode}` : `https://vidy.st/movie/${id}`)
+    : (type === 'tv' ? `https://vidora.ac/tv/${id}/${season}/${episode}` : `https://vidora.ac/movie/${id}`);
+  /* Layout exactly as approved mockup lumora-priority-watch.png:
+     cinema-wide player, title/meta overlay top-left inside the player,
+     CHOOSE SOURCE + Server 1/2 cards + hint chip below. Playback
+     internals (embed URLs, iframe allow, loader) untouched. */
+  app.innerHTML = `<div class="player-wrap">
+    <div class="player" id="player-box">
+      ${m.backdrop_path ? `<img class="player-poster" src="${IMG}w1280${m.backdrop_path}" alt="">` : ''}
+      <iframe id="player-frame" title="Player" frameborder="0" allowfullscreen allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="origin" loading="eager" importance="high" fetchpriority="high"></iframe>
+      <div class="player-shade" aria-hidden="true"></div>
+      <div class="player-overlay">
+        <h1 class="player-title">${esc(titleOf(m))}</h1>
+        <p class="player-meta">${[yearOf(m), m.vote_average ? '★ ' + m.vote_average.toFixed(1) : '', (m.genres||[]).slice(0,2).map(g=>g.name).join(' · '), m.runtime ? Math.floor(m.runtime/60) + 'h ' + String(m.runtime%60).padStart(2,'0') + 'm' : (m.episode_run_time?.[0] ? m.episode_run_time[0] + 'm / ep' : '')].filter(Boolean).join(' · ')}${type === 'tv' ? ` · <span id="player-ep-label">S${season} · E${episode}</span>` : ''}</p>
+      </div>
+      <button class="player-gate" id="player-gate" aria-label="Play ${esc(titleOf(m))}">
+        <span class="player-gate-play">${playSvg}</span>
+        <span class="player-gate-note">🔇 Paused — sound starts only when you press play</span>
+      </button>
+      <div class="player-loading done" id="player-loading"><span class="spinner" aria-hidden="true"></span>
+        <p id="player-loading-text">Loading player…</p></div>
+    </div>
+    <div class="server-row" role="group" aria-label="Server">
+      <span class="server-label">Choose<br>source</span>${['vidora', 'vidy'].map(s => `<button class="server-btn${s === server ? ' active' : ''}" data-server="${s}" aria-pressed="${s === server}">${s === server ? '<span class="server-dot" aria-hidden="true"></span>' : ''}<span class="server-text"><b>${s === 'vidora' ? 'Server 1' : 'Server 2'}</b><small>${s === 'vidora' ? 'Recommended' : 'Backup'}</small></span>${s === 'vidora' ? '<span class="server-rec">Recommended</span>' : ''}</button>`).join('')}
+      <span class="server-hint">If one source fails, try the next — same ${type === 'tv' ? 'episode' : 'movie'}</span>
+    </div>
+    ${seasons.length ? `<label style="font-weight:700;display:block;margin-top:10px">Season
+      <select class="input" id="season-select" style="margin-left:12px">${seasons.map(s => `<option value="${s.season_number}"${s.season_number === season ? ' selected' : ''}>Season ${s.season_number}</option>`).join('')}</select></label>
+      <div class="ep-grid" id="ep-grid"></div>` : ''}
+    <p class="notice" id="buffer-note" hidden style="margin-top:14px">Player is taking a while — if it does not start, switch server above.</p>
+    <p class="player-note">Lumora does not host videos — playback is provided by third-party servers. <a href="#/title/${type}/${id}">ⓘ Details</a></p>
+  </div>`;
+  const frame = document.getElementById('player-frame');
+  const loadingBox = document.getElementById('player-loading');
+  const loadingText = document.getElementById('player-loading-text');
+  let loadTimer = 0, hintTimer = 0;
+  const bufferNote = document.getElementById('buffer-note');
+  frame.addEventListener('load', () => {
+    clearTimeout(loadTimer); clearTimeout(hintTimer);
+    loadingBox.classList.add('done');
+    frame.classList.add('ready');
+    if (bufferNote) bufferNote.hidden = true;
+  });
+  let started = false;
+  const play = () => {
+    started = true;
+    document.getElementById('player-gate')?.remove();
+    document.getElementById('player-box')?.classList.add('started');
+    document.querySelector('.player-poster')?.classList.add('gone');
+    const label = document.getElementById('player-ep-label');
+    if (label) label.textContent = `S${season} · E${episode}`;
+    loadingBox.classList.remove('done');
+    loadingText.textContent = `Loading ${server === 'vidy' ? 'Server 2' : 'Server 1'}${type === 'tv' ? ` — Season ${season}, Episode ${episode}` : ''}…`;
+    frame.classList.remove('ready');
+    if (bufferNote) bufferNote.hidden = true;
+    clearTimeout(loadTimer); clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => {   // third-party buffering: say so, offer the other server
+      if (!loadingBox.classList.contains('done'))
+        loadingText.textContent = 'Still buffering — if it does not start, switch server below.';
+    }, 6000);
+    /* Loader must NEVER stick: some embeds never fire iframe load (or fire it
+       before listeners attach). Hard cap — reveal player, keep a hint note. */
+    loadTimer = setTimeout(() => {
+      if (!loadingBox.classList.contains('done')) {
+        loadingBox.classList.add('done');
+        frame.classList.add('ready');
+        if (bufferNote) bufferNote.hidden = false;
+      }
+    }, 8000);
+    if (server === 'vidy') { frame.title = 'Vidy video player'; frame.setAttribute('allow', 'encrypted-media; autoplay *; fullscreen *'); }
+    else { frame.title = 'Video player'; frame.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture'); }
+    frame.src = embedUrl();
+    setHashSilently(type === 'tv' ? `#/watch/tv/${id}/${season}/${episode}` : `#/watch/movie/${id}`, false);
+  };
+  document.querySelectorAll('[data-server]').forEach(b => b.onclick = () => {
+    server = b.dataset.server; store.set('zeus_watch_server', { id: server });
+    document.querySelectorAll('[data-server]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); x.querySelector('.server-dot')?.remove(); if (x === b) x.insertAdjacentHTML('afterbegin', '<span class="server-dot" aria-hidden="true"></span>'); });
+    play();
+  });
+  const paintEpisodes = () => {
+    const s = seasons.find(x => x.season_number === season);
+    const count = s?.episode_count || 1;
+    document.getElementById('ep-grid').innerHTML =
+      Array.from({ length: count }, (_, i) => `<button class="ep-btn${i + 1 === episode ? ' active' : ''}" data-ep="${i + 1}">${i + 1}</button>`).join('');
+    document.querySelectorAll('[data-ep]').forEach(b => b.onclick = () => { episode = +b.dataset.ep; paintEpisodes(); if (started) play(); });
+  };
+  if (seasons.length) {
+    document.getElementById('season-select').onchange = e => { season = +e.target.value; episode = 1; paintEpisodes(); if (started) play(); };
+    paintEpisodes();
+  }
+  document.getElementById('player-gate').onclick = () => play();
+}
+
+/* ---------- Settings / profiles / account ---------- */
+function currentProfile() { return store.get('lumora_profile', { name: 'Mohamed', avatar: 'avatars/avatar-1.svg' }); }
+/* Display-only fallback for empty / corrupt-encoding names (replacement or
+   control chars). A name the user typed themselves is shown exactly as-is;
+   stored account data is never changed by this. */
+const cleanName = name => { const n = String(name ?? '').trim();
+  return (!n || /[\uFFFD\u0000-\u001F\u007F]/.test(n)) ? '' : n; };
+const displayName = (name, fallback = 'Guest') => cleanName(name) || fallback;
+function viewSettings() {
+  setTitle('Settings');
+  const bright = document.documentElement.dataset.theme === 'bright';
+  const user = store.get('zeus_current_user', null);
+  const profile = currentProfile();
+  const pf = prefs();
+  const server = store.get('zeus_watch_server', { id: 'vidora' }).id || 'vidora';
+  const myList = store.get('streamverse_watchlist', []);
+  const cont = store.get('zeus_continue_watching_v1', []);
+  const lang = pf.language || 'en-US';
+  const sw = (id, on, label) => `<button class="switch" id="${id}" role="switch" aria-checked="${!!on}" aria-label="${label}"></button>`;
+  const savedRow = (m, kind) => `<div class="saved-row">
+      ${m.poster_path ? `<img loading="lazy" src="${IMG}w185${m.poster_path}" alt="">` : '<span class="saved-ph"></span>'}
+      <a href="#/title/${m.media_type || 'movie'}/${m.id}"><strong>${esc(m.title || 'Untitled')}</strong><small>${(m.release_date || m.first_air_date || '').slice(0, 4)}${m.vote_average > 0 ? ' · ★ ' + m.vote_average.toFixed(1) : ''}</small></a>
+      <button class="remove-btn" data-remove="${kind}:${m.id}" aria-label="Remove ${esc(m.title || '')}">✕</button></div>`;
+  app.innerHTML = `<div class="page settings-page"><h1>Settings</h1>
+    <p class="lede">Your profile, playback and library — saved on this device.</p>
+    <div class="settings-grid">
+    <section class="panel"><h2>Who's Watching?</h2>
+      <div class="profiles">${[1,2,3,4,5,6,7,8].map(n => `
+        <button class="profile${profile.avatar === `avatars/avatar-${n}.svg` ? ' active' : ''}" data-avatar="${n}" aria-pressed="${profile.avatar === `avatars/avatar-${n}.svg`}">
+          <img src="avatars/avatar-${n}.svg" alt="Profile ${n}"><span>${profile.avatar === `avatars/avatar-${n}.svg` ? esc(profile.name) : 'Profile ' + n}</span></button>`).join('')}
+      </div>
+      <form class="form profile-name" id="profile-form">
+        <label>Profile name<input class="input" name="pname" maxlength="24" value="${esc(profile.name)}" autocomplete="nickname"></label>
+        <button class="btn btn-glass" type="submit">Save Name</button>
+      </form>
+    </section>
+    <section class="panel"><h2>Playback</h2>
+      <div class="row"><div><strong>Default server</strong><p>Used first when you press Watch. Switch anytime on the player.</p></div>
+        <div class="seg" role="group" aria-label="Default server">
+          ${['vidora', 'vidy'].map(x => `<button class="chip-btn${x === server ? ' active' : ''}" data-defserver="${x}" aria-pressed="${x === server}">${x === 'vidora' ? 'Server 1' : 'Server 2'}</button>`).join('')}
+        </div></div>
+      <div class="row"><div><strong>Subtitles</strong><p>Provided by the playback server — choose them in the player's own controls.</p></div><span class="notice">In player</span></div>
+      <div class="row"><div><strong>Catalogue language</strong><p>Titles &amp; descriptions from TMDB.</p></div>
+        <select class="input" id="lang-select" aria-label="Catalogue language">
+          ${[['en-US', 'English'], ['ar-SA', 'العربية'], ['fr-FR', 'Français']].map(([v, l]) => `<option value="${v}"${v === lang ? ' selected' : ''}>${l}</option>`).join('')}
+        </select></div>
+    </section>
+    <section class="panel"><h2>Appearance</h2>
+      <div class="row"><div><strong>Light theme</strong><p>Bright violet, easy in daylight.</p></div>${sw('theme-switch', bright, 'Light theme')}</div>
+      <div class="row"><div><strong>Reduce motion</strong><p>Calms hero rotation and animations.</p></div>${sw('motion-switch', pf.reduceMotion, 'Reduce motion')}</div>
+      <div class="row"><div><strong>Hero auto-rotate</strong><p>The featured presentation changes every few seconds.</p></div>${sw('hero-switch', pf.heroRotate !== false, 'Hero auto-rotate')}</div>
+    </section>
+    <section class="panel"><h2>My Library</h2>
+      <div class="row"><div><strong>My List</strong><p>${myList.length} saved title${myList.length === 1 ? '' : 's'}</p></div>
+        ${myList.length ? '<button class="text-btn" id="clear-list">Clear all</button>' : '<a class="see-all" href="#/">Browse</a>'}</div>
+      ${myList.slice(0, 6).map(m => savedRow(m, 'list')).join('')}
+      <div class="row"><div><strong>Continue Watching</strong><p>${cont.length} in progress</p></div>
+        ${cont.length ? '<button class="text-btn" id="clear-cont">Clear all</button>' : ''}</div>
+      ${cont.slice(0, 6).map(m => savedRow(m, 'cont')).join('')}
+    </section>
+    <section class="panel"><h2>Account</h2>
+      ${user ? `<div class="row"><div><strong>${esc(user.email)}</strong><p>Signed in on this device.</p></div>
+        <button class="btn btn-glass" id="sign-out">Sign Out</button></div>`
+      : `<form class="form" id="auth-form" style="margin-top:14px">
+          <label>Email<input class="input" name="email" type="email" required autocomplete="email"></label>
+          <label>Password<input class="input" name="password" type="password" required minlength="4" autocomplete="current-password"></label>
+          <p class="error" id="auth-error" hidden></p>
+          <div style="display:flex;gap:12px;flex-wrap:wrap"><button class="btn btn-primary" type="submit">Sign In</button>
+          <button class="btn btn-glass" type="button" id="sign-up">Create Account</button></div>
+          <p class="notice">Local account on this device — same storage as before.</p></form>`}
+    </section>
+    <section class="panel"><h2>Data &amp; Privacy</h2>
+      <div class="row"><div><strong>Stored on this device</strong><p>Profile, list, history and preferences never leave your browser.</p></div></div>
+      <div class="row"><div><strong>Catalogue cache</strong><p>Fresh titles load faster from a short local cache.</p></div>
+        <button class="btn btn-glass" id="clear-cache">Clear Cache</button></div>
+      <div class="row"><div><strong>About Lumora</strong><p>Cinematic movies &amp; series. Artwork &amp; metadata by TMDB; Lumora hosts no videos.</p></div></div>
+    </section>
+    </div></div>`;
+  document.querySelectorAll('[data-avatar]').forEach(b => b.onclick = () => {
+    const keep = profile.name && !/^Profile \d+$/.test(profile.name);
+    const p = { name: keep ? profile.name : 'Profile ' + b.dataset.avatar, avatar: `avatars/avatar-${b.dataset.avatar}.svg` };
+    store.set('lumora_profile', p);
+    document.getElementById('nav-avatar').src = p.avatar;
+    viewSettings();
+  });
+  document.getElementById('profile-form').onsubmit = e => {
+    e.preventDefault();
+    const name = e.target.pname.value.trim();
+    if (!name) return;
+    store.set('lumora_profile', { ...currentProfile(), name });
+    viewSettings();
+  };
+  document.querySelectorAll('[data-defserver]').forEach(b => b.onclick = () => {
+    store.set('zeus_watch_server', { id: b.dataset.defserver }); viewSettings();
+  });
+  document.getElementById('lang-select').onchange = e => {
+    setPref('language', e.target.value);
+    cache.clear();
+    try { sessionStorage.removeItem('lumora_cache_v4'); } catch (err) {}
+    viewSettings();
+  };
+  const wireSwitch = (id, fn) => { const el = document.getElementById(id);
+    if (el) el.onclick = () => fn(el.getAttribute('aria-checked') !== 'true'); };
+  wireSwitch('theme-switch', on => { setTheme(on ? 'bright' : 'dark'); viewSettings(); });
+  wireSwitch('motion-switch', on => {
+    setPref('reduceMotion', on);
+    if (on) document.documentElement.dataset.motion = 'reduced'; else delete document.documentElement.dataset.motion;
+    viewSettings();
+  });
+  wireSwitch('hero-switch', on => { setPref('heroRotate', on); viewSettings(); });
+  document.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => {
+    const [kind, id] = b.dataset.remove.split(':');
+    const key = kind === 'list' ? 'streamverse_watchlist' : 'zeus_continue_watching_v1';
+    store.set(key, store.get(key, []).filter(m => String(m.id) !== id));
+    viewSettings();
+  });
+  const cl = document.getElementById('clear-list');
+  if (cl) cl.onclick = () => { store.set('streamverse_watchlist', []); viewSettings(); };
+  const cc = document.getElementById('clear-cont');
+  if (cc) cc.onclick = () => { store.set('zeus_continue_watching_v1', []); viewSettings(); };
+  document.getElementById('clear-cache').onclick = e => {
+    cache.clear();
+    try { sessionStorage.removeItem('lumora_cache_v4'); } catch (err) {}
+    e.currentTarget.textContent = 'Cleared ✓';
+  };
+  const hash = async (email, pw) => { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email + ':' + pw));
+      return Array.from(new Uint8Array(d)).map(b => b.toString(16).padStart(2, '0')).join(''); };
+  const form = document.getElementById('auth-form');
+  if (form) {
+    const attempt = async create => {
+      const email = form.email.value.trim().toLowerCase(), pw = form.password.value;
+      const users = store.get('zeus_users', []);
+      const found = users.find(u => u.email === email);
+      const err = document.getElementById('auth-error');
+      if (create && found) { err.textContent = 'Account already exists — sign in.'; err.hidden = false; return; }
+      if (!create && (!found || found.passwordHash !== await hash(email, pw))) { err.textContent = 'Wrong email or password.'; err.hidden = false; return; }
+      if (create) { users.push({ id: Date.now(), email, passwordHash: await hash(email, pw), createdAt: Date.now() }); store.set('zeus_users', users); }
+      store.set('zeus_current_user', { id: found?.id || Date.now(), email, loginAt: Date.now() });
+      viewSettings();
+    };
+    form.onsubmit = e => { e.preventDefault(); attempt(false); };
+    document.getElementById('sign-up').onclick = () => attempt(true);
+  }
+  const out = document.getElementById('sign-out');
+  if (out) out.onclick = () => { localStorage.removeItem('zeus_current_user'); viewSettings(); };
+}
+
+
+/* ---------- Settings card + guided local account (Mohamed-approved mockup) ----------
+   Opens as a frosted card over the current page on any route — never a new page.
+   Wired to existing storage: lumora_profile, zeus_users, zeus_current_user,
+   streamverse_watchlist, zeus_continue_watching_v1, lumora_prefs/theme. */
+const sha256 = async s => { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return Array.from(new Uint8Array(d)).map(b => b.toString(16).padStart(2, '0')).join(''); };
+function allProfiles() {
+  let list = store.get('lumora_profiles', null);
+  if (!Array.isArray(list) || !list.length) { list = [{ ...currentProfile(), id: 'p1' }]; store.set('lumora_profiles', list); }
+  return list;
+}
+function saveProfiles(list) { store.set('lumora_profiles', list); }
+function activateProfile(p) {
+  store.set('lumora_profile', { name: p.name, avatar: p.avatar });
+  const nav = document.getElementById('nav-avatar'); if (nav) nav.src = p.avatar;
+}
+let settingsOverlay = null, settingsReturnFocus = null, acctDraft = null, settingsLastView = '';
+const settingsFocusKey = el => el ? (el.dataset.section ? 'section:' + el.dataset.section : el.dataset.switch ? 'switch:' + el.dataset.switch : el.dataset.defserver ? 'server:' + el.dataset.defserver : el.dataset.act ? 'act:' + el.dataset.act : el.id ? 'id:' + el.id : '') : '';
+function closeSettingsCard() {
+  if (!settingsOverlay) return;
+  settingsOverlay.remove(); settingsOverlay = null; settingsLastView = '';
+  document.body.style.overflow = '';
+  if (settingsReturnFocus && settingsReturnFocus.isConnected && settingsReturnFocus.focus) settingsReturnFocus.focus();
+  settingsReturnFocus = null;
+}
+function openSettingsCard(view = 'settings') {
+  closeProfileMenu();
+  if (settingsOverlay) { paintSettings(view); return; }
+  settingsReturnFocus = document.activeElement;
+  settingsOverlay = document.createElement('div');
+  settingsOverlay.className = 'settings-overlay';
+  settingsOverlay.innerHTML = '<div class="settings-dim" data-close></div><div class="settings-card" role="dialog" aria-modal="true" aria-label="Settings"></div>';
+  document.body.appendChild(settingsOverlay);
+  document.body.style.overflow = 'hidden';
+  settingsOverlay.addEventListener('click', e => { if (e.target.hasAttribute('data-close')) closeSettingsCard(); });
+  const cardEl = settingsOverlay.querySelector('.settings-card');
+  cardEl.addEventListener('scroll', () => cardEl.classList.toggle('scrolled', cardEl.scrollTop > 4), { passive: true });
+  paintSettings(view);
+}
+document.addEventListener('keydown', e => {
+  if (!settingsOverlay) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeSettingsCard(); }
+  if (e.key === 'Tab') { /* keep focus inside the card */
+    const f = [...settingsOverlay.querySelectorAll('button,input,select,a[href]')].filter(el => !el.disabled && el.offsetParent !== null);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+});
+const progBar = (n, t) => `<div class="acct-bar"><i style="width:${n * 25}%"></i></div><div class="acct-step">Step ${n} of 4 · ${t}</div>`;
+const cardX = '<button class="settings-x" data-act="close" aria-label="Close settings">✕</button>';
+function paintSettings(view, section = '') {
+  if (!settingsOverlay) return;
+  const card = settingsOverlay.querySelector('.settings-card');
+  const profile = currentProfile();
+  const profiles = allProfiles();
+  const user = store.get('zeus_current_user', null);
+  const pf = prefs();
+  const bright = document.documentElement.dataset.theme === 'bright';
+  const server = store.get('zeus_watch_server', { id: 'vidora' }).id || 'vidora';
+  const myList = store.get('streamverse_watchlist', []);
+  const cont = store.get('zeus_continue_watching_v1', []);
+  const lang = pf.language || 'en-US';
+  card.classList.toggle('wide', view === 'avatar' || view === 'profiles');
+  card.classList.toggle('center', view === 'welcome' || view === 'done' || view === 'profiles');
+  const sw = (id, on, label) => `<button class="switch" data-switch="${id}" role="switch" aria-checked="${!!on}" aria-label="${label}"></button>`;
+  const row = (key, icon, title, sub) => `<button class="settings-row" data-section="${key}" aria-expanded="${section === key}">
+      <span class="settings-ric" aria-hidden="true">${icon}</span><span class="settings-row-text"><strong>${title}</strong><small>${sub}</small></span>
+      <span class="settings-chev" aria-hidden="true">${section === key ? '⌄' : '›'}</span></button>`;
+  let body = '';
+  if (view === 'settings') {
+    const idx = Math.max(0, profiles.findIndex(p => p.name === profile.name && p.avatar === profile.avatar));
+    body = `<div class="settings-head">${cardX}<div class="acct-eyebrow">⚙ Settings</div><h2>Your Lumora, <b>your way</b></h2>
+    <button class="settings-profhead" data-act="profiles"><img src="${esc(profile.avatar)}" alt=""><span><strong>${esc(displayName(profile.name))}</strong>
+      <small>${user ? 'Local account' : 'Guest profile'} · Profile ${idx + 1} of ${profiles.length}</small></span><span class="settings-chev">›</span></button></div>
+    ${row('profiles', '👤', 'Profiles', "Who's watching, add & switch")}
+    ${section === 'profiles' ? `<div class="settings-sub">
+      <div class="settings-picker">${profiles.map((p, i) => `<button data-switch-profile="${i}" class="${p.name === profile.name && p.avatar === profile.avatar ? 'sel' : ''}">
+        <img src="${esc(p.avatar)}" alt=""><span>${esc(displayName(p.name))}${p.passwordHash ? ' 🔒' : ''}</span></button>`).join('')}
+        <button data-act="create"><span class="settings-add">+</span><span>Add profile</span></button></div></div>` : ''}
+    ${row('playback', '▶', 'Playback', 'Server, language, subtitles')}
+    ${section === 'playback' ? `<div class="settings-sub">
+      <div class="settings-line"><span><strong>Default server</strong><small>Used first when you press Watch.</small></span>
+        <span class="seg">${['vidora', 'vidy'].map(x => `<button class="chip-btn${x === server ? ' active' : ''}" data-defserver="${x}" aria-pressed="${x === server}">${x === 'vidora' ? 'Server 1' : 'Server 2'}</button>`).join('')}</span></div>
+      <div class="settings-line"><span><strong>Catalogue language</strong><small>Titles &amp; descriptions from TMDB.</small></span>
+        <select class="input" id="card-lang" aria-label="Catalogue language">${[['en-US', 'English'], ['ar-SA', 'العربية'], ['fr-FR', 'Français']].map(([v, l]) => `<option value="${v}"${v === lang ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="settings-line"><span><strong>Subtitles</strong><small>Choose them in the player's own controls.</small></span><span class="notice">In player</span></div></div>` : ''}
+    ${row('appearance', '✦', 'Appearance', 'Theme, motion, hero rotation')}
+    ${section === 'appearance' ? `<div class="settings-sub">
+      <div class="settings-line"><span><strong>Light theme</strong><small>Bright violet, easy in daylight.</small></span>${sw('theme', bright, 'Light theme')}</div>
+      <div class="settings-line"><span><strong>Reduce motion</strong><small>Calms hero rotation and animations.</small></span>${sw('motion', pf.reduceMotion, 'Reduce motion')}</div>
+      <div class="settings-line"><span><strong>Hero auto-rotate</strong><small>The featured presentation changes every few seconds.</small></span>${sw('hero', pf.heroRotate !== false, 'Hero auto-rotate')}</div></div>` : ''}
+    ${row('library', '♥', 'My Library', 'My List & Continue Watching')}
+    ${section === 'library' ? `<div class="settings-sub">
+      <div class="settings-line"><span><strong>My List</strong><small>${myList.length} saved title${myList.length === 1 ? '' : 's'}</small></span>
+        ${myList.length ? '<button class="text-btn" data-act="clear-list">Clear all</button>' : '<button class="text-btn" data-act="browse">Browse</button>'}</div>
+      <div class="settings-line"><span><strong>Continue Watching</strong><small>${cont.length} in progress</small></span>
+        ${cont.length ? '<button class="text-btn" data-act="clear-cont">Clear all</button>' : ''}</div></div>` : ''}
+    ${row('account', '🔒', 'Account & Privacy', 'Local only, on this device')}
+    ${section === 'account' ? `<div class="settings-sub">
+      ${user ? `<div class="settings-line"><span><strong>${esc(cleanName(user.name) || cleanName(user.email) || displayName(profile.name))}</strong><small>Signed in on this device${user.hasPassword ? ' · password set' : ' · no password'}.</small></span>
+        <button class="btn btn-glass settings-small-btn" data-act="sign-out">Sign Out</button></div>`
+      : `<div class="settings-line"><span><strong>No local account yet</strong><small>Create one in under a minute — no email.</small></span>
+        <button class="btn btn-primary settings-small-btn" data-act="create">Create account</button></div>`}
+      <div class="settings-line"><span><strong>Stored on this device</strong><small>Profile, list, history and preferences never leave your browser.</small></span></div>
+      <div class="settings-line"><span><strong>Catalogue cache</strong><small>Fresh titles load faster from a short local cache.</small></span>
+        <button class="btn btn-glass settings-small-btn" data-act="clear-cache">Clear Cache</button></div>
+      <div class="settings-line"><span><strong>About Lumora</strong><small>Cinematic movies &amp; series. Artwork &amp; metadata by TMDB; Lumora hosts no videos.</small></span></div></div>` : ''}`;
+  } else if (view === 'welcome') {
+    body = `${cardX}<div class="acct-eyebrow">✦ Welcome to Lumora</div><h2>Make it <b>yours</b></h2>
+    <p class="acct-sub">Create your local account in under a minute.<br>No email. No sign-up. Just you and cinema.</p>
+    <div class="acct-feats"><div><span>👤</span><p>Your own profile &amp; avatar</p></div><div><span>♥</span><p>My List &amp; Continue Watching</p></div><div><span>🔒</span><p>Private — stays on this device</p></div></div>
+    ${progBar(1, 'Welcome')}<button class="acct-btn primary" data-act="to-name">Create my account →</button>
+    <button class="acct-skip" data-act="guest">Continue as guest</button>`;
+  } else if (view === 'name') {
+    body = `${cardX}<div class="acct-eyebrow">✦ Create account</div><h2>What should we <b>call you?</b></h2>
+    <p class="acct-sub">This name appears on your profile, greetings and My List.</p>
+    <form id="acct-name-form"><label class="acct-label" for="acct-name">Your name</label>
+    <input class="acct-input" id="acct-name" maxlength="24" autocomplete="nickname" value="${esc(acctDraft?.name || '')}" placeholder="Your name">
+    <p class="error" id="acct-error" hidden></p>${progBar(2, 'Your name')}
+    <button class="acct-btn primary" type="submit">Continue →</button></form>
+    <button class="acct-skip" data-act="to-welcome">← Back</button>`;
+  } else if (view === 'avatar') {
+    body = `${cardX}<div class="acct-eyebrow">✦ Create account</div><h2>Choose your <b>avatar</b></h2>
+    <p class="acct-sub">Pick a picture for ${esc(acctDraft?.name || 'your')} profile. You can change it anytime.</p>
+    <div class="acct-avatars">${[1,2,3,4,5,6,7,8].map(n => `<button data-acct-avatar="${n}" class="${acctDraft?.avatar === `avatars/avatar-${n}.svg` ? 'sel' : ''}" aria-pressed="${acctDraft?.avatar === `avatars/avatar-${n}.svg`}">
+      <img src="avatars/avatar-${n}.svg" alt="Avatar ${n}"><span>${acctDraft?.avatar === `avatars/avatar-${n}.svg` ? 'Selected' : 'Avatar ' + n}</span></button>`).join('')}</div>
+    ${progBar(3, 'Avatar')}<button class="acct-btn primary" data-act="to-password">Continue →</button>
+    <button class="acct-skip" data-act="to-name">← Back</button>`;
+  } else if (view === 'password') {
+    body = `${cardX}<div class="acct-eyebrow">✦ Create account</div><h2>Add a password? <b>Your choice</b></h2>
+    <p class="acct-sub">Optional. A password locks your profile on this device — skip it and you're in instantly.</p>
+    <form id="acct-pw-form"><label class="acct-label" for="acct-pw">Password <span>· optional</span></label>
+    <div class="acct-pw-wrap"><input class="acct-input" id="acct-pw" type="password" minlength="4" autocomplete="new-password" placeholder="••••••••">
+    <button type="button" class="acct-show" data-act="show-pw">Show</button></div>
+    <p class="error" id="acct-error" hidden></p>
+    <div class="acct-note">🔒 Stored only on this device, hashed. Lumora never sees it, and there's no account to recover — choose something you'll remember.</div>
+    ${progBar(4, 'Password (optional)')}<button class="acct-btn primary" type="submit">Create account ✓</button></form>
+    <button class="acct-btn ghost" data-act="skip-password">Skip — no password</button>
+    <button class="acct-skip" data-act="to-avatar">← Back</button>`;
+  } else if (view === 'done') {
+    const p = acctDraft || profile;
+    body = `<div class="acct-check" aria-hidden="true">✓</div><div class="acct-eyebrow">✦ You're in</div><h2>Welcome, <b>${esc(displayName(p.name))}</b></h2>
+    <p class="acct-sub">Your local account is ready. My List, Continue Watching<br>and recommendations now belong to your profile.</p>
+    <div class="settings-profhead static"><img src="${esc(p.avatar)}" alt=""><span><strong>${esc(displayName(p.name))}</strong>
+      <small>Local account · ${p.hasPassword ? 'Password set' : 'No password'}</small></span><span class="settings-chev">✓</span></div>
+    <button class="acct-btn primary" data-act="close">▶ Start watching</button>
+    <button class="acct-skip" data-act="create">Add another profile</button>`;
+  } else if (view === 'profiles') {
+    body = `${cardX}<div class="acct-eyebrow">✦ Lumora</div><h2>Who's <b>watching?</b></h2>
+    <div class="settings-picker big">${profiles.map((p, i) => `<button data-switch-profile="${i}" class="${p.name === profile.name && p.avatar === profile.avatar ? 'sel' : ''}">
+      <img src="${esc(p.avatar)}" alt=""><span>${esc(displayName(p.name))}${p.passwordHash ? ' 🔒' : ''}</span></button>`).join('')}
+      <button data-act="create"><span class="settings-add">+</span><span>Add profile</span></button></div>
+    <button class="acct-skip" data-act="to-settings">✎ Manage profiles</button>`;
+  } else if (view === 'unlock') {
+    const p = profiles[acctDraft?.unlockIndex];
+    body = `${cardX}<div class="acct-eyebrow">🔒 Locked profile</div><h2>Welcome back, <b>${esc(displayName(p?.name))}</b></h2>
+    <p class="acct-sub">Enter this profile's password to continue.</p>
+    <form id="acct-unlock-form"><label class="acct-label" for="acct-unlock-pw">Password</label>
+    <input class="acct-input" id="acct-unlock-pw" type="password" autocomplete="current-password" placeholder="••••••••">
+    <p class="error" id="acct-error" hidden></p>
+    <button class="acct-btn primary" type="submit">Unlock →</button></form>
+    <button class="acct-skip" data-act="profiles">← Back</button>`;
+  }
+  const sameView = settingsLastView === view;
+  const prevScroll = sameView ? card.scrollTop : 0;
+  const prevFocusKey = sameView ? settingsFocusKey(document.activeElement) : '';
+  const prevH = card.offsetHeight;
+  card.innerHTML = body;
+  settingsLastView = view;
+  card.scrollTop = prevScroll;
+  /* Smooth height change instead of jump when a section expands */
+  if (sameView && prevH && !reducedMotion()) {
+    const targetH = Math.min(card.scrollHeight, innerHeight * 0.92);
+    if (Math.abs(targetH - prevH) > 4) {
+      card.style.height = prevH + 'px'; card.style.overflowY = 'hidden';
+      requestAnimationFrame(() => {
+        card.style.transition = 'height .16s cubic-bezier(.22,1,.36,1)';
+        card.style.height = targetH + 'px';
+        setTimeout(() => { card.style.height = ''; card.style.transition = ''; card.style.overflowY = ''; }, 180);
+      });
+    }
+  }
+  if (sameView && section) {
+    /* Bring the opened section into view inside the card, gently */
+    const rowEl = card.querySelector(`[data-section="${section}"]`);
+    if (rowEl) setTimeout(() => {
+      const sub = card.querySelector('.settings-sub');
+      if (sub) {
+        const cr = card.getBoundingClientRect(), sr = sub.getBoundingClientRect(), rr = rowEl.getBoundingClientRect();
+        /* Reveal the opened section WITHOUT scrolling its row header
+           off the top of the card (header was clipped at scrollTop 306). */
+        const want = sr.bottom > cr.bottom - 12 ? sr.bottom - cr.bottom + 24 : 0;
+        const head = card.querySelector('.settings-head');
+        const headBottom = head ? head.getBoundingClientRect().bottom : cr.top;
+        const maxScroll = Math.max(0, rr.top - Math.max(cr.top + 12, headBottom + 12));
+        const delta = Math.min(want, maxScroll);
+        if (delta > 0) card.scrollBy({ top: delta, behavior: reducedMotion() ? 'auto' : 'smooth' });
+        else if (rr.top < Math.max(cr.top + 12, headBottom + 12)) card.scrollBy({ top: rr.top - Math.max(cr.top + 12, headBottom + 12), behavior: reducedMotion() ? 'auto' : 'smooth' });
+      }
+    }, 380);
+  }
+  if (prevFocusKey) {
+    const [kind, val] = prevFocusKey.split(/:(.*)/s).filter(Boolean);
+    const sel = kind === 'section' ? `[data-section="${val}"]` : kind === 'switch' ? `[data-switch="${val}"]`
+      : kind === 'server' ? `[data-defserver="${val}"]` : kind === 'act' ? `[data-act="${val}"]` : '#' + val;
+    const el = card.querySelector(sel);
+    if (el) setTimeout(() => el.focus({ preventScroll: true }), 30);
+  } else if (!sameView) {
+    const focusEl = card.querySelector('input') || card.querySelector('.acct-btn.primary') || card.querySelector('.settings-x');
+    if (focusEl) setTimeout(() => focusEl.focus({ preventScroll: true }), 30);
+  }
+  /* wiring */
+  card.querySelectorAll('[data-act]').forEach(el => el.onclick = async () => {
+    const act = el.dataset.act;
+    if (act === 'close') closeSettingsCard();
+    else if (act === 'guest') { try { localStorage.setItem('lumora_guest', '1'); } catch (e) {} closeSettingsCard(); }
+    else if (act === 'create') { acctDraft = { name: '', avatar: 'avatars/avatar-1.svg' }; paintSettings('welcome'); }
+    else if (act === 'to-welcome') paintSettings('welcome');
+    else if (act === 'to-name') paintSettings('name');
+    else if (act === 'to-avatar') paintSettings('avatar');
+    else if (act === 'to-password') paintSettings('password');
+    else if (act === 'to-settings') paintSettings('settings', 'profiles');
+    else if (act === 'profiles') paintSettings('profiles');
+    else if (act === 'browse') closeSettingsCard();
+    else if (act === 'show-pw') { const i = card.querySelector('#acct-pw'); i.type = i.type === 'password' ? 'text' : 'password'; el.textContent = i.type === 'password' ? 'Show' : 'Hide'; i.focus(); }
+    else if (act === 'skip-password') finishAccount('');
+    else if (act === 'sign-out') { localStorage.removeItem('zeus_current_user'); paintSettings('settings', 'account'); }
+    else if (act === 'clear-list') { store.set('streamverse_watchlist', []); paintSettings('settings', 'library'); }
+    else if (act === 'clear-cont') { store.set('zeus_continue_watching_v1', []); paintSettings('settings', 'library'); }
+    else if (act === 'clear-cache') { cache.clear(); try { sessionStorage.removeItem('lumora_cache_v4'); } catch (e) {} el.textContent = 'Cleared ✓'; }
+  });
+  card.querySelectorAll('[data-section]').forEach(el => el.onclick = () =>
+    paintSettings('settings', section === el.dataset.section ? '' : el.dataset.section));
+  card.querySelectorAll('[data-switch-profile]').forEach(el => el.onclick = () => {
+    const i = +el.dataset.switchProfile, p = allProfiles()[i];
+    if (!p) return;
+    if (p.passwordHash && !(p.name === profile.name && p.avatar === profile.avatar)) { acctDraft = { unlockIndex: i }; paintSettings('unlock'); return; }
+    activateProfile(p); paintSettings('settings', 'profiles');
+  });
+  card.querySelectorAll('[data-acct-avatar]').forEach(el => el.onclick = () => {
+    acctDraft.avatar = `avatars/avatar-${el.dataset.acctAvatar}.svg`; paintSettings('avatar');
+  });
+  card.querySelectorAll('[data-defserver]').forEach(el => el.onclick = () => {
+    store.set('zeus_watch_server', { id: el.dataset.defserver }); paintSettings('settings', 'playback');
+  });
+  card.querySelectorAll('[data-switch]').forEach(el => el.onclick = () => {
+    const on = el.getAttribute('aria-checked') !== 'true', k = el.dataset.switch;
+    if (k === 'theme') setTheme(on ? 'bright' : 'dark');
+    else if (k === 'motion') { setPref('reduceMotion', on);
+      if (on) document.documentElement.dataset.motion = 'reduced'; else delete document.documentElement.dataset.motion; }
+    else if (k === 'hero') setPref('heroRotate', on);
+    paintSettings('settings', 'appearance');
+  });
+  const langSel = card.querySelector('#card-lang');
+  if (langSel) langSel.onchange = () => { setPref('language', langSel.value); cache.clear();
+    try { sessionStorage.removeItem('lumora_cache_v4'); } catch (e) {} paintSettings('settings', 'playback'); };
+  const nameForm = card.querySelector('#acct-name-form');
+  if (nameForm) nameForm.onsubmit = e => { e.preventDefault();
+    const name = card.querySelector('#acct-name').value.trim();
+    if (!name) { const err = card.querySelector('#acct-error'); err.textContent = 'Please enter your name.'; err.hidden = false; return; }
+    acctDraft = { ...(acctDraft || {}), name, avatar: acctDraft?.avatar || 'avatars/avatar-1.svg' };
+    paintSettings('avatar'); };
+  const pwForm = card.querySelector('#acct-pw-form');
+  if (pwForm) pwForm.onsubmit = e => { e.preventDefault();
+    const pw = card.querySelector('#acct-pw').value;
+    if (pw && pw.length < 4) { const err = card.querySelector('#acct-error'); err.textContent = 'Use at least 4 characters, or skip — no password.'; err.hidden = false; return; }
+    finishAccount(pw); };
+  const unlockForm = card.querySelector('#acct-unlock-form');
+  if (unlockForm) unlockForm.onsubmit = async e => { e.preventDefault();
+    const p = allProfiles()[acctDraft?.unlockIndex];
+    const pw = card.querySelector('#acct-unlock-pw').value;
+    if (!p || await sha256(p.name.toLowerCase() + ':' + pw) !== p.passwordHash) {
+      const err = card.querySelector('#acct-error'); err.textContent = 'Wrong password.'; err.hidden = false; return; }
+    activateProfile(p); acctDraft = null; paintSettings('settings', 'profiles'); };
+}
+async function finishAccount(pw) {
+  const name = (acctDraft?.name || '').trim() || 'Profile';
+  const avatar = acctDraft?.avatar || 'avatars/avatar-1.svg';
+  const passwordHash = pw ? await sha256(name.toLowerCase() + ':' + pw) : null;
+  const profiles = allProfiles();
+  const existing = profiles.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
+  const rec = { id: existing >= 0 ? profiles[existing].id : 'p' + Date.now(), name, avatar, passwordHash };
+  if (existing >= 0) profiles[existing] = rec; else profiles.push(rec);
+  saveProfiles(profiles);
+  const users = store.get('zeus_users', []);
+  const ui = users.findIndex(u => (u.name || '').toLowerCase() === name.toLowerCase());
+  const userRec = { id: ui >= 0 ? users[ui].id : Date.now(), name, avatar, passwordHash, local: true, createdAt: ui >= 0 ? users[ui].createdAt : Date.now() };
+  if (ui >= 0) users[ui] = { ...users[ui], ...userRec }; else users.push(userRec);
+  store.set('zeus_users', users);
+  store.set('zeus_current_user', { id: userRec.id, name, avatar, hasPassword: !!pw, loginAt: Date.now() });
+  try { localStorage.removeItem('lumora_guest'); } catch (e) {}
+  activateProfile(rec);
+  acctDraft = { name, avatar, hasPassword: !!pw };
+  paintSettings('done');
+}
+/* Settings links anywhere open the card in place — route never changes. */
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[href="#/settings"]');
+  if (!a) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  openSettingsCard('settings');
+}, true);
+
+/* ---------- Theme / nav / router ---------- */
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('lumora_theme', t); } catch (e) {}
+}
+document.getElementById('theme-btn').onclick = () =>
+  setTheme(document.documentElement.dataset.theme === 'bright' ? 'dark' : 'bright');
+/* Avatar opens a real profile/settings menu (Chrome audit P0). */
+const profileBtn = document.getElementById('profile-btn');
+const profileMenu = document.getElementById('profile-menu');
+function closeProfileMenu() {
+  if (!profileMenu) return;
+  profileMenu.hidden = true;
+  profileBtn.setAttribute('aria-expanded', 'false');
+}
+if (profileBtn && profileMenu) {
+  profileBtn.setAttribute('aria-haspopup', 'menu');
+  profileBtn.setAttribute('aria-expanded', 'false');
+  profileBtn.onclick = e => {
+    e.stopPropagation(); openSettingsCard('settings'); return;
+    const open = profileMenu.hidden;
+    if (open) {
+      const p = currentProfile();
+      const user = store.get('zeus_current_user', null);
+      document.getElementById('profile-menu-name').textContent = displayName(p.name);
+      document.getElementById('profile-menu-sub').textContent = user ? user.email : 'Local profile on this device';
+      document.getElementById('profile-menu-avatar').src = p.avatar;
+      document.getElementById('profile-menu-theme').textContent =
+        document.documentElement.dataset.theme === 'bright' ? 'Dark theme' : 'Light theme';
+    }
+    profileMenu.hidden = !open;
+    profileBtn.setAttribute('aria-expanded', String(open));
+  };
+  profileMenu.addEventListener('click', e => {
+    if (e.target.id === 'profile-menu-theme') {
+      setTheme(document.documentElement.dataset.theme === 'bright' ? 'dark' : 'bright');
+      closeProfileMenu();
+    } else if (e.target.closest('a')) closeProfileMenu();
+  });
+  document.addEventListener('click', e => {
+    if (!profileMenu.hidden && !profileMenu.contains(e.target)) closeProfileMenu();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !profileMenu.hidden) { closeProfileMenu(); profileBtn.focus(); }
+  });
+  window.addEventListener('hashchange', closeProfileMenu);
+}
+document.getElementById('nav-avatar').src = currentProfile().avatar;
+let searchTimer;
+document.getElementById('nav-search').addEventListener('input', e => {
+  clearTimeout(searchTimer);
+  const q = e.target.value.trim();
+  searchTimer = setTimeout(() => {
+    if (!q) return;
+    if (location.hash.startsWith('#/search')) {
+      const pageInput = document.getElementById('search-input');
+      if (pageInput) { pageInput.value = q; pageInput.dispatchEvent(new Event('input', { bubbles: true })); return; }
+    }
+    location.hash = '#/search/' + encodeURIComponent(q);
+  }, 450);
+});
+function setActive(route) {
+  document.querySelectorAll('[data-route]').forEach(a => {
+    const on = a.dataset.route === route;
+    a.classList.toggle('active', on);
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+}
+/* Update the URL (category / search / season / episode) without rerouting.
+   push=true adds a history entry so Back returns to the previous state. */
+function setHashSilently(hash, push = true) {
+  if (location.hash === hash) { currentHash = hash; return; }
+  try { (push ? history.pushState : history.replaceState).call(history, null, '', hash); } catch (e) {}
+  if (push) { navStack = navStack.slice(0, navIndex + 1); navStack.push(hash); navIndex++; }
+  else if (navStack[navIndex]) navStack[navIndex] = hash;
+  currentHash = hash;
+}
+/* Prefetch on intent: hovering/focusing a nav or See All link warms its data. */
+const PREFETCH = {
+  '#/movies': () => tmdb('/discover/movie', { page: 1, sort_by: 'popularity.desc', 'vote_count.gte': 100 }),
+  '#/movies/popular': () => tmdb('/discover/movie', { page: 1, sort_by: 'popularity.desc', 'vote_count.gte': 100 }),
+  '#/movies/top-rated': () => tmdb('/movie/top_rated', { page: 1 }),
+  '#/series': () => tmdb('/discover/tv', { page: 1, sort_by: 'popularity.desc', 'vote_count.gte': 100 }),
+  '#/series/popular': () => tmdb('/discover/tv', { page: 1, sort_by: 'popularity.desc', 'vote_count.gte': 100 }),
+  '#/trending': () => tmdb('/trending/all/week'),
+  '#/categories': () => tmdb('/discover/movie', { page: 1, with_genres: 28, sort_by: 'popularity.desc', 'vote_count.gte': 100 }),
+  '#/anime': () => tmdb('/discover/tv', { page: 1, sort_by: 'popularity.desc', with_genres: 16, with_original_language: 'ja', 'vote_count.gte': 100 }),
+  '#/kdrama': () => tmdb('/discover/tv', { page: 1, sort_by: 'popularity.desc', with_original_language: 'ko', with_origin_country: 'KR', 'vote_count.gte': 100 })
+};
+const prefetched = new Set();
+document.addEventListener('pointerover', e => {
+  const a = e.target.closest && e.target.closest('a[href^="#/"]');
+  if (!a) return;
+  const fn = PREFETCH[a.getAttribute('href')];
+  if (fn && !prefetched.has(a.getAttribute('href'))) { prefetched.add(a.getAttribute('href')); fn().catch(() => {}); }
+}, { passive: true });
+document.addEventListener('focusin', e => {
+  const a = e.target.closest && e.target.closest('a[href^="#/"]');
+  if (a && PREFETCH[a.getAttribute('href')] && !prefetched.has(a.getAttribute('href'))) {
+    prefetched.add(a.getAttribute('href')); PREFETCH[a.getAttribute('href')]().catch(() => {});
+  }
+});
+const scrollPos = new Map();
+let navStack = [location.hash || '#/'], navIndex = 0, rendering = false, currentHash = location.hash || '#/';
+let pendingClickHash = null; /* a link click is fresh nav, never Back-restore */
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+let scrollTick = false;
+window.addEventListener('scroll', () => {
+  if (rendering || scrollTick) return;
+  scrollTick = true;
+  requestAnimationFrame(() => { scrollTick = false;
+    document.getElementById('nav').classList.toggle('scrolled', window.scrollY > 24);
+    if (!rendering) scrollPos.set(currentHash, window.scrollY); });
+}, { passive: true });
+async function router() {
+  clearInterval(heroTimer);
+  const hash = location.hash || '#/';
+  // back/forward vs fresh navigation, from our own stack
+  let restore = null;
+  const viaClick = pendingClickHash === hash;
+  pendingClickHash = null;
+  if (hash !== currentHash) {
+    scrollPos.set(currentHash, window.scrollY);
+    if (!viaClick && navStack[navIndex - 1] === hash) { navIndex--; restore = scrollPos.get(hash) ?? 0; }
+    else if (!viaClick && navStack[navIndex + 1] === hash) { navIndex++; restore = scrollPos.get(hash) ?? 0; }
+    else { navStack = navStack.slice(0, navIndex + 1); navStack.push(hash); navIndex++; }
+  }
+  currentHash = hash;
+  rendering = true;
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  const parts = hash.replace(/^#\//, '').split('/').filter(Boolean);
+  if (parts[0] !== 'search') { const ni = document.getElementById('nav-search'); if (ni) ni.value = ''; }
+  const [head, a, b, c, d] = parts;
+  /* A route change always closes the Settings dialog (it persisted over
+     the new page, body scroll locked) — except the settings route itself,
+     which opens it. */
+  if (head !== 'settings') closeSettingsCard();
+  closeProfileMenu();
+  try {
+    if (!head) { setActive('home'); await viewHome(); }
+    else if (head === 'movies') { setActive('movies'); await viewMovies(a); }
+    else if (head === 'series') { setActive('series'); await viewSeries(); }
+    else if (head === 'trending') { setActive(''); await viewTrending(); }
+    else if (head === 'anime') { setActive('anime'); if (a) await viewAnimeGrid(a); else await viewAnime(); }
+    else if (head === 'kdrama') { setActive('kdrama'); if (a) await viewKdramaGrid(a); else await viewKdrama(); }
+    else if (head === 'categories') { setActive('categories'); await viewCategories(a, b); }
+    else if (head === 'search') { setActive('search'); await viewSearch(a ? decodeURIComponent(a) : ''); }
+    else if (head === 'title') { setActive(a === 'tv' ? 'series' : 'movies'); await viewDetail(a, b, c); }
+    else if (head === 'watch') { setActive(a === 'tv' ? 'series' : 'movies'); await viewWatch(a, b, c, d); }
+    else if (head === 'studio') { setActive(''); await viewStudio(a, b, c); }
+    else if (head === 'settings') { setActive('home'); await viewHome();
+      try { history.replaceState(null, '', '#/'); } catch (e) {} currentHash = '#/'; openSettingsCard('settings'); }
+    else { setActive(''); app.innerHTML = `<div class="empty" style="padding-top:180px"><h2>Page not found</h2><p><a href="#/" style="color:var(--violet2);font-weight:700">Back to Home</a></p></div>`; }
+  } catch (e) { app.innerHTML = fail(e); }
+  if (restore != null) {
+    const target = restore;
+    const apply = () => { if (currentHash === hash) window.scrollTo({ top: target, behavior: 'instant' }); };
+    apply(); requestAnimationFrame(apply); setTimeout(apply, 120); setTimeout(apply, 450);
+  } else {
+    /* Fresh route (incl. Search -> Home click): top AFTER async render too,
+       layout growth / scroll anchoring must not land mid-page. */
+    const top = () => { if (currentHash === hash) window.scrollTo({ top: 0, behavior: 'instant' }); };
+    top(); requestAnimationFrame(top); setTimeout(top, 120);
+  }
+  requestAnimationFrame(() => { rendering = false; });
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('a[href^="#/"]');
+  if (!a) return;
+  scrollPos.set(currentHash, window.scrollY);
+  const href = a.getAttribute('href');
+  pendingClickHash = href;
+  setTimeout(() => { if (pendingClickHash === href) pendingClickHash = null; }, 1500);
+  if (href === currentHash) window.scrollTo({ top: 0, behavior: 'instant' }); /* same-page Home click */
+}, true);
+window.addEventListener('hashchange', router);
+router();
