@@ -1145,6 +1145,7 @@ async function viewWatch(type, id, season0, episode0) {
       </button>
       <div class="player-loading done" id="player-loading"><span class="spinner" aria-hidden="true"></span>
         <p id="player-loading-text">Loading player…</p></div>
+      <button class="wp-fs" id="wp-fs" aria-label="Fullscreen with Watch Party" title="Fullscreen">⛶</button>
       <button class="wp-pill" id="wp-pill" aria-expanded="false"><span class="wp-pill-dot" aria-hidden="true"></span>Watch Party<span class="wp-pill-count" id="wp-pill-count" hidden></span></button>
       <section class="wp-panel" id="wp-panel" aria-label="Watch Party" hidden>
         <div class="wp-head"><div><h2>Watch Party</h2><p>Everyone watches the same moment, together.</p></div>
@@ -1258,7 +1259,7 @@ function wireWatchParty(ctx) {
   const pill = $('wp-pill'), panel = $('wp-panel'), count = $('wp-pill-count');
   if (!pill || !panel) return;
   const P = { client: null, channel: null, code: '', snap: null, host: false, busy: false,
-    timers: [], offset: 0, localTime: null, localPaused: null, lastSync: 0, lastSeek: 0, lastCmd: 0, msgKey: '' };
+    timers: [], offset: 0, localTime: null, localPaused: null, lastSync: 0, lastSeek: 0, lastCmd: 0, msgKey: '', pending: [] };
   const alive = () => document.body.contains(panel);
   const every = (ms, fn) => P.timers.push(setInterval(() => { if (!alive()) return cleanup(); fn(); }, ms));
   function cleanup() { P.timers.forEach(clearInterval); P.timers = [];
@@ -1267,6 +1268,9 @@ function wireWatchParty(ctx) {
   const setOpen = open => { panel.hidden = !open; pill.setAttribute('aria-expanded', String(open));
     if (open) requestAnimationFrame(() => panel.classList.add('open')); else panel.classList.remove('open'); };
   pill.onclick = () => setOpen(panel.hidden);
+  const fsBtn = $('wp-fs'), boxEl = $('player-box');
+  if (fsBtn && boxEl) fsBtn.onclick = () => { if (document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+    else boxEl.requestFullscreen?.().catch(()=>{}); };
   $('wp-close').onclick = () => setOpen(false);
   const showError = t => { $('wp-error').textContent = t || ''; };
   const myName = () => displayName(currentProfile().name, 'Guest').slice(0, 32);
@@ -1343,10 +1347,18 @@ function wireWatchParty(ctx) {
       apply(snap);
     } catch (e) { /* polling retries */ } finally { refreshing = false; }
   }
-  const GRADS = ['linear-gradient(135deg,#fb923c,#ec4899)', 'linear-gradient(135deg,#38bdf8,#2563eb)',
-    'linear-gradient(135deg,#34d399,#059669)', 'linear-gradient(135deg,#a78bfa,#7c3aed)',
-    'linear-gradient(135deg,#fbbf24,#f97316)'];
-  const personSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="#fff"/><path d="M4 21c1.6-4 4.8-6 8-6s6.4 2 8 6" fill="#fff"/></svg>';
+  const avatarFor = m => { if (m.id === P.snap?.you || m.name === myName()) { const a = currentProfile().avatar; if (a) return a; }
+    let h = 0; for (const c of String(m.name || 'Guest')) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    return 'avatars/avatar-' + (h % 8 + 1) + '.svg'; };
+  function renderChat(msgs) {
+    const all = [...(msgs || P.snap?.messages || []), ...P.pending];
+    const key = all.map(m => m.id || m.tmp).join(',');
+    if (key === P.msgKey) return; P.msgKey = key;
+    const box = $('wp-chat'); if (!box) return;
+    box.innerHTML = all.length ? all.map(m =>
+      `<p${m.tmp ? ' class="wp-pending"' : ''}><b>${esc(m.name || 'Guest')}</b> ${esc(m.body || '')}${m.tmp ? ' <span class="wp-tick">✓</span>' : ''}</p>`).join('')
+      : '<p class="wp-chat-empty">Say hello to your party.</p>';
+    requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; }); }
   function apply(snap) {
     if (!snap || !snap.room || snap.room.code !== P.code) return;
     if (snap.room.ended) return finish('This party has ended.');
@@ -1354,17 +1366,13 @@ function wireWatchParty(ctx) {
     const members = (snap.members || []).filter(m => m.online);
     count.hidden = false; count.textContent = members.length + ' watching';
     $('wp-members').innerHTML = members.map((m, i) => `<li class="wp-member">
-      <span class="wp-avatar" style="background:${GRADS[i % GRADS.length]}">${personSvg}</span>
+      <span class="wp-avatar"><img src="${avatarFor(m)}" alt="" loading="lazy"></span>
       <span class="wp-member-text"><b>${esc(m.name || 'Guest')}${m.host ? ' <em class="wp-host">HOST</em>' : ''}</b>
       <small>${m.host ? 'Controls playback for everyone' : 'Watching with you'}</small></span>
       <span class="wp-sync"><i></i>${m.host ? 'Live' : 'In sync'}</span></li>`).join('');
-    const msgs = snap.messages || [], key = msgs.map(m => m.id).join(',');
-    if (key !== P.msgKey) { P.msgKey = key;
-      const box = $('wp-chat');
-      box.innerHTML = msgs.length ? msgs.map(m =>
-        `<p><b>${esc(m.name || 'Guest')}</b> ${esc(m.body || '')}</p>`).join('')
-        : '<p class="wp-chat-empty">Say hello to your party.</p>';
-      box.scrollTop = box.scrollHeight; }
+    const msgs = snap.messages || [];
+    P.pending = P.pending.filter(pm => !msgs.some(m => m.body === pm.body && (m.name || '') === pm.name));
+    renderChat(msgs);
     if (!P.host) follow();
   }
   const target = () => { const r = P.snap.room; let t = Number(r.position_seconds) || 0;
@@ -1407,8 +1415,11 @@ function wireWatchParty(ctx) {
   $('wp-send-form').onsubmit = async e => { e.preventDefault();
     const input = $('wp-chat-input'), body = input.value.trim();
     if (!body || !P.code) return;
-    try { await rpc('zeus_party_chat', { p_code: P.code, p_body: body }); input.value = ''; refresh(); }
-    catch (err) { showError('Message could not be sent.'); } };
+    input.value = '';
+    const pm = { tmp: 't' + Date.now() + Math.random(), name: myName(), body };
+    P.pending.push(pm); renderChat();
+    try { await rpc('zeus_party_chat', { p_code: P.code, p_body: body }); refresh(); }
+    catch (err) { P.pending = P.pending.filter(x => x !== pm); P.msgKey=''; renderChat(); showError('Message could not be sent.'); } };
   $('wp-leave').onclick = async () => {
     try { await rpc(P.host ? 'zeus_party_end' : 'zeus_party_leave', { p_code: P.code }); } catch (e) {}
     finish(''); };
