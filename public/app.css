@@ -2668,3 +2668,20 @@ html[data-motion="reduced"] .season-panel{transition:none}
   .search-pill{padding:0 9px;gap:5px}
   .search-pill svg{width:13px;height:13px}
 }
+
+/* Card shadow fix 2026-12-31 (Mohamed): card-art shadow was
+   0 22px 48px rgba(0,0,0,.5) — blur wider than the 24px shelf gap,
+   so neighbouring shadows merged into a grey blob between/above
+   cards, worst in bright theme. Negative spread keeps each card's
+   shadow under its own card; bright theme gets a softer tint. */
+.card-art,.poster-card .art,.top-art{
+  box-shadow:0 4px 10px -4px rgba(0,0,0,.35),0 18px 32px -16px rgba(0,0,0,.5)}
+.card:hover .card-art,.poster-card:hover .art,.top-card:hover .top-art{
+  box-shadow:0 6px 14px -6px rgba(0,0,0,.35),0 20px 38px -16px rgba(124,58,237,.5)}
+[data-theme="bright"] .card-art,[data-theme="bright"] .poster-card .art,
+[data-theme="bright"] .top-art{
+  box-shadow:0 4px 10px -4px rgba(76,29,149,.14),0 16px 28px -16px rgba(76,29,149,.28)}
+[data-theme="bright"] .card:hover .card-art,
+[data-theme="bright"] .poster-card:hover .art,
+[data-theme="bright"] .top-card:hover .top-art{
+  box-shadow:0 6px 14px -6px rgba(76,29,149,.16),0 18px 34px -16px rgba(124,58,237,.4)}
