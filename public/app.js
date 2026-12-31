@@ -1307,8 +1307,8 @@ async function viewWatch(type, id, season0, episode0) {
         return `<button type="button" class="season-ep${active ? ' active' : ''}" data-ep-row="${ep.episode_number}" data-ep-season="${sn}" aria-current="${active}">
           <span class="season-ep-art">${art ? `<img draggable="false" loading="lazy" decoding="async" src="${IMG}w300${art}" alt="">` : ''}<span class="season-ep-play">${playSvg}</span></span>
           <span class="season-ep-meta"><span class="season-ep-title"><b>E${ep.episode_number}</b>${esc(ep.name || 'Episode ' + ep.episode_number)}</span>
-          <small>${[ep.runtime ? ep.runtime + ' min' : '', 'Season ' + sn, ep.air_date || ''].filter(Boolean).join(' · ')}</small></span>
-          <span class="season-ep-chev" aria-hidden="true">›</span></button>`;
+          <small>${[ep.runtime ? ep.runtime + ' min' : '', ep.air_date ? new Date(ep.air_date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '', ep.vote_average ? '★ ' + ep.vote_average.toFixed(1) : ''].filter(Boolean).join(' · ')}</small></span>
+          ${active ? '<span class="season-ep-now">Now playing</span>' : ''}</button>`;
       }).join('') : '<p class="season-note">No episodes listed for this season yet.</p>';
       epsBox.querySelectorAll('[data-ep-row]').forEach(row => row.onclick = () => {
         season = +row.dataset.epSeason; episode = +row.dataset.epRow;

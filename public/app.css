@@ -2601,3 +2601,25 @@ html[data-motion="reduced"] .season-panel{transition:none}
 .season-panel.up{top:auto;bottom:calc(100% + 12px);transform-origin:bottom left;transform:translateY(6px) scale(.985)}
 .season-panel.up.open{transform:translateY(0) scale(1)}
 .season-hover:has(.season-panel.up)::before{top:auto;bottom:100%}
+
+/* Season panel polish 2026-12-31: no clipped pills/rows, no visible
+   scrollbar, refined active state (Mohamed: design not perfect). */
+.season-panel{width:min(700px,calc(100vw - 40px));padding:16px}
+.season-pills{flex-wrap:wrap;overflow:visible;padding:2px 2px 12px}
+.season-pill{height:38px;padding:0 17px;font-size:14px}
+.season-eps{gap:8px;max-height:min(46vh,460px);padding:2px;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 28px),transparent);
+  mask-image:linear-gradient(180deg,#000 calc(100% - 28px),transparent)}
+.season-eps::-webkit-scrollbar{display:none;width:0}
+.season-ep{gap:14px;padding:8px 14px 8px 8px;border-radius:16px;background:rgba(88,42,160,.22)}
+.season-ep:hover{transform:none;background:rgba(124,58,237,.36)}
+.season-ep.active{background:linear-gradient(120deg,rgba(147,51,234,.42),rgba(217,70,239,.22));
+  border-color:rgba(240,171,252,.9);box-shadow:inset 3px 0 0 #e879f9,0 8px 24px rgba(147,51,234,.28)}
+.season-ep-art{width:132px;border-radius:10px}
+.season-ep-play svg{width:38px;height:38px;padding:11px;opacity:.92}
+.season-ep-title{font-size:16px}
+.season-ep-meta small{margin-top:4px;font-size:13px;letter-spacing:.01em}
+.season-ep-now{flex:none;font-size:10.5px;font-weight:900;letter-spacing:.09em;text-transform:uppercase;
+  color:#fff;background:linear-gradient(135deg,#a855f7,#d946ef);padding:5px 10px;border-radius:999px}
+[data-theme="bright"] .season-ep.active{background:#f3e8ff;box-shadow:inset 3px 0 0 #a855f7}
+@media(max-width:640px){.season-ep-art{width:104px}.season-pill{height:36px;padding:0 14px}}
