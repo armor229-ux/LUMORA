@@ -7,6 +7,14 @@ const IMG = 'https://image.tmdb.org/t/p/';
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const titleOf = m => m.title || m.name || 'Untitled';
+/* Normalize ALL-CAPS TMDB titles to Title Case so cards don't shout
+   beside Title Case neighbours (Chrome audit P1). Acronyms/roman numerals kept. */
+const displayTitle = m => {
+  const t = titleOf(m), letters = t.replace(/[^A-Za-z]/g, '');
+  if (letters.length < 4 || letters.replace(/[^A-Z]/g, '').length / letters.length < 0.8) return t;
+  const keep = new Set(['II','III','IV','VI','VII','VIII','IX','XI','XII','USA','UK','TV','AI','FBI','CIA','NYC','LA']);
+  return t.toLowerCase().replace(/[a-z][a-z']*/g, w => keep.has(w.toUpperCase()) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1));
+};
 const yearOf = m => (m.release_date || m.first_air_date || '').slice(0, 4);
 const typeOf = m => m.media_type || (m.first_air_date ? 'tv' : 'movie');
 const prefs = () => { try { return JSON.parse(localStorage.getItem('lumora_prefs') || '{}'); } catch (e) { return {}; } };
@@ -109,24 +117,32 @@ function markContinue(m) {
 const playSvg = '<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>';
 function landscapeCard(m, i = 0, badge = false) {
   const art = m.backdrop_path || m.poster_path;
-  return `<a class="card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="${esc(titleOf(m))}" title="${esc(titleOf(m))}">
+  return `<a class="card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="${esc(displayTitle(m))}" title="${esc(displayTitle(m))}">
     <div class="card-art">${art ? `<img draggable="false" loading="lazy" decoding="async" width="500" height="313" src="${IMG}w500${art}" srcset="${IMG}w342${art} 342w, ${IMG}w500${art} 500w" sizes="(max-width:760px) 44vw, 290px" alt="">` : ''}${badge && i === 0 ? '<span class="card-badge">#1 TODAY</span>' : ''}<span class="card-play">${playSvg}</span></div>
-    <div class="card-shade"><div class="card-title">${esc(titleOf(m))}</div>
+    <div class="card-shade"><div class="card-title">${esc(displayTitle(m))}</div>
     <div class="card-sub">${rating(m)}<span>${yearOf(m)}</span></div></div></a>`;
 }
-function top10Shelf(items) {
+function top10Shelf(items, pool = []) {
   const top = items.filter(m => m.poster_path).slice(0, 10);
+  /* Rail dedupe can starve this row to 9 (Chrome audit P0): fill to a real
+     10 from the trending pool, unique by type+id. */
+  const seen = new Set(top.map(m => typeOf(m) + ':' + m.id));
+  for (const m of pool) {
+    if (top.length >= 10) break;
+    const k = typeOf(m) + ':' + m.id;
+    if (m.poster_path && !seen.has(k)) { seen.add(k); top.push(m); }
+  }
   if (!top.length) return '';
   return `<section class="section top10"><div class="section-head"><div><h2>Top 10 Today</h2><p>The biggest titles right now</p></div>
     <div class="section-actions">
       <a class="see-all" href="#/trending">See All →</a>
     </div></div>
-    <div class="shelf-wrap"><div class="shelf">${top.map((m, i) => `<a class="top-card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="#${i + 1} ${esc(titleOf(m))}" title="${esc(titleOf(m))}"><span class="top-num" aria-hidden="true">${i + 1}</span><span class="top-art"><img draggable="false" loading="lazy" decoding="async" width="342" height="513" src="${IMG}w342${m.poster_path}" alt=""><span class="card-play">${playSvg}</span></span></a>`).join('')}</div></div></section>`;
+    <div class="shelf-wrap"><button class="shelf-arrow prev" aria-label="Scroll back">‹</button><button class="shelf-arrow next" aria-label="Scroll forward">›</button><div class="shelf">${top.map((m, i) => `<a class="top-card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="#${i + 1} ${esc(displayTitle(m))}" title="${esc(displayTitle(m))}"><span class="top-num" aria-hidden="true">${i + 1}</span><span class="top-art"><img draggable="false" loading="lazy" decoding="async" width="342" height="513" src="${IMG}w342${m.poster_path}" alt=""><span class="card-play">${playSvg}</span></span></a>`).join('')}</div></div></section>`;
 }
 function posterCard(m) {
-  return `<a class="poster-card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="${esc(titleOf(m))}" title="${esc(titleOf(m))}">
+  return `<a class="poster-card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="${esc(displayTitle(m))}" title="${esc(displayTitle(m))}">
     <div class="art">${m.poster_path ? `<img draggable="false" loading="lazy" decoding="async" width="342" height="513" src="${IMG}w342${m.poster_path}" alt="">` : ''}</div>
-    <div class="info"><div class="t">${esc(titleOf(m))}</div>
+    <div class="info"><div class="t">${esc(displayTitle(m))}</div>
     <div class="s">${yearOf(m)}${ratingText(m)}</div></div></a>`;
 }
 function shelf(title, sub, items, seeAll, badge = false) {
@@ -135,7 +151,7 @@ function shelf(title, sub, items, seeAll, badge = false) {
     <div class="section-actions">
       ${seeAll ? `<a class="see-all" href="${seeAll}">See All →</a>` : ''}
     </div></div>
-    <div class="shelf-wrap"><div class="shelf">${items.map((m, i) => landscapeCard(m, i, badge)).join('')}</div></div></section>`;
+    <div class="shelf-wrap"><button class="shelf-arrow prev" aria-label="Scroll back">‹</button><button class="shelf-arrow next" aria-label="Scroll forward">›</button><div class="shelf">${items.map((m, i) => landscapeCard(m, i, badge)).join('')}</div></div></section>`;
 }
 function wireDrag(el) {
   if (!el || el.dataset.dragWired) return;
@@ -244,7 +260,7 @@ async function viewHome() {
       <div class="studio-logos">${STUDIOS.map(s => `<button data-studio="${s.kind}:${s.id}:${esc(s.name)}" data-name="${esc(s.name)}" title="${esc(s.name)}" aria-label="Browse ${esc(s.name)}"><img draggable="false" loading="lazy" src="${IMG}w300${s.logo}" alt="${esc(s.name)}"></button>`).join('')}</div>
     </div>
     ${shelf('Popular Movies', 'Most watched this week', popRail, '#/movies/popular', true)}
-    ${top10Shelf(trendRail)}
+    ${top10Shelf(trendRail, curate(trending.results, 20))}
     ${cont.length ? shelf('Continue Watching', 'Pick up where you left off', cont) : ''}
     ${shelf('Popular Series', 'Binge-worthy shows', seriesRail, '#/series/popular')}
     ${watch.length ? shelf('My List', 'Saved by you', watch) : ''}
@@ -268,21 +284,24 @@ async function viewHome() {
         <span class="pill eyebrow">✦ Trending Now</span>
         <h1>${t}</h1>
         <p class="hero-tag">${esc(m.overview || '')}</p>
-        <div class="meta">${rating(m)}<span>${yearOf(m)}</span>${genres ? `<span>${esc(genres)}</span>` : ''}<span class="chip">4K</span></div>
+        <div class="meta">${rating(m)}<span>${yearOf(m)}</span>${genres ? `<span>${esc(genres)}</span>` : ''}</div>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#/watch/${typeOf(m)}/${m.id}">${playSvg} Watch Now</a>
           <a class="btn btn-glass" href="#/title/${typeOf(m)}/${m.id}">More Info</a>
           <button class="btn btn-glass btn-round" id="hero-plus" aria-label="Add to My List">${inWatchlist(m.id) ? '✓' : '+'}</button>
         </div>
       </div>
-      <div class="hero-dots">${heroes.map((_, d) => `<i class="${d === i ? 'on' : ''}"></i>`).join('')}</div>`;
+      <div class="hero-dots" role="group" aria-label="Featured titles">${heroes.map((h, d) => `<button type="button" class="hero-dot${d === i ? ' on' : ''}" data-hero-dot="${d}" aria-label="Show featured title ${d + 1}: ${esc(displayTitle(h))}"${d === i ? ' aria-current="true"' : ''}></button>`).join('')}</div>`;
+    heroEl.querySelectorAll('[data-hero-dot]').forEach(b => b.onclick = () => go(+b.dataset.heroDot));
     heroEl.querySelector('#hero-plus').onclick = e => { e.currentTarget.textContent = toggleWatchlist(m) ? '✓' : '+'; };
   };
   const go = n => { i = (n + heroes.length) % heroes.length; paint(); restart(); };
-  let heroPaused = false;
+  let heroPaused = false, heroScrolled = window.scrollY > 80;
+  const onHeroScroll = () => { heroScrolled = window.scrollY > 80; };
+  window.addEventListener('scroll', onHeroScroll, { passive: true });
   const restart = () => { clearInterval(heroTimer); if (reducedMotion() || prefs().heroRotate === false) return;
     heroTimer = setInterval(() => {
-    if (!heroPaused && !document.hidden && (location.hash === '#/' || location.hash === '')) go(i + 1);
+    if (!heroPaused && !heroScrolled && !document.hidden && (location.hash === '#/' || location.hash === '')) go(i + 1);
   }, 6500); };
   heroEl.addEventListener('pointerenter', () => { heroPaused = true; });
   heroEl.addEventListener('pointerleave', () => { heroPaused = false; });
@@ -397,7 +416,6 @@ async function viewSearch(q = '') {
   const run = async () => {
     const query = input.value.trim();
     const my = ++token;
-    if (navInput && document.activeElement !== navInput) navInput.value = query;
     setHashSilently(query ? '#/search/' + encodeURIComponent(query) : '#/search', false);
     if (!query) {   // blank search shows trending, never an empty page
       status.textContent = 'Trending this week — or start typing to search.';
@@ -729,7 +747,46 @@ function setTheme(t) {
 }
 document.getElementById('theme-btn').onclick = () =>
   setTheme(document.documentElement.dataset.theme === 'bright' ? 'dark' : 'bright');
-document.getElementById('profile-btn').onclick = () => location.hash = '#/settings';
+/* Avatar opens a real profile/settings menu (Chrome audit P0). */
+const profileBtn = document.getElementById('profile-btn');
+const profileMenu = document.getElementById('profile-menu');
+function closeProfileMenu() {
+  if (!profileMenu) return;
+  profileMenu.hidden = true;
+  profileBtn.setAttribute('aria-expanded', 'false');
+}
+if (profileBtn && profileMenu) {
+  profileBtn.setAttribute('aria-haspopup', 'menu');
+  profileBtn.setAttribute('aria-expanded', 'false');
+  profileBtn.onclick = e => {
+    e.stopPropagation();
+    const open = profileMenu.hidden;
+    if (open) {
+      const p = currentProfile();
+      const user = store.get('zeus_current_user', null);
+      document.getElementById('profile-menu-name').textContent = p.name;
+      document.getElementById('profile-menu-sub').textContent = user ? user.email : 'Local profile on this device';
+      document.getElementById('profile-menu-avatar').src = p.avatar;
+      document.getElementById('profile-menu-theme').textContent =
+        document.documentElement.dataset.theme === 'bright' ? 'Dark theme' : 'Light theme';
+    }
+    profileMenu.hidden = !open;
+    profileBtn.setAttribute('aria-expanded', String(open));
+  };
+  profileMenu.addEventListener('click', e => {
+    if (e.target.id === 'profile-menu-theme') {
+      setTheme(document.documentElement.dataset.theme === 'bright' ? 'dark' : 'bright');
+      closeProfileMenu();
+    } else if (e.target.closest('a')) closeProfileMenu();
+  });
+  document.addEventListener('click', e => {
+    if (!profileMenu.hidden && !profileMenu.contains(e.target)) closeProfileMenu();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !profileMenu.hidden) { closeProfileMenu(); profileBtn.focus(); }
+  });
+  window.addEventListener('hashchange', closeProfileMenu);
+}
 document.getElementById('nav-avatar').src = currentProfile().avatar;
 let searchTimer;
 document.getElementById('nav-search').addEventListener('input', e => {
@@ -790,7 +847,9 @@ let scrollTick = false;
 window.addEventListener('scroll', () => {
   if (rendering || scrollTick) return;
   scrollTick = true;
-  requestAnimationFrame(() => { scrollTick = false; if (!rendering) scrollPos.set(currentHash, window.scrollY); });
+  requestAnimationFrame(() => { scrollTick = false;
+    document.getElementById('nav').classList.toggle('scrolled', window.scrollY > 24);
+    if (!rendering) scrollPos.set(currentHash, window.scrollY); });
 }, { passive: true });
 async function router() {
   clearInterval(heroTimer);
@@ -807,6 +866,7 @@ async function router() {
   rendering = true;
   window.scrollTo({ top: 0, behavior: 'instant' });
   const parts = hash.replace(/^#\//, '').split('/').filter(Boolean);
+  if (parts[0] !== 'search') { const ni = document.getElementById('nav-search'); if (ni) ni.value = ''; }
   const [head, a, b, c, d] = parts;
   try {
     if (!head) { setActive('home'); await viewHome(); }
