@@ -1118,15 +1118,17 @@ async function viewWatch(type, id, season0, episode0) {
   markContinue({ ...m, media_type: type });
   const seasons = type === 'tv' ? (m.seasons || []).filter(s => s.season_number > 0) : [];
   let season = Math.max(1, +season0 || 1), episode = Math.max(1, +episode0 || 1), server = validServer(store.get('lumora_watch_server', { id: 'vidora' }).id);
-  const embedUrl = (startAt) => {
+  const embedUrl = (startAt, autoplay = true) => {
     const tv=type==='tv';
     if(server==='cinesrc') return tv?`https://cinesrc.st/embed/tv/${id}?s=${season}&e=${episode}`:`https://cinesrc.st/embed/movie/${id}`;
     if(server==='beamcube') { const base=tv?`https://embed.beamcube.top/embed/tv/${id}/${season}/${episode}`:`https://embed.beamcube.top/embed/movie/${id}`;
-      return startAt!=null?`${base}?autoplay=1&start=${Math.max(0,Math.floor(startAt))}`:base; }
+      /* Paused host: omit autoplay entirely (only autoplay=1 is documented,
+         so autoplay=0 might still be read as "present = on"). */
+      return startAt!=null?`${base}?${autoplay?'autoplay=1&':''}start=${Math.max(0,Math.floor(startAt))}`:base; }
     if(server==='binge') return tv?`https://bingeapi.st/embed/tv/${id}/${season}/${episode}`:`https://bingeapi.st/embed/movie/${id}`;
     if(server==='vidy') return tv?`https://www.viduki.net/1/tv/${id}/${season}/${episode}`:`https://www.viduki.net/1/movie/${id}`;
     const base=tv?`https://vidora.ac/tv/${id}/${season}/${episode}`:`https://vidora.ac/movie/${id}`;
-    return startAt!=null?`${base}?startAt=${Math.max(0,Math.floor(startAt))}&autoplay=true`:base;
+    return startAt!=null?`${base}?startAt=${Math.max(0,Math.floor(startAt))}&autoplay=${autoplay?'true':'false'}`:base;
   };
   /* Layout exactly as approved mockup lumora-priority-watch.png:
      cinema-wide player, title/meta overlay top-left inside the player,
@@ -1192,7 +1194,7 @@ async function viewWatch(type, id, season0, episode0) {
     if (bufferNote) bufferNote.hidden = true;
   });
   let started = false;
-  const play = (startAt) => {
+  const play = (startAt, autoplay) => {
     started = true;
     document.getElementById('player-gate')?.remove();
     document.getElementById('player-box')?.classList.add('started');
@@ -1219,7 +1221,7 @@ async function viewWatch(type, id, season0, episode0) {
     }, 8000);
     frame.title = serverName(server) + ' video player';
     frame.setAttribute('allow', server === 'vidy' ? 'encrypted-media; autoplay *; fullscreen *' : 'autoplay; fullscreen; encrypted-media; picture-in-picture');
-    frame.src = embedUrl(startAt);
+    frame.src = embedUrl(startAt, autoplay);
     setHashSilently(type === 'tv' ? `#/watch/tv/${id}/${season}/${episode}` : `#/watch/movie/${id}`, false);
   };
   document.querySelectorAll('[data-server]').forEach(b => b.onclick = () => {
@@ -1242,11 +1244,11 @@ async function viewWatch(type, id, season0, episode0) {
   wireWatchParty({ type, id, title: titleOf(m),
     getSeasonEpisode: () => ({ season, episode }),
     getServer: () => server,
-    usePartyServer: (id2, startAt) => { const changed = server !== id2; server = id2;
+    usePartyServer: (id2, startAt, autoplay) => { const changed = server !== id2; server = id2;
       document.querySelectorAll('[data-server]').forEach(x => { const on = x.dataset.server === server;
         x.classList.toggle('active', on); x.setAttribute('aria-pressed', String(on)); });
       const cur = document.getElementById('server-current'); if (cur) cur.textContent = 'Watch on ' + serverName(server);
-      if (!started || changed || startAt != null) play(startAt); },
+      if (!started || changed || startAt != null) play(startAt, autoplay); },
     frame });
 }
 
@@ -1263,7 +1265,7 @@ function wireWatchParty(ctx) {
   const pill = $('wp-pill'), panel = $('wp-panel'), count = $('wp-pill-count');
   if (!pill || !panel) return;
   const P = { client: null, channel: null, code: '', snap: null, host: false, busy: false,
-    timers: [], offset: 0, partyServer: 'beamcube', lastRoomPlaying: null, lastResync: 0, localTime: null, localPaused: null, lastSync: 0, lastSeek: 0, lastCmd: 0, msgKey: '', pending: [] };
+    timers: [], offset: 0, partyServer: 'beamcube', lastRoomPlaying: null, lastResync: 0, localTime: null, localPaused: null, localAt: 0, resyncPending: false, lastSync: 0, lastSeek: 0, lastCmd: 0, msgKey: '', pending: [] };
   const alive = () => document.body.contains(panel);
   const every = (ms, fn) => P.timers.push(setInterval(() => { if (!alive()) return cleanup(); fn(); }, ms));
   function cleanup() { P.timers.forEach(clearInterval); P.timers = [];
@@ -1331,10 +1333,13 @@ function wireWatchParty(ctx) {
     $('wp-entry').hidden = true; $('wp-room').hidden = false;
     $('wp-room-code').textContent = P.code.match(/.{1,4}/g).join('-');
     /* Guest starts AT the host's moment (Halo start= / Aurora startAt),
-       never at 0 waiting for a sync command that may never come. */
-    P.localTime = null; P.localPaused = null; P.lastSeek = 0; P.lastCmd = 0;
+       never at 0 waiting for a sync command that may never come — and
+       paused when the host is paused, never autoplaying past them. */
+    P.localTime = null; P.localAt = 0; P.lastSeek = 0; P.lastCmd = 0; P.lastResync = Date.now();
+    P.resyncPending = !P.host;
+    P.localPaused = (!P.host && !snap.room.playing) ? true : null;
     P.lastRoomPlaying = snap.room.playing;
-    ctx.usePartyServer(P.partyServer, P.host ? undefined : target());
+    ctx.usePartyServer(P.partyServer, P.host ? undefined : target(), !!snap.room.playing);
     markPartySync(true);
     apply(snap);
     subscribe();
@@ -1397,7 +1402,10 @@ function wireWatchParty(ctx) {
     renderChat(msgs);
     if (!P.host) { const mk = [...msgs].reverse().find(m => String(m.body||'').startsWith(MARKER));
       if (mk) { const want = mk.body.includes('aurora') ? 'vidora' : 'beamcube';
-        if (want !== P.partyServer) { P.partyServer = want; P.localTime = null; ctx.usePartyServer(want, target()); } }
+        if (want !== P.partyServer) { P.partyServer = want; P.localTime = null; P.localAt = 0;
+          P.resyncPending = true; P.lastResync = Date.now();
+          P.localPaused = snap.room.playing ? null : true;
+          ctx.usePartyServer(want, target(), !!snap.room.playing); } }
       follow(); }
   }
   const target = () => { const r = P.snap.room; let t = Number(r.position_seconds) || 0;
@@ -1409,11 +1417,28 @@ function wireWatchParty(ctx) {
     if (!P.snap || P.host) return;
     const now = Date.now(), t = target();
     if (P.partyServer === 'vidora') {
-      const stateChanged = P.lastRoomPlaying !== null && P.lastRoomPlaying !== P.snap.room.playing;
-      P.lastRoomPlaying = P.snap.room.playing;
-      const drift = P.localTime != null && Math.abs(P.localTime - t) > 4;
-      if ((stateChanged || drift) && now - P.lastResync > 15000) {
-        P.lastResync = now; P.localTime = t; ctx.usePartyServer('vidora', t); }
+      /* Aurora has no commands in, so a reload is the only resync — keep it
+         rare and never periodic. Reload ONLY when (a) the host just
+         played/paused and the guest is in the opposite state, or (b) both
+         are playing, the guest's position is fresh (timeupdate <6s ago,
+         so not buffering/ad/poster), and drift is big. A guest who paused
+         manually, is buffering, or just resynced is never reload-looped. */
+      const playing = !!P.snap.room.playing;
+      const stateChanged = P.lastRoomPlaying !== null && P.lastRoomPlaying !== playing;
+      const mismatch = P.localPaused === null || P.localPaused === playing;
+      const fresh = P.localAt && now - P.localAt < 6000;
+      const drift = playing && P.localPaused === false && fresh &&
+        P.localTime != null && Math.abs(P.localTime - t) > 6;
+      const reload = () => { P.lastResync = now; P.resyncPending = true;
+        P.localTime = t; P.localAt = 0; P.localPaused = playing ? null : true;
+        P.lastRoomPlaying = playing; ctx.usePartyServer('vidora', t, playing); };
+      if (stateChanged && mismatch) { if (now - P.lastResync > 3000) reload(); }
+      else if (stateChanged) P.lastRoomPlaying = playing;
+      else if (drift && !P.resyncPending && now - P.lastResync > 45000) reload();
+      /* Safety net if a player ignored autoplay=false and is playing past
+         a paused host: one paused reload, same anti-loop guards. */
+      else if (!playing && P.localPaused === false && fresh && !P.resyncPending &&
+        now - P.lastResync > 20000) reload();
       return; }
     /* No null-gates: a guest whose player has not emitted yet (poster /
        buffering) still gets seek+play, retried on each refresh until the
@@ -1432,9 +1457,10 @@ function wireWatchParty(ctx) {
       event = e.data.data?.event; time = e.data.data?.currentTime;
       if (event === 'timeupdate') event = 'time'; }
     else return;
-    if (typeof time === 'number') P.localTime = time;
+    if (typeof time === 'number') { P.localTime = time; P.localAt = Date.now(); }
     if (event === 'play') P.localPaused = false;
     if (event === 'pause' || event === 'ended') P.localPaused = true;
+    if (event === 'play' || event === 'pause' || event === 'time') P.resyncPending = false;
     if (P.code && !P.host && event === 'ready') { P.lastSeek = 0; P.lastCmd = 0; follow(); }
     if (!P.code || !P.host || typeof time !== 'number') return;
     const now = Date.now();
