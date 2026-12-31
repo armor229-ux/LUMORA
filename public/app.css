@@ -2447,3 +2447,23 @@ body{background:radial-gradient(900px 520px at 15% -10%,rgba(124,58,237,.55),tra
 .wp-invite>div{flex:1 1 auto;min-width:0}
 .wp-invite b{overflow:hidden;text-overflow:ellipsis;font-size:11.5px}
 .wp-copy{flex:0 0 auto;height:32px;padding:0 13px;font-size:12px;white-space:nowrap}
+
+/* Watch Party Resync row (approved mockup) + hover showcase speed */
+.wp-panel{transition:opacity .18s ease,transform .18s cubic-bezier(.22,1,.36,1)}
+.wp-resync-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;
+  padding:12px 12px 12px 16px;border-radius:14px;background:rgba(124,58,237,.16);
+  border:1px solid rgba(168,85,247,.45)}
+.wp-resync-row[hidden]{display:none}
+.wp-resync-text{min-width:0}
+.wp-resync-text b{display:block;font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wp-resync-text small{display:block;margin-top:2px;font-size:12px;color:rgba(255,255,255,.65)}
+.wp-resync{flex:none;display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 16px;border:none;
+  border-radius:999px;cursor:pointer;color:#fff;font:700 13.5px var(--font,inherit);
+  background:linear-gradient(135deg,#a855f7,#d946ef);box-shadow:0 8px 22px rgba(168,85,247,.5);
+  transition:transform .16s ease,box-shadow .16s ease,opacity .16s ease}
+.wp-resync:hover{transform:translateY(-1px);box-shadow:0 12px 28px rgba(168,85,247,.65)}
+.wp-resync:active{transform:scale(.97)}
+.wp-resync:disabled{opacity:.65;cursor:default;transform:none}
+.wp-resync span{display:inline-block;font-size:15px;line-height:1}
+.wp-resync:disabled span{animation:wp-spin .8s linear infinite}
+@keyframes wp-spin{to{transform:rotate(360deg)}}

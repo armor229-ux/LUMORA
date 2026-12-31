@@ -1174,6 +1174,11 @@ async function viewWatch(type, id, season0, episode0) {
           <div class="wp-invite"><div><small>Invite code</small><b id="wp-room-code"></b></div>
             <button class="wp-copy" id="wp-copy">Copy link</button></div>
           <ul class="wp-members" id="wp-members"></ul>
+          <div class="wp-resync-row" id="wp-resync-row" hidden>
+            <div class="wp-resync-text"><b id="wp-resync-title">You're behind the host</b>
+              <small>Jump to the host's moment</small></div>
+            <button class="wp-resync" id="wp-resync" type="button"><span aria-hidden="true">↻</span> Resync</button>
+          </div>
           <div class="wp-chat" id="wp-chat" aria-live="polite"></div>
           <form class="wp-send-row" id="wp-send-form"><input class="wp-input" id="wp-chat-input" placeholder="Message the room…" maxlength="500" autocomplete="off">
             <button class="wp-send" aria-label="Send message">↑</button></form>
@@ -1286,9 +1291,37 @@ function wireWatchParty(ctx) {
   function cleanup() { P.timers.forEach(clearInterval); P.timers = [];
     if (P.client && P.channel) P.client.removeChannel(P.channel); P.channel = null;
     window.removeEventListener('message', onPlayerEvent); }
-  const setOpen = open => { panel.hidden = !open; pill.setAttribute('aria-expanded', String(open));
-    if (open) requestAnimationFrame(() => panel.classList.add('open')); else panel.classList.remove('open'); };
-  pill.onclick = () => { setOpen(panel.hidden); if (!panel.hidden) client().catch(() => {}); };
+  let closeAnim = 0;
+  const setOpen = open => { pill.setAttribute('aria-expanded', String(open));
+    clearTimeout(closeAnim);
+    if (open) { panel.hidden = false;
+      requestAnimationFrame(() => requestAnimationFrame(() => panel.classList.add('open'))); }
+    else { panel.classList.remove('open');
+      /* Let the quick fade/slide-out finish before hiding. */
+      closeAnim = setTimeout(() => { if (!panel.classList.contains('open')) panel.hidden = true; }, 190); } };
+  /* Hover showcase (Mohamed): on hover-capable pointers the card opens
+     the moment the pill is hovered and disappears when the pointer
+     leaves pill + card — no click. Quick smooth animation (CSS .18s).
+     A short leave delay bridges the gap between pill and card. The card
+     never closes while focus is inside it (typing chat / invite code),
+     and touch devices keep the click toggle untouched. */
+  const hoverable = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
+  let leaveTimer = 0;
+  const hoverOpen = () => { clearTimeout(leaveTimer);
+    if (panel.hidden) { setOpen(true); client().catch(() => {}); } };
+  const hoverClose = () => { clearTimeout(leaveTimer);
+    leaveTimer = setTimeout(() => {
+      if (!panel.contains(document.activeElement)) setOpen(false); }, 180); };
+  if (hoverable) {
+    pill.addEventListener('pointerenter', hoverOpen);
+    pill.addEventListener('pointerleave', hoverClose);
+    panel.addEventListener('pointerenter', () => clearTimeout(leaveTimer));
+    panel.addEventListener('pointerleave', hoverClose);
+    panel.addEventListener('focusout', () => setTimeout(() => {
+      if (!panel.contains(document.activeElement) && !panel.matches(':hover')) setOpen(false); }, 0));
+  }
+  pill.onclick = () => { if (hoverable) { hoverOpen(); return; }
+    setOpen(panel.hidden); if (!panel.hidden) client().catch(() => {}); };
   /* Initial-sync speed: fetch/parse the party SDK while the viewer is
      still deciding, and warm sign-in on intent (hover/focus) — Join then
      pays only the join RPC + embed load, not the whole serial stack. */
@@ -1464,6 +1497,14 @@ function wireWatchParty(ctx) {
        Other guests' positions are unknown here, so they read 'Watching'.
        Re-render only when members or this status actually change. */
     const myStatus = syncStatus();
+    /* Resync row (approved mockup): guests only — the host IS the
+       moment. Label follows the real drift; button always available. */
+    const rRow = $('wp-resync-row');
+    if (rRow) { rRow.hidden = P.host;
+      if (!P.host) { const drift = P.localTime == null ? null : P.localTime - target();
+        $('wp-resync-title').textContent = drift == null ? 'Syncing with the host'
+          : drift < -3 ? "You're behind the host"
+          : drift > 3 ? "You're ahead of the host" : "You're in sync"; } }
     const memberKey = members.map(m => (m.id || m.name) + (m.host ? ':h' : '')).join(',') + '|' + myStatus;
     if (memberKey !== P.memberKey) { P.memberKey = memberKey;
     $('wp-members').innerHTML = members.map(m => `<li class="wp-member">
@@ -1728,6 +1769,35 @@ function wireWatchParty(ctx) {
   $('wp-create').onclick = () => begin('create');
   $('wp-join').onclick = () => { const code = normCode($('wp-code').value);
     if (!code) return showError('Enter a valid invite code or link.'); begin('join', code); };
+  /* Manual Resync (approved mockup): guest jumps to the host's moment
+     NOW, bypassing every automatic guard/throttle. Fresh snapshot first
+     so the target is the host's current moment, not a stale poll.
+     Aurora (no commands in): reload embed at target with correct
+     autoplay permission, latched like follow(). Halo (commands):
+     seek + play/pause, unless autoplay permission must be restored
+     by a reload (paused guest, playing host). */
+  $('wp-resync').onclick = async () => {
+    if (!P.code || P.host) return;
+    const btn = $('wp-resync');
+    btn.disabled = true; btn.innerHTML = '<span aria-hidden="true">↻</span> Resyncing…';
+    try { await refresh(); } catch (e) {}
+    if (!P.snap) { btn.disabled = false;
+      btn.innerHTML = '<span aria-hidden="true">↻</span> Resync'; return; }
+    const now = Date.now(), playing = !!P.snap.room.playing, t = target();
+    P.pendingSeek = null; P.seekTries = 0; P.pausedFixes = 0;
+    if (P.partyServer === 'beamcube' && !(playing && P.localPaused !== false)) {
+      cmd('seek', t); cmd(playing ? 'play' : 'pause');
+      P.lastSeek = now; P.lastCmd = now; P.lastResync = now;
+    } else {
+      P.lastResync = now; P.resyncPending = true;
+      P.localTime = null; P.localAt = 0; P.advanceAt = 0; P.prevTime = null;
+      P.localPaused = playing ? null : true;
+      P.pausedLoadT = playing ? null : t; P.pausedLoadAt = now;
+      P.lastRoomPlaying = playing; P.ignoreUntil = now + 2500;
+      ctx.usePartyServer(P.partyServer, t, playing);
+    }
+    setTimeout(() => { btn.disabled = false;
+      btn.innerHTML = '<span aria-hidden="true">↻</span> Resync'; }, 1600); };
   $('wp-copy').onclick = async () => {
     const link = `${location.origin}${location.pathname}?party=${P.code}&ps=${P.partyServer === 'vidora' ? 'aurora' : 'halo'}#/watch/${ctx.type}/${ctx.id}` +
       (ctx.type === 'tv' ? `/${ctx.getSeasonEpisode().season}/${ctx.getSeasonEpisode().episode}` : '');
