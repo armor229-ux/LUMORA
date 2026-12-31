@@ -1104,7 +1104,7 @@ async function viewWatch(type, id, season0, episode0) {
   const seasons = type === 'tv' ? (m.seasons || []).filter(s => s.season_number > 0) : [];
   let season = Math.max(1, +season0 || 1), episode = Math.max(1, +episode0 || 1), server = store.get('zeus_watch_server', { id: 'vidora' }).id || 'vidora';
   const embedUrl = () => server === 'vidy'
-    ? (type === 'tv' ? `https://www.vidy.st/tv/${id}/${season}/${episode}` : `https://www.vidy.st/movie/${id}`)
+    ? (type === 'tv' ? `https://www.vidy.st/tv/${id}/${season}/${episode}?autoplay=true&color=7C3AED&nextEpisode=true` : `https://www.vidy.st/movie/${id}?autoplay=true&color=7C3AED`)
     : (type === 'tv' ? `https://vidora.ac/tv/${id}/${season}/${episode}` : `https://vidora.ac/movie/${id}`);
   /* Layout exactly as approved mockup lumora-priority-watch.png:
      cinema-wide player, title/meta overlay top-left inside the player,
@@ -1127,7 +1127,7 @@ async function viewWatch(type, id, season0, episode0) {
         <p id="player-loading-text">Loading player…</p></div>
     </div>
     <div class="server-row" role="group" aria-label="Server">
-      <span class="server-label">Choose<br>source</span>${['vidora', 'vidy'].map(s => `<button class="server-btn${s === server ? ' active' : ''}" data-server="${s}" aria-pressed="${s === server}">${s === 'vidora' ? '<span class="server-dot" aria-hidden="true"></span>' : ''}<span class="server-text"><b>${s === 'vidora' ? 'Server 1' : 'Server 2'}</b><small>${s === 'vidora' ? 'Recommended' : 'Backup'}</small></span>${s === 'vidora' ? '<span class="server-rec">Recommended</span>' : ''}</button>`).join('')}
+      <span class="server-label">Choose<br>source</span>${['vidora', 'vidy'].map(s => `<button class="server-btn${s === server ? ' active' : ''}" data-server="${s}" aria-pressed="${s === server}">${s === server ? '<span class="server-dot" aria-hidden="true"></span>' : ''}<span class="server-text"><b>${s === 'vidora' ? 'Server 1' : 'Server 2'}</b><small>${s === 'vidora' ? 'Recommended' : 'Backup'}</small></span>${s === 'vidora' ? '<span class="server-rec">Recommended</span>' : ''}</button>`).join('')}
       <span class="server-hint">If one source fails, try the next — same ${type === 'tv' ? 'episode' : 'movie'}</span>
     </div>
     ${seasons.length ? `<label style="font-weight:700;display:block;margin-top:10px">Season
@@ -1178,7 +1178,7 @@ async function viewWatch(type, id, season0, episode0) {
   };
   document.querySelectorAll('[data-server]').forEach(b => b.onclick = () => {
     server = b.dataset.server; store.set('zeus_watch_server', { id: server });
-    document.querySelectorAll('[data-server]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); });
+    document.querySelectorAll('[data-server]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); x.querySelector('.server-dot')?.remove(); if (x === b) x.insertAdjacentHTML('afterbegin', '<span class="server-dot" aria-hidden="true"></span>'); });
     play();
   });
   const paintEpisodes = () => {

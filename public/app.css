@@ -2281,3 +2281,14 @@ body{background:radial-gradient(900px 520px at 15% -10%,rgba(124,58,237,.55),tra
 /* Top10 gap root cause: #10 numeral+poster exceeded max-width:340 and
    wrapped, inflating shelf height by the numeral height (129px) */
 .top-card{max-width:400px}
+
+/* Top10 density @1834 (Mohamed: only 3 fit, wide gaps): root cause was
+   .top-meta nowrap title expanding each card to max-width:400px.
+   Fixed card width + smaller numeral/poster = 6+ visible, Continue density. */
+.top10 .shelf{gap:18px}
+.top-card{width:228px;max-width:228px}
+.top-card:last-child{width:298px;max-width:298px}
+.top-num{font-size:132px;margin-right:-12px}
+.top-art{width:158px}
+.top-meta{padding-left:70px}
+@media(max-width:760px){.top-card{width:196px;max-width:196px}.top-card:last-child{width:252px;max-width:252px}.top-num{font-size:104px}.top-art{width:138px}.top-meta{padding-left:58px}}
