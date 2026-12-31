@@ -1557,14 +1557,28 @@ function wireWatchParty(ctx) {
         if (!latched) {
           /* Host just paused, or seeked while paused to a new moment:
              load paused there once (latched by reload). */
-          if (now - P.lastResync > 3000) reload();
+          if (now - P.lastResync > 3000) { P.pausedFixes = 0; reload(); }
           return; }
         P.lastRoomPlaying = playing;
-        const settledFar = P.localTime != null && P.localAt > P.pausedLoadAt + 8000 &&
-          Math.abs(P.localTime - t) > (P.localPaused === false ? 4 : 2.5) &&
-          (P.localPaused === true || fresh);
-        if (settledFar && P.pausedFixes < 1 && now - P.lastResync > 12000) {
+        /* ROOT CAUSE (guest settled 2min ahead of paused host, never
+           corrected): settled proof required a position EVENT arriving
+           >8s after the paused load. A guest that landed far ahead
+           early and then settled paused goes silent — its last event
+           is inside the 8s window, so proof never qualified and the
+           guest stayed ahead forever. Settled means the LOAD is old
+           (>8s, correction throttled to >12s) and the last position
+           reported by this load is far — silence after landing far
+           is itself the settled proof. Each corrective reload must
+           earn its own settled proof, so this cannot spinner-loop;
+           cap raised 1 -> 3 because one corrective landing far again
+           previously stranded the guest permanently. */
+        const settledFar = P.localTime != null && P.localAt > P.pausedLoadAt &&
+          now - P.pausedLoadAt > 8000 &&
+          Math.abs(P.localTime - t) > (P.localPaused === false ? 4 : 2.5);
+        if (settledFar && P.pausedFixes < 3 && now - P.lastResync > 12000) {
           P.pausedFixes++; reload(); }
+        else if (!settledFar && P.localTime != null && Math.abs(P.localTime - t) <= 2.5)
+          P.pausedFixes = 0;
         return; }
       P.pausedFixes = 0;
       if (stateChanged && mismatch) {
@@ -1607,7 +1621,8 @@ function wireWatchParty(ctx) {
         if (P.localPaused === false && P.pendingSeek) { /* fall through */ }
         else if (P.localPaused === false) return;
         else { reload(); return; } }
-      else { cmd('seek', t); cmd('pause'); P.lastSeek = now; P.lastCmd = now; return; } }
+      else { cmd('seek', t); cmd('pause'); P.lastSeek = now; P.lastCmd = now;
+        P.pausedFixes = 0; return; } }
     if (playing && P.pendingSeek) {
       const ps = P.pendingSeek;
       const freshFar = P.localTime != null && P.localAt > ps.issuedAt &&
@@ -1625,6 +1640,19 @@ function wireWatchParty(ctx) {
       if ((P.localTime == null || Math.abs(P.localTime - t) > 1) && now - P.lastSeek > 10000) {
         cmd('seek', t); P.lastSeek = now; }
       return; }
+    /* ROOT CAUSE (Halo guest settled far ahead of paused host): a
+       paused guest fell through to the playing-drift check, which
+       requires smooth advance — impossible while paused — so it was
+       never seeked back. A settled far guest (paused, or silent
+       >6s) gets seek-to-host-moment + pause, throttled and capped
+       per paused moment; near proof resets the cap. */
+    if (!playing && P.localTime != null && Math.abs(P.localTime - t) > 2.5) {
+      if (P.pausedFixes < 5 && now - P.lastSeek > 8000 &&
+          (P.localPaused === true || now - P.localAt > 6000)) {
+        cmd('seek', t); cmd('pause');
+        P.lastSeek = now; P.lastCmd = now; P.pausedFixes++; }
+      return; }
+    if (!playing && P.localTime != null) P.pausedFixes = 0;
     /* Playing: a seek discards the guest buffer, so never seek a
        buffering guest (position not advancing) and never for small
        drift — that was the buffering loop. Far drift (>6s) while
