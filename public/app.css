@@ -2292,3 +2292,13 @@ body{background:radial-gradient(900px 520px at 15% -10%,rgba(124,58,237,.55),tra
 .top-art{width:158px}
 .top-meta{padding-left:70px}
 @media(max-width:760px){.top-card{width:196px;max-width:196px}.top-card:last-child{width:252px;max-width:252px}.top-num{font-size:104px}.top-art{width:138px}.top-meta{padding-left:58px}}
+
+/* Top10 Netflix-style fix: numeral beside/overlapping poster, not above.
+   Cause: card 228px < numeral(~82)+poster158, flex-wrap put numeral on own row. */
+.top10 .shelf{align-items:flex-start;gap:16px}
+.top-card{width:252px;max-width:252px;flex-wrap:wrap;align-items:flex-end}
+.top-card:last-child{width:344px;max-width:344px}
+.top-num{font-size:150px;line-height:.72;margin-right:-20px;filter:drop-shadow(0 6px 16px rgba(168,85,247,.35))}
+.top-art{width:158px}
+.top-meta{padding:8px 4px 0 78px}
+@media(max-width:760px){.top-card{width:218px;max-width:218px}.top-card:last-child{width:272px;max-width:272px}.top-num{font-size:118px;margin-right:-16px}.top-art{width:138px}.top-meta{padding-left:62px}}
