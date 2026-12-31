@@ -2079,3 +2079,55 @@ html[data-motion="reduced"] .settings-sub{animation:none}
 [data-theme="bright"] .settings-head{background:transparent}
 .settings-card.scrolled .settings-head{background:linear-gradient(160deg,#38136b,#220b47);box-shadow:0 18px 30px rgba(10,2,26,.35)}
 [data-theme="bright"] .settings-card.scrolled .settings-head{background:linear-gradient(160deg,#f6f2fd,#ece5fa);box-shadow:0 18px 30px rgba(76,29,149,.14)}
+
+/* Watch page = approved mockup lumora-priority-watch.png (Mohamed).
+   Mockup @1672x941: page pad 104/72, player 1528x576 radius30,
+   title overlay 36/30 30px, meta 36/72 14px, server row margin26
+   gap18, srv pad16/24 radius20, hint chip right. Playback untouched. */
+.player-wrap{max-width:none;margin:0 auto;padding:104px 72px 48px}
+.player{width:100%;height:min(576px,calc(100svh - 238px));min-height:340px;aspect-ratio:auto;
+  border-radius:30px;border:1px solid rgba(192,132,252,.45);
+  box-shadow:0 50px 110px rgba(0,0,0,.6);background:#000}
+.player iframe{position:absolute;inset:0;width:100%;height:100%}
+.player-shade{position:absolute;inset:0;z-index:2;pointer-events:none;
+  background:linear-gradient(180deg,rgba(5,1,16,.5),transparent 30%)}
+.player-overlay{position:absolute;left:36px;top:30px;z-index:3;pointer-events:none;color:#fff;max-width:min(760px,86%)}
+.player-title{font-family:var(--display);font-weight:900;font-size:30px;letter-spacing:.04em;
+  text-transform:uppercase;line-height:1.15;text-shadow:0 4px 24px rgba(0,0,0,.7)}
+.player-meta{margin-top:10px;font-size:14px;font-weight:500;color:rgba(255,255,255,.88);
+  text-shadow:0 2px 12px rgba(0,0,0,.8)}
+.player-loading{z-index:4}
+.server-row{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:26px}
+.server-label{font-family:var(--display);font-weight:800;font-size:12px;letter-spacing:.2em;
+  line-height:1.5;text-transform:uppercase;color:#c084fc}
+.server-btn{display:inline-flex;align-items:center;gap:12px;padding:16px 24px;border-radius:20px;
+  background:rgba(255,255,255,.055);border:1px solid rgba(192,132,252,.3);color:var(--text);
+  font-weight:700;font-size:15px;text-align:left;transition:transform .16s,border-color .16s}
+.server-btn:hover{transform:translateY(-2px);border-color:rgba(232,121,249,.7)}
+.server-btn.active{background:linear-gradient(135deg,rgba(124,58,237,.5),rgba(217,70,239,.32));
+  border-color:rgba(232,121,249,.75);box-shadow:0 18px 40px rgba(168,85,247,.4);color:#fff}
+.server-text b{display:block;font-size:15px;line-height:1.25}
+.server-text small{display:block;font-weight:500;font-size:12.5px;opacity:.65;margin-top:2px;text-transform:none;letter-spacing:0}
+.server-dot{width:10px;height:10px;border-radius:50%;background:#4ade80;box-shadow:0 0 12px #4ade80;flex:none}
+.server-rec{font-family:var(--display);font-weight:800;font-size:10.5px;letter-spacing:.14em;
+  text-transform:uppercase;background:#fff;color:#6d28d9;border-radius:99px;padding:4px 10px}
+.server-hint{margin-left:auto;display:inline-flex;align-items:center;padding:11px 20px;border-radius:999px;
+  background:rgba(255,255,255,.06);border:1px solid rgba(192,132,252,.35);
+  font-size:13.5px;font-weight:700;color:rgba(255,255,255,.88)}
+[data-theme="bright"] .server-btn{background:#fff;border-color:#ddd0f7;color:#1b0b38}
+[data-theme="bright"] .server-btn.active{background:linear-gradient(135deg,rgba(124,58,237,.85),rgba(217,70,239,.75));color:#fff}
+[data-theme="bright"] .server-hint{background:#fff;border-color:#ddd0f7;color:#3b206e}
+[data-theme="bright"] .server-label{color:#7c3aed}
+.player-note{margin-top:18px;font-size:12.5px;color:var(--muted);opacity:.75}
+.player-note a{color:var(--violet2);font-weight:700}
+@media(max-width:900px){
+  .player-wrap{padding:96px 20px 40px}
+  .player{height:auto;aspect-ratio:16/9;min-height:0;border-radius:20px}
+  .player-overlay{left:20px;top:18px}
+  .player-title{font-size:21px}
+  .server-hint{margin-left:0}
+}
+.server-btn{flex-direction:row}
+.player-overlay,.player-shade{transition:opacity .45s}
+.player:has(.player-loading.done) .player-overlay,
+.player:has(.player-loading.done) .player-shade{opacity:0}

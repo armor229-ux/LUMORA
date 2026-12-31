@@ -1062,25 +1062,30 @@ async function viewWatch(type, id, season0, episode0) {
   const embedUrl = () => server === 'vidy'
     ? (type === 'tv' ? `https://vidy.st/embed/tv/${id}/${season}/${episode}` : `https://vidy.st/embed/movie/${id}`)
     : (type === 'tv' ? `https://vidora.ac/tv/${id}/${season}/${episode}` : `https://vidora.ac/movie/${id}`);
+  /* Layout exactly as approved mockup lumora-priority-watch.png:
+     cinema-wide player, title/meta overlay top-left inside the player,
+     CHOOSE SOURCE + Server 1/2 cards + hint chip below. Playback
+     internals (embed URLs, iframe allow, loader) untouched. */
   app.innerHTML = `<div class="player-wrap">
-    <div class="player-head"><div><h1>${esc(titleOf(m))}</h1>
-      <p class="player-meta">${[yearOf(m), m.vote_average ? '★ ' + m.vote_average.toFixed(1) : '', (m.genres||[]).slice(0,2).map(g=>g.name).join(' · '), m.runtime ? Math.floor(m.runtime/60) + 'h ' + String(m.runtime%60).padStart(2,'0') + 'm' : ''].filter(Boolean).join(' · ')}</p></div>
-      ${type === 'tv' ? `<span class="pill" id="player-ep-label">S${season} · E${episode}</span>` : ''}</div>
     <div class="player" id="player-box">
       <iframe id="player-frame" title="Player" allowfullscreen allow="encrypted-media; fullscreen; picture-in-picture" referrerpolicy="origin"></iframe>
+      <div class="player-shade" aria-hidden="true"></div>
+      <div class="player-overlay">
+        <h1 class="player-title">${esc(titleOf(m))}</h1>
+        <p class="player-meta">${[yearOf(m), m.vote_average ? '★ ' + m.vote_average.toFixed(1) : '', (m.genres||[]).slice(0,2).map(g=>g.name).join(' · '), m.runtime ? Math.floor(m.runtime/60) + 'h ' + String(m.runtime%60).padStart(2,'0') + 'm' : (m.episode_run_time?.[0] ? m.episode_run_time[0] + 'm / ep' : '')].filter(Boolean).join(' · ')}${type === 'tv' ? ` · <span id="player-ep-label">S${season} · E${episode}</span>` : ''}</p>
+      </div>
       <div class="player-loading" id="player-loading"><span class="spinner" aria-hidden="true"></span>
         <p id="player-loading-text">Loading player…</p></div>
     </div>
     <div class="server-row" role="group" aria-label="Server">
-      <span class="browse-label">Choose source</span>${['vidora', 'vidy'].map(s => `<button class="chip-btn server-btn${s === server ? ' active' : ''}" data-server="${s}" aria-pressed="${s === server}"><b>${s === 'vidora' ? 'Server 1' : 'Server 2'}</b><small>${s === 'vidora' ? 'Recommended' : 'Backup'}</small></button>`).join('')}
+      <span class="server-label">Choose<br>source</span>${['vidora', 'vidy'].map(s => `<button class="server-btn${s === server ? ' active' : ''}" data-server="${s}" aria-pressed="${s === server}">${s === 'vidora' ? '<span class="server-dot" aria-hidden="true"></span>' : ''}<span class="server-text"><b>${s === 'vidora' ? 'Server 1' : 'Server 2'}</b><small>${s === 'vidora' ? 'Recommended' : 'Backup'}</small></span>${s === 'vidora' ? '<span class="server-rec">Recommended</span>' : ''}</button>`).join('')}
       <span class="server-hint">If one source fails, try the other — same ${type === 'tv' ? 'episode' : 'movie'}</span>
-      <a class="chip-btn" href="#/title/${type}/${id}">ⓘ Details</a>
     </div>
     ${seasons.length ? `<label style="font-weight:700;display:block;margin-top:10px">Season
       <select class="input" id="season-select" style="margin-left:12px">${seasons.map(s => `<option value="${s.season_number}"${s.season_number === season ? ' selected' : ''}>Season ${s.season_number}</option>`).join('')}</select></label>
       <div class="ep-grid" id="ep-grid"></div>` : ''}
     <p class="notice" id="buffer-note" hidden style="margin-top:14px">Player is taking a while — if it does not start, switch server above.</p>
-    <p class="notice player-note">Lumora does not host videos — playback is provided by third-party servers. If one server fails, switch to the other.</p>
+    <p class="player-note">Lumora does not host videos — playback is provided by third-party servers. <a href="#/title/${type}/${id}">ⓘ Details</a></p>
   </div>`;
   const frame = document.getElementById('player-frame');
   const loadingBox = document.getElementById('player-loading');
@@ -1737,7 +1742,7 @@ async function router() {
     else if (head === 'categories') { setActive('categories'); await viewCategories(a, b); }
     else if (head === 'search') { setActive('search'); await viewSearch(a ? decodeURIComponent(a) : ''); }
     else if (head === 'title') { setActive(''); await viewDetail(a, b, c); }
-    else if (head === 'watch') { setActive(''); await viewWatch(a, b, c, d); }
+    else if (head === 'watch') { setActive(a === 'tv' ? 'series' : 'movies'); await viewWatch(a, b, c, d); }
     else if (head === 'studio') { setActive(''); await viewStudio(a, b, c); }
     else if (head === 'settings') { setActive('home'); await viewHome();
       try { history.replaceState(null, '', '#/'); } catch (e) {} currentHash = '#/'; openSettingsCard('settings'); }
