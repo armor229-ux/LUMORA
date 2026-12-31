@@ -316,9 +316,9 @@ function wireHero(heroes, eyebrow) {
 }
 const studioPanel = () => `
     <section class="studio" aria-label="Studio Network">
-      <div class="studio-copy"><div><div class="studio-eyebrow">✦ Lumora Original Network</div><h2>Studio <em>Network</em></h2><p>World-class studios, premium content — every logo optically balanced, in dark and light.</p></div><span class="studio-badge">9 Studios</span></div>
+      <div class="studio-copy"><div><div class="studio-eyebrow">✦ Lumora Original Network</div><h2>Studio <em>Network</em></h2><p>The world’s great studios — one luminous home for cinema.</p></div><span class="studio-badge">9 Studios</span></div>
       <div class="studio-panel"><div class="studio-logos">${STUDIOS.map(s => `<button class="studio-tile${s.name==='Warner Bros.'?' hot':''}" data-studio="${s.kind}:${s.id}:${esc(s.name)}" data-name="${esc(s.name)}" title="${esc(s.name)}" aria-label="${esc(s.name)} — hover to preview" aria-haspopup="true" aria-expanded="false"><img draggable="false" loading="lazy" src="${s.name==='Warner Bros.'?'warner-bros.svg':`${IMG}original${s.logo}`}" alt="${esc(s.name)}"></button>`).join('')}</div>
-      <div class="studio-foot"><span>Hover a studio to peek its movies &amp; series</span><span>Warner Bros. shield restored · equal optical size</span></div></div>
+      <div class="studio-foot"><span>Hover a studio to preview its biggest titles</span><span>Nine studios · Endless stories</span></div></div>
     </section>`;
 /* Studio hover peek (Mohamed chose A hover-only 2026-12-31): hover a tile
    ~300ms -> movies popup, no click/tap needed on desktop. Mobile tap opens
@@ -335,8 +335,10 @@ function positionStudioPop(tile) {
   if (!studioPop || studioPop.classList.contains('sheet')) return;
   const r = tile.getBoundingClientRect(), w = studioPop.offsetWidth, h = studioPop.offsetHeight;
   const left = Math.max(12, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 12));
-  let top = r.top - h - 16, below = false;
-  if (top < 96) { top = r.bottom + 16; below = true; }
+  /* Anchored under the tile so it never covers the Studio heading;
+     flips above only when below truly cannot fit in the viewport. */
+  let top = r.bottom + 12, below = true;
+  if (top + h > innerHeight - 12 && r.top - h - 12 >= 12) { top = r.top - h - 12; below = false; }
   top = Math.max(12, Math.min(top, innerHeight - h - 12));
   studioPop.style.left = left + 'px'; studioPop.style.top = top + 'px';
   studioPop.classList.toggle('below', below);
@@ -356,7 +358,7 @@ async function showStudioPop(tile, sheet) {
   studioPop.className = 'studio-pop' + (sheet ? ' sheet' : '');
   studioPop.setAttribute('role', 'dialog');
   studioPop.setAttribute('aria-label', name + (isNetwork ? ' series' : ' movies'));
-  studioPop.innerHTML = `<div class="studio-pop-head"><b>${esc(name)}</b><span>${isNetwork ? 'Top series' : 'Top movies'} · hover peek</span>${sheet ? '<button class="studio-pop-x" aria-label="Close">✕</button>' : ''}</div>
+  studioPop.innerHTML = `<div class="studio-pop-head"><b>${esc(name)}</b><span>${isNetwork ? 'Top series' : 'Biggest titles'}</span>${sheet ? '<button class="studio-pop-x" aria-label="Close">✕</button>' : ''}</div>
     <div class="studio-pop-grid">${'<div class="studio-pop-skel"></div>'.repeat(4)}</div>`;
   document.body.appendChild(studioPop);
   studioPop.querySelector('.studio-pop-x')?.addEventListener('click', closeStudioPop);
@@ -364,6 +366,7 @@ async function showStudioPop(tile, sheet) {
     studioPop.addEventListener('pointerenter', () => clearTimeout(studioHideT));
     studioPop.addEventListener('pointerleave', scheduleStudioHide);
     positionStudioPop(tile);
+    requestAnimationFrame(() => { if (studioPopTile === tile) positionStudioPop(tile); });
   }
   try {
     const data = isNetwork
@@ -520,7 +523,8 @@ async function viewAnime() {
     .filter(m => ((m.genre_ids || []).includes(16) || m.original_language === 'ja') && !contKeys.has(keyOf(m)));
   /* Top 10, Trending and the Anime tab were the identical 10 titles shown
      3 times — each now claims a different set from the deeper pool. */
-  const claim = railClaimer([...cont, ...watch]);
+  const contShown = cont.length >= 3 ? cont : []; /* 1-2 cards = vast empty row; hide honestly */
+  const claim = railClaimer([...contShown, ...watch]);
   const trendPool = curate(trending.results, 100, false, true);
   const top10Rail = claim(trendPool.filter(m => m.poster_path), 10);
   const trendRail = claim(trendPool);
@@ -535,7 +539,7 @@ async function viewAnime() {
   const heroes = curate(trending.results.filter(m => m.backdrop_path), 100, false, true).slice(0, 4);
   app.innerHTML = `
     <section class="hero" id="hero"></section>
-    ${cont.length ? shelf('Continue Watching', 'Pick up where you left off', cont) : ''}
+    ${contShown.length ? shelf('Continue Watching', 'Pick up where you left off', contShown) : ''}
     ${top10Shelf(top10Rail, [], '#/anime/trending')}
     ${shelf('Trending Anime', 'What anime fans are watching now', trendRail, '#/anime/trending')}
     ${animShelf('anime-anim', animeTabRail, cartoonRail, familyRail)}
@@ -586,7 +590,8 @@ async function viewKdrama() {
   const contKeys = new Set(cont.map(keyOf));
   const watch = store.get('streamverse_watchlist', [])
     .filter(m => m.original_language === 'ko' && !contKeys.has(keyOf(m)));
-  const claim = railClaimer([...cont, ...watch]);
+  const contShown = cont.length >= 3 ? cont : []; /* 1-2 cards = vast empty row; hide honestly */
+  const claim = railClaimer([...contShown, ...watch]);
   const trendPool = curate(trending.results, 100, true);
   const top10Rail = claim(trendPool.filter(m => m.poster_path), 10);
   const trendRail = claim(trendPool);
@@ -602,7 +607,7 @@ async function viewKdrama() {
   const heroes = curate(trending.results.filter(m => m.backdrop_path), 100).slice(0, 4);
   app.innerHTML = `
     <section class="hero" id="hero"></section>
-    ${cont.length ? shelf('Continue Watching', 'Pick up where you left off', cont) : ''}
+    ${contShown.length ? shelf('Continue Watching', 'Pick up where you left off', contShown) : ''}
     ${top10Shelf(top10Rail, [], '#/kdrama/trending')}
     ${shelf('Trending K-Drama', 'Korean dramas the world is watching', trendRail, '#/kdrama/trending')}
     ${shelf('Romance & Melodrama', 'Love stories that stay with you', romanceRail, '#/kdrama/romance')}
@@ -920,6 +925,12 @@ async function viewWatch(type, id, season0, episode0) {
 
 /* ---------- Settings / profiles / account ---------- */
 function currentProfile() { return store.get('lumora_profile', { name: 'Mohamed', avatar: 'avatars/avatar-1.svg' }); }
+/* Display-only fallback for empty / corrupt-encoding names (replacement or
+   control chars). A name the user typed themselves is shown exactly as-is;
+   stored account data is never changed by this. */
+const cleanName = name => { const n = String(name ?? '').trim();
+  return (!n || /[\uFFFD\u0000-\u001F\u007F]/.test(n)) ? '' : n; };
+const displayName = (name, fallback = 'Guest') => cleanName(name) || fallback;
 function viewSettings() {
   setTitle('Settings');
   const bright = document.documentElement.dataset.theme === 'bright';
@@ -1130,12 +1141,12 @@ function paintSettings(view, section = '') {
   if (view === 'settings') {
     const idx = Math.max(0, profiles.findIndex(p => p.name === profile.name && p.avatar === profile.avatar));
     body = `${cardX}<div class="acct-eyebrow">⚙ Settings</div><h2>Your Lumora, <b>your way</b></h2>
-    <button class="settings-profhead" data-act="profiles"><img src="${esc(profile.avatar)}" alt=""><span><strong>${esc(profile.name)}</strong>
+    <button class="settings-profhead" data-act="profiles"><img src="${esc(profile.avatar)}" alt=""><span><strong>${esc(displayName(profile.name))}</strong>
       <small>${user ? 'Local account' : 'Guest profile'} · Profile ${idx + 1} of ${profiles.length}</small></span><span class="settings-chev">›</span></button>
     ${row('profiles', '👤', 'Profiles', "Who's watching, add & switch")}
     ${section === 'profiles' ? `<div class="settings-sub">
       <div class="settings-picker">${profiles.map((p, i) => `<button data-switch-profile="${i}" class="${p.name === profile.name && p.avatar === profile.avatar ? 'sel' : ''}">
-        <img src="${esc(p.avatar)}" alt=""><span>${esc(p.name)}${p.passwordHash ? ' 🔒' : ''}</span></button>`).join('')}
+        <img src="${esc(p.avatar)}" alt=""><span>${esc(displayName(p.name))}${p.passwordHash ? ' 🔒' : ''}</span></button>`).join('')}
         <button data-act="create"><span class="settings-add">+</span><span>Add profile</span></button></div></div>` : ''}
     ${row('playback', '▶', 'Playback', 'Server, language, subtitles')}
     ${section === 'playback' ? `<div class="settings-sub">
@@ -1157,7 +1168,7 @@ function paintSettings(view, section = '') {
         ${cont.length ? '<button class="text-btn" data-act="clear-cont">Clear all</button>' : ''}</div></div>` : ''}
     ${row('account', '🔒', 'Account & Privacy', 'Local only, on this device')}
     ${section === 'account' ? `<div class="settings-sub">
-      ${user ? `<div class="settings-line"><span><strong>${esc(user.name || user.email || profile.name)}</strong><small>Signed in on this device${user.hasPassword ? ' · password set' : ' · no password'}.</small></span>
+      ${user ? `<div class="settings-line"><span><strong>${esc(cleanName(user.name) || cleanName(user.email) || displayName(profile.name))}</strong><small>Signed in on this device${user.hasPassword ? ' · password set' : ' · no password'}.</small></span>
         <button class="btn btn-glass settings-small-btn" data-act="sign-out">Sign Out</button></div>`
       : `<div class="settings-line"><span><strong>No local account yet</strong><small>Create one in under a minute — no email.</small></span>
         <button class="btn btn-primary settings-small-btn" data-act="create">Create account</button></div>`}
@@ -1199,21 +1210,21 @@ function paintSettings(view, section = '') {
     <button class="acct-skip" data-act="to-avatar">← Back</button>`;
   } else if (view === 'done') {
     const p = acctDraft || profile;
-    body = `<div class="acct-check" aria-hidden="true">✓</div><div class="acct-eyebrow">✦ You're in</div><h2>Welcome, <b>${esc(p.name)}</b></h2>
+    body = `<div class="acct-check" aria-hidden="true">✓</div><div class="acct-eyebrow">✦ You're in</div><h2>Welcome, <b>${esc(displayName(p.name))}</b></h2>
     <p class="acct-sub">Your local account is ready. My List, Continue Watching<br>and recommendations now belong to your profile.</p>
-    <div class="settings-profhead static"><img src="${esc(p.avatar)}" alt=""><span><strong>${esc(p.name)}</strong>
+    <div class="settings-profhead static"><img src="${esc(p.avatar)}" alt=""><span><strong>${esc(displayName(p.name))}</strong>
       <small>Local account · ${p.hasPassword ? 'Password set' : 'No password'}</small></span><span class="settings-chev">✓</span></div>
     <button class="acct-btn primary" data-act="close">▶ Start watching</button>
     <button class="acct-skip" data-act="create">Add another profile</button>`;
   } else if (view === 'profiles') {
     body = `${cardX}<div class="acct-eyebrow">✦ Lumora</div><h2>Who's <b>watching?</b></h2>
     <div class="settings-picker big">${profiles.map((p, i) => `<button data-switch-profile="${i}" class="${p.name === profile.name && p.avatar === profile.avatar ? 'sel' : ''}">
-      <img src="${esc(p.avatar)}" alt=""><span>${esc(p.name)}${p.passwordHash ? ' 🔒' : ''}</span></button>`).join('')}
+      <img src="${esc(p.avatar)}" alt=""><span>${esc(displayName(p.name))}${p.passwordHash ? ' 🔒' : ''}</span></button>`).join('')}
       <button data-act="create"><span class="settings-add">+</span><span>Add profile</span></button></div>
     <button class="acct-skip" data-act="to-settings">✎ Manage profiles</button>`;
   } else if (view === 'unlock') {
     const p = profiles[acctDraft?.unlockIndex];
-    body = `${cardX}<div class="acct-eyebrow">🔒 Locked profile</div><h2>Welcome back, <b>${esc(p?.name || '')}</b></h2>
+    body = `${cardX}<div class="acct-eyebrow">🔒 Locked profile</div><h2>Welcome back, <b>${esc(displayName(p?.name))}</b></h2>
     <p class="acct-sub">Enter this profile's password to continue.</p>
     <form id="acct-unlock-form"><label class="acct-label" for="acct-unlock-pw">Password</label>
     <input class="acct-input" id="acct-unlock-pw" type="password" autocomplete="current-password" placeholder="••••••••">
@@ -1341,7 +1352,7 @@ if (profileBtn && profileMenu) {
     if (open) {
       const p = currentProfile();
       const user = store.get('zeus_current_user', null);
-      document.getElementById('profile-menu-name').textContent = p.name;
+      document.getElementById('profile-menu-name').textContent = displayName(p.name);
       document.getElementById('profile-menu-sub').textContent = user ? user.email : 'Local profile on this device';
       document.getElementById('profile-menu-avatar').src = p.avatar;
       document.getElementById('profile-menu-theme').textContent =
