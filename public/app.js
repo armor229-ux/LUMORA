@@ -171,19 +171,31 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
-const inWatchlist = id => store.get('streamverse_watchlist', []).some(m => m.id === id);
+/* Zeus -> Lumora storage migration: copy legacy keys once, never lose
+   accounts/watchlist/continue; legacy keys removed only after copy. */
+try {
+  const MIGRATE = { zeus_users:'lumora_users', zeus_current_user:'lumora_current_user',
+    zeus_continue_watching_v1:'lumora_continue_watching_v1', zeus_watch_server:'lumora_watch_server',
+    streamverse_watchlist:'lumora_watchlist' };
+  for (const [oldK, newK] of Object.entries(MIGRATE)) {
+    const oldV = localStorage.getItem(oldK);
+    if (oldV !== null && localStorage.getItem(newK) === null) localStorage.setItem(newK, oldV);
+    if (oldV !== null && localStorage.getItem(newK) !== null) localStorage.removeItem(oldK);
+  }
+} catch (e) {}
+const inWatchlist = id => store.get('lumora_watchlist', []).some(m => m.id === id);
 function toggleWatchlist(m) {
-  let list = store.get('streamverse_watchlist', []);
+  let list = store.get('lumora_watchlist', []);
   if (list.some(x => x.id === m.id)) list = list.filter(x => x.id !== m.id);
   else list.unshift({ id: m.id, title: titleOf(m), poster_path: m.poster_path, backdrop_path: m.backdrop_path, vote_average: m.vote_average, media_type: typeOf(m), release_date: m.release_date, first_air_date: m.first_air_date });
-  store.set('streamverse_watchlist', list);
+  store.set('lumora_watchlist', list);
   return inWatchlist(m.id);
 }
 function markContinue(m) {
-  let list = store.get('zeus_continue_watching_v1', []);
+  let list = store.get('lumora_continue_watching_v1', []);
   list = list.filter(x => x.id !== m.id);
   list.unshift({ id: m.id, title: titleOf(m), poster_path: m.poster_path, backdrop_path: m.backdrop_path, vote_average: m.vote_average, media_type: typeOf(m), genre_ids: m.genre_ids || (m.genres || []).map(g => g.id), original_language: m.original_language, release_date: m.release_date, first_air_date: m.first_air_date, runtime: m.runtime || m.episode_run_time?.[0] || null, at: Date.now() });
-  store.set('zeus_continue_watching_v1', list.slice(0, 20));
+  store.set('lumora_continue_watching_v1', list.slice(0, 20));
 }
 
 /* ---------- Cards ---------- */
@@ -550,8 +562,8 @@ async function viewHome() {
   const today = new Date().toISOString().slice(0, 10);
   const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   app.innerHTML = loading;
-  const cont0 = store.get('zeus_continue_watching_v1', []);
-  const watch0 = store.get('streamverse_watchlist', []);
+  const cont0 = store.get('lumora_continue_watching_v1', []);
+  const watch0 = store.get('lumora_watchlist', []);
   const [trending, popular, series, top, anime, cartoon, family, newMovies, newSeries, kdrama, gems, because] = await Promise.all([
     tmdbPages('/trending/all/week', {}, 3),
     tmdbPages('/discover/movie', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'primary_release_date.gte': '2018-01-01', 'primary_release_date.lte': today, without_genres: '99' }),
@@ -624,10 +636,10 @@ async function viewAnime() {
     tmdb('/discover/movie', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 100 }),
     tmdb('/discover/tv', { ...base, sort_by: 'vote_average.desc', 'vote_count.gte': 500 })
   ]);
-  const cont = store.get('zeus_continue_watching_v1', [])
+  const cont = store.get('lumora_continue_watching_v1', [])
     .filter(m => (m.genre_ids || []).includes(16) || m.original_language === 'ja');
   const contKeys = new Set(cont.map(keyOf));
-  const watch = store.get('streamverse_watchlist', [])
+  const watch = store.get('lumora_watchlist', [])
     .filter(m => ((m.genre_ids || []).includes(16) || m.original_language === 'ja') && !contKeys.has(keyOf(m)));
   /* Top 10, Trending and the Anime tab were the identical 10 titles shown
      3 times — each now claims a different set from the deeper pool. */
@@ -694,9 +706,9 @@ async function viewKdrama() {
     tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', with_genres: 35, 'vote_count.gte': 50 }),
     tmdb('/discover/tv', { ...base, sort_by: 'vote_average.desc', 'vote_count.gte': 300 })
   ]);
-  const cont = store.get('zeus_continue_watching_v1', []).filter(m => m.original_language === 'ko');
+  const cont = store.get('lumora_continue_watching_v1', []).filter(m => m.original_language === 'ko');
   const contKeys = new Set(cont.map(keyOf));
-  const watch = store.get('streamverse_watchlist', [])
+  const watch = store.get('lumora_watchlist', [])
     .filter(m => m.original_language === 'ko' && !contKeys.has(keyOf(m)));
   const contShown = cont.length >= 3 ? cont : []; /* 1-2 cards = vast empty row; hide honestly */
   const claim = railClaimer([...contShown, ...watch]);
@@ -1102,7 +1114,7 @@ async function viewWatch(type, id, season0, episode0) {
   setTitle('Watch ' + titleOf(m));
   markContinue({ ...m, media_type: type });
   const seasons = type === 'tv' ? (m.seasons || []).filter(s => s.season_number > 0) : [];
-  let season = Math.max(1, +season0 || 1), episode = Math.max(1, +episode0 || 1), server = store.get('zeus_watch_server', { id: 'vidora' }).id || 'vidora';
+  let season = Math.max(1, +season0 || 1), episode = Math.max(1, +episode0 || 1), server = store.get('lumora_watch_server', { id: 'vidora' }).id || 'vidora';
   const embedUrl = () => server === 'vidy'
     ? (type === 'tv' ? `https://vidy.st/tv/${id}/${season}/${episode}` : `https://vidy.st/movie/${id}`)
     : (type === 'tv' ? `https://vidora.ac/tv/${id}/${season}/${episode}` : `https://vidora.ac/movie/${id}`);
@@ -1179,7 +1191,7 @@ async function viewWatch(type, id, season0, episode0) {
     setHashSilently(type === 'tv' ? `#/watch/tv/${id}/${season}/${episode}` : `#/watch/movie/${id}`, false);
   };
   document.querySelectorAll('[data-server]').forEach(b => b.onclick = () => {
-    server = b.dataset.server; store.set('zeus_watch_server', { id: server });
+    server = b.dataset.server; store.set('lumora_watch_server', { id: server });
     document.querySelectorAll('[data-server]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); x.querySelector('.server-dot')?.remove(); if (x === b) x.insertAdjacentHTML('afterbegin', '<span class="server-dot" aria-hidden="true"></span>'); });
     play();
   });
@@ -1208,12 +1220,12 @@ const displayName = (name, fallback = 'Guest') => cleanName(name) || fallback;
 function viewSettings() {
   setTitle('Settings');
   const bright = document.documentElement.dataset.theme === 'bright';
-  const user = store.get('zeus_current_user', null);
+  const user = store.get('lumora_current_user', null);
   const profile = currentProfile();
   const pf = prefs();
-  const server = store.get('zeus_watch_server', { id: 'vidora' }).id || 'vidora';
-  const myList = store.get('streamverse_watchlist', []);
-  const cont = store.get('zeus_continue_watching_v1', []);
+  const server = store.get('lumora_watch_server', { id: 'vidora' }).id || 'vidora';
+  const myList = store.get('lumora_watchlist', []);
+  const cont = store.get('lumora_continue_watching_v1', []);
   const lang = pf.language || 'en-US';
   const sw = (id, on, label) => `<button class="switch" id="${id}" role="switch" aria-checked="${!!on}" aria-label="${label}"></button>`;
   const savedRow = (m, kind) => `<div class="saved-row">
@@ -1290,7 +1302,7 @@ function viewSettings() {
     viewSettings();
   };
   document.querySelectorAll('[data-defserver]').forEach(b => b.onclick = () => {
-    store.set('zeus_watch_server', { id: b.dataset.defserver }); viewSettings();
+    store.set('lumora_watch_server', { id: b.dataset.defserver }); viewSettings();
   });
   document.getElementById('lang-select').onchange = e => {
     setPref('language', e.target.value);
@@ -1309,14 +1321,14 @@ function viewSettings() {
   wireSwitch('hero-switch', on => { setPref('heroRotate', on); viewSettings(); });
   document.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => {
     const [kind, id] = b.dataset.remove.split(':');
-    const key = kind === 'list' ? 'streamverse_watchlist' : 'zeus_continue_watching_v1';
+    const key = kind === 'list' ? 'lumora_watchlist' : 'lumora_continue_watching_v1';
     store.set(key, store.get(key, []).filter(m => String(m.id) !== id));
     viewSettings();
   });
   const cl = document.getElementById('clear-list');
-  if (cl) cl.onclick = () => { store.set('streamverse_watchlist', []); viewSettings(); };
+  if (cl) cl.onclick = () => { store.set('lumora_watchlist', []); viewSettings(); };
   const cc = document.getElementById('clear-cont');
-  if (cc) cc.onclick = () => { store.set('zeus_continue_watching_v1', []); viewSettings(); };
+  if (cc) cc.onclick = () => { store.set('lumora_continue_watching_v1', []); viewSettings(); };
   document.getElementById('clear-cache').onclick = e => {
     cache.clear();
     try { sessionStorage.removeItem('lumora_cache_v4'); } catch (err) {}
@@ -1328,27 +1340,27 @@ function viewSettings() {
   if (form) {
     const attempt = async create => {
       const email = form.email.value.trim().toLowerCase(), pw = form.password.value;
-      const users = store.get('zeus_users', []);
+      const users = store.get('lumora_users', []);
       const found = users.find(u => u.email === email);
       const err = document.getElementById('auth-error');
       if (create && found) { err.textContent = 'Account already exists — sign in.'; err.hidden = false; return; }
       if (!create && (!found || found.passwordHash !== await hash(email, pw))) { err.textContent = 'Wrong email or password.'; err.hidden = false; return; }
-      if (create) { users.push({ id: Date.now(), email, passwordHash: await hash(email, pw), createdAt: Date.now() }); store.set('zeus_users', users); }
-      store.set('zeus_current_user', { id: found?.id || Date.now(), email, loginAt: Date.now() });
+      if (create) { users.push({ id: Date.now(), email, passwordHash: await hash(email, pw), createdAt: Date.now() }); store.set('lumora_users', users); }
+      store.set('lumora_current_user', { id: found?.id || Date.now(), email, loginAt: Date.now() });
       viewSettings();
     };
     form.onsubmit = e => { e.preventDefault(); attempt(false); };
     document.getElementById('sign-up').onclick = () => attempt(true);
   }
   const out = document.getElementById('sign-out');
-  if (out) out.onclick = () => { localStorage.removeItem('zeus_current_user'); viewSettings(); };
+  if (out) out.onclick = () => { localStorage.removeItem('lumora_current_user'); viewSettings(); };
 }
 
 
 /* ---------- Settings card + guided local account (Mohamed-approved mockup) ----------
    Opens as a frosted card over the current page on any route — never a new page.
-   Wired to existing storage: lumora_profile, zeus_users, zeus_current_user,
-   streamverse_watchlist, zeus_continue_watching_v1, lumora_prefs/theme. */
+   Wired to existing storage: lumora_profile, lumora_users, lumora_current_user,
+   lumora_watchlist, lumora_continue_watching_v1, lumora_prefs/theme. */
 const sha256 = async s => { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
   return Array.from(new Uint8Array(d)).map(b => b.toString(16).padStart(2, '0')).join(''); };
 function allProfiles() {
@@ -1402,12 +1414,12 @@ function paintSettings(view, section = '') {
   const card = settingsOverlay.querySelector('.settings-card');
   const profile = currentProfile();
   const profiles = allProfiles();
-  const user = store.get('zeus_current_user', null);
+  const user = store.get('lumora_current_user', null);
   const pf = prefs();
   const bright = document.documentElement.dataset.theme === 'bright';
-  const server = store.get('zeus_watch_server', { id: 'vidora' }).id || 'vidora';
-  const myList = store.get('streamverse_watchlist', []);
-  const cont = store.get('zeus_continue_watching_v1', []);
+  const server = store.get('lumora_watch_server', { id: 'vidora' }).id || 'vidora';
+  const myList = store.get('lumora_watchlist', []);
+  const cont = store.get('lumora_continue_watching_v1', []);
   const lang = pf.language || 'en-US';
   card.classList.toggle('wide', view === 'avatar' || view === 'profiles');
   card.classList.toggle('center', view === 'welcome' || view === 'done' || view === 'profiles');
@@ -1573,9 +1585,9 @@ function paintSettings(view, section = '') {
     else if (act === 'browse') closeSettingsCard();
     else if (act === 'show-pw') { const i = card.querySelector('#acct-pw'); i.type = i.type === 'password' ? 'text' : 'password'; el.textContent = i.type === 'password' ? 'Show' : 'Hide'; i.focus(); }
     else if (act === 'skip-password') finishAccount('');
-    else if (act === 'sign-out') { localStorage.removeItem('zeus_current_user'); paintSettings('settings', 'account'); }
-    else if (act === 'clear-list') { store.set('streamverse_watchlist', []); paintSettings('settings', 'library'); }
-    else if (act === 'clear-cont') { store.set('zeus_continue_watching_v1', []); paintSettings('settings', 'library'); }
+    else if (act === 'sign-out') { localStorage.removeItem('lumora_current_user'); paintSettings('settings', 'account'); }
+    else if (act === 'clear-list') { store.set('lumora_watchlist', []); paintSettings('settings', 'library'); }
+    else if (act === 'clear-cont') { store.set('lumora_continue_watching_v1', []); paintSettings('settings', 'library'); }
     else if (act === 'clear-cache') { cache.clear(); try { sessionStorage.removeItem('lumora_cache_v4'); } catch (e) {} el.textContent = 'Cleared ✓'; }
   });
   card.querySelectorAll('[data-section]').forEach(el => el.onclick = () =>
@@ -1590,7 +1602,7 @@ function paintSettings(view, section = '') {
     acctDraft.avatar = `avatars/avatar-${el.dataset.acctAvatar}.svg`; paintSettings('avatar');
   });
   card.querySelectorAll('[data-defserver]').forEach(el => el.onclick = () => {
-    store.set('zeus_watch_server', { id: el.dataset.defserver }); paintSettings('settings', 'playback');
+    store.set('lumora_watch_server', { id: el.dataset.defserver }); paintSettings('settings', 'playback');
   });
   card.querySelectorAll('[data-switch]').forEach(el => el.onclick = () => {
     const on = el.getAttribute('aria-checked') !== 'true', k = el.dataset.switch;
@@ -1631,12 +1643,12 @@ async function finishAccount(pw) {
   const rec = { id: existing >= 0 ? profiles[existing].id : 'p' + Date.now(), name, avatar, passwordHash };
   if (existing >= 0) profiles[existing] = rec; else profiles.push(rec);
   saveProfiles(profiles);
-  const users = store.get('zeus_users', []);
+  const users = store.get('lumora_users', []);
   const ui = users.findIndex(u => (u.name || '').toLowerCase() === name.toLowerCase());
   const userRec = { id: ui >= 0 ? users[ui].id : Date.now(), name, avatar, passwordHash, local: true, createdAt: ui >= 0 ? users[ui].createdAt : Date.now() };
   if (ui >= 0) users[ui] = { ...users[ui], ...userRec }; else users.push(userRec);
-  store.set('zeus_users', users);
-  store.set('zeus_current_user', { id: userRec.id, name, avatar, hasPassword: !!pw, loginAt: Date.now() });
+  store.set('lumora_users', users);
+  store.set('lumora_current_user', { id: userRec.id, name, avatar, hasPassword: !!pw, loginAt: Date.now() });
   try { localStorage.removeItem('lumora_guest'); } catch (e) {}
   activateProfile(rec);
   acctDraft = { name, avatar, hasPassword: !!pw };
@@ -1673,7 +1685,7 @@ if (profileBtn && profileMenu) {
     const open = profileMenu.hidden;
     if (open) {
       const p = currentProfile();
-      const user = store.get('zeus_current_user', null);
+      const user = store.get('lumora_current_user', null);
       document.getElementById('profile-menu-name').textContent = displayName(p.name);
       document.getElementById('profile-menu-sub').textContent = user ? user.email : 'Local profile on this device';
       document.getElementById('profile-menu-avatar').src = p.avatar;

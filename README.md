@@ -1,13 +1,15 @@
-# ZEUS — Static Movie & TV Streaming Front-End
+# Lumora — Static Movie & TV Streaming Front-End
 
-ZEUS is a static streaming UI: browse trending movies & TV shows,
+Official site: https://watchlumora.pages.dev
+
+Lumora is a static streaming UI: browse trending movies & TV shows,
 anime, genres and search via the [TMDB API](https://www.themoviedb.org/), then
 watch through official third-party embeds. The entire site is plain
 HTML/CSS/JavaScript served verbatim from [`public/`](public/) — **no build step,
 no framework** — deployable to any static host and pre-configured for
 Cloudflare Pages.
 
-> ⚠️ **Disclaimer** — ZEUS does not host any videos. All content is provided by
+> ⚠️ **Disclaimer** — Lumora does not host any videos. All content is provided by
 > non-affiliated third parties. For informational and educational purposes only.
 
 ---
@@ -18,7 +20,7 @@ The repository ships with a clean, meaningful commit history on branch `main`
 — no rewriting needed:
 
 ```bash
-git remote add origin https://github.com/<your-username>/zeus.git
+git remote add origin https://github.com/armor229-ux/LUMORA.git
 git push -u origin main
 ```
 
@@ -65,7 +67,7 @@ scaffold, the static site itself uses no database).
 
 ## Deploying to Cloudflare Pages
 
-ZEUS is pre-configured for a zero-build Cloudflare Pages deploy:
+Lumora is pre-configured for a zero-build Cloudflare Pages deploy:
 
 | Setting | Value |
 | --- | --- |
@@ -83,12 +85,12 @@ Option B — **Direct upload:** upload the contents of `public/` as the site roo
 ## Watch Party
 
 The **Watch Party** button on a title opens a separate CineSrc-only party page
-in the same tab. Normal ZEUS viewing remains on Vidora. Hosts create a room;
+in the same tab. Normal Lumora viewing remains on Vidora. Hosts create a room;
 invited guests can join, chat and follow the host's playback. CineSrc chooses
-its own internal sources: ZEUS cannot guarantee a match, availability, autoplay
+its own internal sources: Lumora cannot guarantee a match, availability, autoplay
 or accurate timing across browsers.
 
-The client uses the existing ZEUS Supabase Auth, room RPCs and private Realtime
+The client uses the existing Lumora Supabase Auth, room RPCs and private Realtime
 setup; no additional migration is required for this client. Room codes are
 bearer invitations and should be shared only with trusted people. Live
 CineSrc/Supabase synchronization has not been verified by the local fixtures.
@@ -96,8 +98,8 @@ Check actual quota and usage before testing with real viewers.
 
 See [CineSrc Watch Party](docs/cinesrc-watch-party.md) for security, usage,
 limitations, setup and two-browser testing. Local `node --test tests/*.test.mjs`
-tests can use PGlite via `ZEUS_PGLITE_MODULE`; browser fixtures require
-Playwright and Chromium via `ZEUS_PLAYWRIGHT_MODULE` and `ZEUS_CHROMIUM_PATH`.
+tests can use PGlite via `LUMORA_PGLITE_MODULE`; browser fixtures require
+Playwright and Chromium via `LUMORA_PLAYWRIGHT_MODULE` and `LUMORA_CHROMIUM_PATH`.
 Fixtures mock Supabase and CineSrc and are not proof of real synchronization.
 
 ## Scroll performance architecture (the 60fps pipeline)
@@ -128,5 +130,5 @@ The header/nav pill animates exclusively with `transform: translate3d()` and
 
 ## License
 
-[MIT](LICENSE) — provided as-is for educational purposes. ZEUS hosts no
+[MIT](LICENSE) — provided as-is for educational purposes. Lumora hosts no
 content; all metadata comes from TMDB and all playback from third-party embeds.

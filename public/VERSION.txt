@@ -1,4 +1,4 @@
-ZEUS — static site build for Cloudflare Pages
+Lumora — static site build for Cloudflare Pages
 =============================================
 
 Build date/time : 2026-09-01 17:23 (Europe/Paris) / 2026-09-01 15:23 UTC
@@ -6,7 +6,7 @@ Build           : "public-only Cloudflare Pages" release
 
 What's in this build
 --------------------
-- The complete static ZEUS website, served entirely from this public/
+- The complete static Lumora website, served entirely from this public/
   folder: all HTML pages (index, browse, movie, tv, watch, search,
   watchlist, login, account, party, privacy, terms, dmca), all page
   JavaScript (config.js, api.js, index.js, browse.js, movie.js, tv.js,

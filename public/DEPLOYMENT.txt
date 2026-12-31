@@ -1,4 +1,4 @@
-ZEUS — Cloudflare Pages deployment
+Lumora — Cloudflare Pages deployment
 ==================================
 
 Cloudflare Pages settings (EXACT)
@@ -17,7 +17,7 @@ Option A — Git integration (recommended):
      public/ at the domain root ("/" serves public/index.html).
 
 Option B — Direct upload:
-  1. Extract ZEUS-public.zip (it contains exactly the public/ folder).
+  1. Extract Lumora-public.zip (it contains exactly the public/ folder).
   2. Cloudflare Pages -> Create a project -> Direct upload -> drag the
      extracted "public" folder onto the page.
 
@@ -25,10 +25,10 @@ Notes
 -----
 - public/index.html is the homepage; public/style.css is the main stylesheet.
 - All internal links are relative, so the site also works under a sub-path.
-- The separate CineSrc-only party.html client uses the existing ZEUS Supabase
+- The separate CineSrc-only party.html client uses the existing Lumora Supabase
   setup, not the legacy Worker. Normal viewing continues to use Vidora.
   CineSrc's internal source selection, autoplay and playback are not guaranteed.
   See docs/cinesrc-watch-party.md for setup, quota, security and testing details.
-- The existing three Watch Party migrations are already recorded for ZEUS; this
+- The existing three Watch Party migrations are already recorded for Lumora; this
   client needs no new migration. Verify any fresh project's configuration before
   use and never put a secret or service_role key in browser code.

@@ -1,4 +1,4 @@
-# Zeus — clean route inventory (verification doc)
+# Lumora — clean route inventory (verification doc)
 Main: e1d01358ac1cdba74ed636b21df288dc7fa4d99a.
 
 ## git-tracked HTML routes (`git ls-files public | grep '\.html$'`)
