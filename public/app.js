@@ -292,6 +292,23 @@ function wireShelves(root = document) {
     const prev = sec.querySelector('.shelf-arrow.prev'), next = sec.querySelector('.shelf-arrow.next');
     if (prev) prev.onclick = () => el.scrollBy({ left: -step(), behavior: reducedMotion() ? 'auto' : 'smooth' });
     if (next) next.onclick = () => el.scrollBy({ left: step(), behavior: reducedMotion() ? 'auto' : 'smooth' });
+    /* Top 10 arrows disable at the ends (Mohamed): prev dead at the
+       start, next dead once #10 is fully reached — no clicking into
+       nothing, no stuck-at-the-end feeling. Scoped to Top 10 only. */
+    if (sec.classList.contains('top10') && prev && next && !el.dataset.arrowWired) {
+      el.dataset.arrowWired = '1';
+      let ticking = false;
+      const syncArrows = () => {
+        ticking = false;
+        const max = el.scrollWidth - el.clientWidth;
+        prev.disabled = el.scrollLeft <= 2;
+        next.disabled = max <= 2 || el.scrollLeft >= max - 2;
+      };
+      const queueSync = () => { if (!ticking) { ticking = true; requestAnimationFrame(syncArrows); } };
+      el.addEventListener('scroll', queueSync, { passive: true });
+      if ('ResizeObserver' in window) new ResizeObserver(queueSync).observe(el);
+      requestAnimationFrame(syncArrows);
+    }
   });
   root.querySelectorAll('.cast').forEach(wireDrag); /* studio row is a fixed grid, never scrolls/drags */
   /* Gentle reveal as sections enter — transform/opacity only, once. */

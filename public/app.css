@@ -2685,3 +2685,13 @@ html[data-motion="reduced"] .season-panel{transition:none}
 [data-theme="bright"] .poster-card:hover .art,
 [data-theme="bright"] .top-card:hover .top-art{
   box-shadow:0 6px 14px -6px rgba(76,29,149,.16),0 18px 34px -16px rgba(124,58,237,.4)}
+
+/* Top 10 arrow end-disable 2026-12-31 (Mohamed): the dead-end arrow
+   stays faintly visible on shelf hover so the state reads clearly,
+   but takes no clicks and no hover lift/gradient. */
+.top10 .shelf-arrow:disabled{opacity:0;pointer-events:none;cursor:default}
+.shelf-wrap:hover .top10 .shelf-arrow:disabled,
+.top10 .shelf-wrap:hover .shelf-arrow:disabled,
+.top10 .shelf-wrap:focus-within .shelf-arrow:disabled{opacity:.32}
+.top10 .shelf-arrow:disabled:hover{background:rgba(30,15,69,.7);transform:none}
+[data-theme="bright"] .top10 .shelf-arrow:disabled:hover{background:#fff}
