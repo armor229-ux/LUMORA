@@ -1365,8 +1365,12 @@ function wireWatchParty(ctx) {
     if (r.error) throw r.error; return r.data; };
   const psParam = new URLSearchParams(location.search).get('ps');
   async function begin(action, code) {
-    P.partyServer = psParam === 'aurora' ? 'vidora' : psParam === 'halo' ? 'beamcube'
-      : (ctx.getServer() === 'vidora' ? 'vidora' : 'beamcube');
+    /* Party always Halo — honest root: Aurora's provider docs state
+       startAt "does not replace saved progress", so a reload-resync
+       lands a returning guest at their OLD saved position, minutes
+       behind, and no command channel exists to correct it. Halo
+       accepts seek/play/pause commands, so sync/resync truly jump. */
+    P.partyServer = 'beamcube';
     if (P.busy || P.code) return;
     P.busy = true; showError('');
     $('wp-create').textContent = 'Connecting…';
@@ -1399,8 +1403,7 @@ function wireWatchParty(ctx) {
        snapshot BEFORE the first embed load. A code-joiner previously
        loaded the guessed server, then apply() saw the marker and
        reloaded the real one — two embed loads before sync. */
-    if (!P.host) { const want = markerServer(snap.messages);
-      if (want) P.partyServer = want; }
+    P.partyServer = 'beamcube'; /* old aurora rooms migrate to Halo */
     const sn = Date.parse(snap.server_now);
     if (Number.isFinite(sn)) P.offset = sn - Date.now();
     $('wp-entry').hidden = true; $('wp-room').hidden = false;
@@ -1423,7 +1426,7 @@ function wireWatchParty(ctx) {
        timestamp left the guest permanently that far behind (drift
        correction deliberately ignores small gaps). Paused: exact. */
     ctx.usePartyServer(P.partyServer,
-      P.host ? undefined : target() + (snap.room.playing ? 3 : 0), !!snap.room.playing);
+      P.host ? (ctx.getServer() === 'beamcube' ? undefined : (P.localTime ?? target())) : target() + (snap.room.playing ? 3 : 0), !!snap.room.playing);
     markPartySync(true);
     apply(snap);
     subscribe();
@@ -1434,7 +1437,7 @@ function wireWatchParty(ctx) {
     setOpen(true);
   }
   function markPartySync(on) {
-    [['beamcube','Party sync'],['vidora','Party resync']].forEach(([id2,label]) => {
+    [['beamcube','Party sync']].forEach(([id2,label]) => {
       const btn = document.querySelector(`[data-server="${id2}"] small`);
       if (btn) btn.innerHTML = '<span class="server-state-dot" aria-hidden="true"></span>' + (on ? label : 'Ready'); });
   }
@@ -1442,8 +1445,11 @@ function wireWatchParty(ctx) {
   function sendMarker() { rpc('zeus_party_chat', { p_code: P.code,
     p_body: MARKER + (P.partyServer === 'vidora' ? 'aurora' : 'halo') }).catch(() => {}); }
   document.addEventListener('lumora-server-change', e => {
-    if (!P.code || !P.host) return;
-    if (e.detail === 'vidora' || e.detail === 'beamcube') { P.partyServer = e.detail; sendMarker(); } });
+    if (!P.code) return;
+    /* Party locks Halo (only server with seek commands). Picking
+       another server mid-party returns to Halo at the host moment. */
+    if (e.detail !== 'beamcube') ctx.usePartyServer('beamcube',
+      P.host ? (P.localTime ?? target()) : target(), !!(P.snap && P.snap.room.playing)); });
   async function subscribe() {
     const c = await client(); await P.authReady; if (!alive() || !P.code) return;
     P.channel = c.channel('zeus-party:' + P.code, { config: { private: true } })
@@ -1481,7 +1487,7 @@ function wireWatchParty(ctx) {
     P.pending = P.pending.filter(pm => !msgs.some(m => m.body === pm.body && (m.name || '') === pm.name));
     renderChat(msgs);
     if (!P.host) { const want = markerServer(msgs);
-      if (want && want !== P.partyServer) { P.partyServer = want; P.localTime = null; P.localAt = 0;
+      if (want === 'beamcube' && want !== P.partyServer) { P.partyServer = want; P.localTime = null; P.localAt = 0;
         P.advanceAt = 0; P.prevTime = null; P.lastTarget = null; P.pendingSeek = null; P.seekTries = 0;
         P.resyncPending = true; P.lastResync = Date.now(); P.ignoreUntil = Date.now() + 1200;
         P.localPaused = snap.room.playing ? null : true; P.pausedFixes = 0;
