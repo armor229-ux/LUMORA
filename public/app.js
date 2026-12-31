@@ -366,13 +366,28 @@ const studioPanel = () => `
 /* Studio hover peek (Mohamed chose A hover-only 2026-12-31): hover a tile
    ~300ms -> movies popup, no click/tap needed on desktop. Mobile tap opens
    the same popup as a bottom sheet. Popup movies link to title pages. */
-let studioPop = null, studioPopTile = null, studioShowT = 0, studioHideT = 0, studioSeq = 0;
-function closeStudioPop() {
+let studioPop = null, studioPopTile = null, studioShowT = 0, studioHideT = 0, studioSeq = 0, studioOpenScrollY = 0, studioEscTile = null;
+const studioCache = new Map();
+function studioData(tile) {
+  const key = tile.dataset.studio;
+  if (!studioCache.has(key)) {
+    const [kind, id] = key.split(':'); const isNetwork = kind === 'network';
+    studioCache.set(key, (isNetwork
+      ? tmdb('/discover/tv', { page: 1, with_networks: id, sort_by: 'popularity.desc', 'vote_count.gte': 100, without_genres: '10762,10763,10764,10766,10767' })
+      : tmdb('/discover/movie', { page: 1, with_companies: id, sort_by: 'popularity.desc', 'vote_count.gte': 50 }))
+      .then(data => curate(data.results, isNetwork ? 100 : 50).filter(m => m.poster_path).slice(0, 4))
+      .catch(e => { studioCache.delete(key); throw e; }));
+  }
+  return studioCache.get(key);
+}
+function closeStudioPop(returnFocus = false) {
   clearTimeout(studioShowT); clearTimeout(studioHideT); studioSeq++;
+  const tile = studioPopTile;
   if (studioPopTile) studioPopTile.setAttribute('aria-expanded', 'false');
   studioPopTile = null;
   if (studioPop) { studioPop.remove(); studioPop = null; }
   document.querySelector('.studio-scrim')?.remove();
+  if (returnFocus && tile) { studioEscTile = tile; tile.focus({ preventScroll: true }); }
 }
 function positionStudioPop(tile) {
   if (!studioPop || studioPop.classList.contains('sheet')) return;
@@ -390,40 +405,56 @@ function positionStudioPop(tile) {
 async function showStudioPop(tile, sheet) {
   const [kind, id, name] = tile.dataset.studio.split(':');
   const seq = ++studioSeq;
-  closeStudioPop(); studioSeq = seq;
+  const switching = !!(studioPop && !sheet && !studioPop.classList.contains('sheet'));
+  if (studioPopTile && studioPopTile !== tile) studioPopTile.setAttribute('aria-expanded', 'false');
+  if (!switching) closeStudioPop(), studioSeq = seq;
   studioPopTile = tile; tile.setAttribute('aria-expanded', 'true');
+  studioOpenScrollY = scrollY;
   const isNetwork = kind === 'network';
-  if (sheet) {
+  if (sheet && !document.querySelector('.studio-scrim')) {
     const scrim = document.createElement('div'); scrim.className = 'studio-scrim';
-    scrim.onclick = closeStudioPop; document.body.appendChild(scrim);
+    scrim.onclick = () => closeStudioPop(); document.body.appendChild(scrim);
   }
-  studioPop = document.createElement('div');
-  studioPop.className = 'studio-pop' + (sheet ? ' sheet' : '');
-  studioPop.setAttribute('role', 'dialog');
-  studioPop.setAttribute('aria-label', name + (isNetwork ? ' series' : ' movies'));
-  studioPop.innerHTML = `<div class="studio-pop-head"><b>${esc(name)}</b><span>${isNetwork ? 'Top series' : 'Biggest titles'}</span>${sheet ? '<button class="studio-pop-x" aria-label="Close">✕</button>' : ''}</div>
-    <div class="studio-pop-grid">${'<div class="studio-pop-skel"></div>'.repeat(4)}</div>`;
-  document.body.appendChild(studioPop);
-  studioPop.querySelector('.studio-pop-x')?.addEventListener('click', closeStudioPop);
-  if (!sheet) {
+  if (!studioPop) {
+    studioPop = document.createElement('div');
+    studioPop.id = 'studio-pop';
+    document.body.appendChild(studioPop);
     studioPop.addEventListener('pointerenter', () => clearTimeout(studioHideT));
     studioPop.addEventListener('pointerleave', scheduleStudioHide);
+    studioPop.addEventListener('focusin', () => clearTimeout(studioHideT));
+    studioPop.addEventListener('focusout', e => {
+      if (!studioPop.contains(e.relatedTarget) && e.relatedTarget !== studioPopTile) scheduleStudioHide();
+    });
+  }
+  studioPop.className = 'studio-pop' + (sheet ? ' sheet' : '') + (switching ? ' switching' : '');
+  studioPop.setAttribute('role', 'dialog');
+  studioPop.setAttribute('aria-label', name + (isNetwork ? ' series' : ' movies'));
+  tile.setAttribute('aria-controls', 'studio-pop');
+  const head = `<div class="studio-pop-head"><b>${esc(name)}</b><span>${isNetwork ? 'Top series' : 'Biggest titles'}</span>${sheet ? '<button class="studio-pop-x" aria-label="Close">✕</button>' : ''}</div>`;
+  if (switching) {
+    /* Keep old titles visible while new ones load — no skeleton flash/flicker */
+    const oldHead = studioPop.querySelector('.studio-pop-head');
+    if (oldHead) oldHead.outerHTML = head; else studioPop.insertAdjacentHTML('afterbegin', head);
+    studioPop.querySelector('.studio-pop-grid')?.classList.add('loading');
+  } else {
+    studioPop.innerHTML = head + `<div class="studio-pop-grid">${'<div class="studio-pop-skel"></div>'.repeat(4)}</div>`;
+  }
+  studioPop.querySelector('.studio-pop-x')?.addEventListener('click', () => closeStudioPop());
+  if (!sheet) {
     positionStudioPop(tile);
     requestAnimationFrame(() => { if (studioPopTile === tile) positionStudioPop(tile); });
   }
   try {
-    const data = isNetwork
-      ? await tmdb('/discover/tv', { page: 1, with_networks: id, sort_by: 'popularity.desc', 'vote_count.gte': 100, without_genres: '10762,10763,10764,10766,10767' })
-      : await tmdb('/discover/movie', { page: 1, with_companies: id, sort_by: 'popularity.desc', 'vote_count.gte': 50 });
-    if (seq !== studioSeq || !studioPop) return;
-    const items = curate(data.results, isNetwork ? 100 : 50).filter(m => m.poster_path).slice(0, 4);
+    const items = await studioData(tile);
+    if (seq !== studioSeq || !studioPop || studioPopTile !== tile) return;
     const grid = studioPop.querySelector('.studio-pop-grid');
+    grid.classList.remove('loading');
     grid.innerHTML = items.length ? items.map(m => `
       <a class="studio-pop-movie" href="#/title/${isNetwork ? 'tv' : 'movie'}/${m.id}" aria-label="${esc(displayTitle(m))}">
         <span class="studio-pop-art"><img decoding="async" width="342" height="513" src="${IMG}w342${m.poster_path}" alt=""><span class="card-play">${playSvg}</span></span>
         <b>${esc(displayTitle(m))}</b><small>${rating(m)}<span>${yearOf(m)}</span></small></a>`).join('')
       : '<p class="studio-pop-empty">Nothing to show yet.</p>';
-    grid.querySelectorAll('a').forEach(a => a.addEventListener('click', closeStudioPop));
+    grid.querySelectorAll('a').forEach(a => a.addEventListener('click', () => closeStudioPop()));
     if (!sheet) positionStudioPop(tile);
   } catch (e) {
     if (seq === studioSeq && studioPop) studioPop.querySelector('.studio-pop-grid').innerHTML = '<p class="studio-pop-empty">Could not load titles.</p>';
@@ -431,29 +462,48 @@ async function showStudioPop(tile, sheet) {
 }
 function scheduleStudioHide() {
   clearTimeout(studioHideT);
-  studioHideT = setTimeout(closeStudioPop, 220);
+  studioHideT = setTimeout(() => closeStudioPop(), 380); /* grace to cross tile->popup gap */
 }
 function wireStudio() {
   const hoverable = matchMedia('(hover:hover) and (pointer:fine)').matches;
   document.querySelectorAll('[data-studio]').forEach(b => {
     if (hoverable) {
       b.addEventListener('pointerenter', () => {
+        if (studioEscTile === b) return;
         clearTimeout(studioHideT); clearTimeout(studioShowT);
-        if (studioPopTile === b) return;
-        studioShowT = setTimeout(() => showStudioPop(b, false), studioPop ? 60 : 300);
+        studioData(b).catch(() => {}); /* prefetch during intent delay */
+        if (studioPopTile === b && studioPop) return;
+        /* Intent: 280ms first open (fast pass-over never triggers),
+           140ms when switching tiles with popup already open. */
+        studioShowT = setTimeout(() => showStudioPop(b, false), studioPop ? 140 : 280);
       });
-      b.addEventListener('pointerleave', () => { clearTimeout(studioShowT); scheduleStudioHide(); });
-      b.addEventListener('focus', () => { clearTimeout(studioShowT); studioShowT = setTimeout(() => showStudioPop(b, false), 300); });
-      b.addEventListener('blur', scheduleStudioHide);
-      b.addEventListener('click', e => { e.preventDefault(); clearTimeout(studioShowT); showStudioPop(b, false); });
+      b.addEventListener('pointerleave', () => { if (studioEscTile === b) studioEscTile = null; clearTimeout(studioShowT); scheduleStudioHide(); });
+      b.addEventListener('focus', () => { if (studioEscTile === b) return; clearTimeout(studioHideT); clearTimeout(studioShowT);
+        studioData(b).catch(() => {});
+        studioShowT = setTimeout(() => showStudioPop(b, false), 280); });
+      b.addEventListener('blur', e => {
+        if (studioPop && studioPop.contains(e.relatedTarget)) return;
+        scheduleStudioHide();
+      });
+      b.addEventListener('click', e => { e.preventDefault(); studioEscTile = null; clearTimeout(studioShowT);
+        if (studioPopTile === b && studioPop) closeStudioPop(); else showStudioPop(b, false); });
     } else {
       b.addEventListener('click', () => showStudioPop(b, true));
     }
   });
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeStudioPop(); });
-addEventListener('scroll', () => { if (studioPop && !studioPop.classList.contains('sheet')) closeStudioPop(); }, { passive: true });
-addEventListener('hashchange', closeStudioPop);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && studioPop) closeStudioPop(true); });
+let studioScrollRaf = 0;
+addEventListener('scroll', () => {
+  if (!studioPop || studioPop.classList.contains('sheet') || !studioPopTile) return;
+  if (Math.abs(scrollY - studioOpenScrollY) > 56) { closeStudioPop(); return; }
+  if (!studioScrollRaf) studioScrollRaf = requestAnimationFrame(() => {
+    studioScrollRaf = 0;
+    if (studioPop && studioPopTile) positionStudioPop(studioPopTile);
+  });
+}, { passive: true });
+addEventListener('resize', () => { if (studioPop && studioPopTile) positionStudioPop(studioPopTile); }, { passive: true });
+addEventListener('hashchange', () => closeStudioPop());
 /* Anime & Animation tabbed shelf: Anime | Cartoon | Family (real TMDB) */
 function animShelf(id, anime, cartoon, family) {
   const tabs = [['Anime', anime], ['Cartoon', cartoon], ['Family', family]].filter(([, v]) => v.length);
@@ -1213,10 +1263,11 @@ function activateProfile(p) {
   store.set('lumora_profile', { name: p.name, avatar: p.avatar });
   const nav = document.getElementById('nav-avatar'); if (nav) nav.src = p.avatar;
 }
-let settingsOverlay = null, settingsReturnFocus = null, acctDraft = null;
+let settingsOverlay = null, settingsReturnFocus = null, acctDraft = null, settingsLastView = '';
+const settingsFocusKey = el => el ? (el.dataset.section ? 'section:' + el.dataset.section : el.dataset.switch ? 'switch:' + el.dataset.switch : el.dataset.defserver ? 'server:' + el.dataset.defserver : el.dataset.act ? 'act:' + el.dataset.act : el.id ? 'id:' + el.id : '') : '';
 function closeSettingsCard() {
   if (!settingsOverlay) return;
-  settingsOverlay.remove(); settingsOverlay = null;
+  settingsOverlay.remove(); settingsOverlay = null; settingsLastView = '';
   document.body.style.overflow = '';
   if (settingsReturnFocus && settingsReturnFocus.focus) settingsReturnFocus.focus();
 }
@@ -1358,10 +1409,47 @@ function paintSettings(view, section = '') {
     <button class="acct-btn primary" type="submit">Unlock →</button></form>
     <button class="acct-skip" data-act="profiles">← Back</button>`;
   }
+  const sameView = settingsLastView === view;
+  const prevScroll = sameView ? card.scrollTop : 0;
+  const prevFocusKey = sameView ? settingsFocusKey(document.activeElement) : '';
+  const prevH = card.offsetHeight;
   card.innerHTML = body;
-  card.scrollTop = 0;
-  const focusEl = card.querySelector('input') || card.querySelector('.acct-btn.primary') || card.querySelector('.settings-x');
-  if (focusEl) setTimeout(() => focusEl.focus({ preventScroll: true }), 30);
+  settingsLastView = view;
+  card.scrollTop = prevScroll;
+  /* Smooth height change instead of jump when a section expands */
+  if (sameView && prevH && !reducedMotion()) {
+    const targetH = Math.min(card.scrollHeight, innerHeight * 0.92);
+    if (Math.abs(targetH - prevH) > 4) {
+      card.style.height = prevH + 'px'; card.style.overflowY = 'hidden';
+      requestAnimationFrame(() => {
+        card.style.transition = 'height .32s cubic-bezier(.22,1,.36,1)';
+        card.style.height = targetH + 'px';
+        setTimeout(() => { card.style.height = ''; card.style.transition = ''; card.style.overflowY = ''; }, 340);
+      });
+    }
+  }
+  if (sameView && section) {
+    /* Bring the opened section into view inside the card, gently */
+    const rowEl = card.querySelector(`[data-section="${section}"]`);
+    if (rowEl) setTimeout(() => {
+      const sub = card.querySelector('.settings-sub');
+      if (sub) {
+        const cr = card.getBoundingClientRect(), sr = sub.getBoundingClientRect();
+        if (sr.bottom > cr.bottom - 12) card.scrollBy({ top: sr.bottom - cr.bottom + 24, behavior: reducedMotion() ? 'auto' : 'smooth' });
+        else if (sr.top < cr.top + 12) rowEl.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+      }
+    }, 380);
+  }
+  if (prevFocusKey) {
+    const [kind, val] = prevFocusKey.split(/:(.*)/s).filter(Boolean);
+    const sel = kind === 'section' ? `[data-section="${val}"]` : kind === 'switch' ? `[data-switch="${val}"]`
+      : kind === 'server' ? `[data-defserver="${val}"]` : kind === 'act' ? `[data-act="${val}"]` : '#' + val;
+    const el = card.querySelector(sel);
+    if (el) setTimeout(() => el.focus({ preventScroll: true }), 30);
+  } else if (!sameView) {
+    const focusEl = card.querySelector('input') || card.querySelector('.acct-btn.primary') || card.querySelector('.settings-x');
+    if (focusEl) setTimeout(() => focusEl.focus({ preventScroll: true }), 30);
+  }
   /* wiring */
   card.querySelectorAll('[data-act]').forEach(el => el.onclick = async () => {
     const act = el.dataset.act;

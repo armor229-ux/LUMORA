@@ -2015,3 +2015,22 @@ input.input:focus,select.input:focus{outline:none;box-shadow:0 0 0 2px rgba(217,
 /* Categories denser grid */
 .grid{grid-template-columns:repeat(auto-fill,minmax(154px,1fr))}
 @media(max-width:760px){.grid{grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}}
+
+/* Smart hover + Settings card (Mohamed 2026-12-31) */
+.studio-pop.switching{animation:none}
+.studio-pop-grid.loading{opacity:.45;transition:opacity .18s}
+.studio-pop-grid{transition:opacity .18s}
+.settings-card{scrollbar-width:none;-ms-overflow-style:none}
+.settings-card::-webkit-scrollbar{display:none;width:0;height:0}
+.settings-sub{animation:settingsSubIn .28s cubic-bezier(.22,1,.36,1)}
+@keyframes settingsSubIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@media(max-height:780px){
+  .settings-card{padding:26px 34px;max-height:94svh}
+  .settings-card h2{font-size:32px;margin:8px 0 8px}
+  .settings-row{padding:13px 4px}
+  .settings-profhead{padding:12px 16px}
+}
+@media(prefers-reduced-motion:reduce){.settings-sub{animation:none}.studio-pop-grid{transition:none}}
+html[data-motion="reduced"] .settings-sub{animation:none}
+.studio-pop{width:min(600px,calc(100vw - 24px));padding:18px 20px}
+.studio-pop-head{margin-bottom:12px}
