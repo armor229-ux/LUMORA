@@ -1121,7 +1121,8 @@ async function viewWatch(type, id, season0, episode0) {
   const embedUrl = (startAt) => {
     const tv=type==='tv';
     if(server==='cinesrc') return tv?`https://cinesrc.st/embed/tv/${id}?s=${season}&e=${episode}`:`https://cinesrc.st/embed/movie/${id}`;
-    if(server==='beamcube') return tv?`https://embed.beamcube.top/embed/tv/${id}/${season}/${episode}`:`https://embed.beamcube.top/embed/movie/${id}`;
+    if(server==='beamcube') { const base=tv?`https://embed.beamcube.top/embed/tv/${id}/${season}/${episode}`:`https://embed.beamcube.top/embed/movie/${id}`;
+      return startAt!=null?`${base}?autoplay=1&start=${Math.max(0,Math.floor(startAt))}`:base; }
     if(server==='binge') return tv?`https://bingeapi.st/embed/tv/${id}/${season}/${episode}`:`https://bingeapi.st/embed/movie/${id}`;
     if(server==='vidy') return tv?`https://www.viduki.net/1/tv/${id}/${season}/${episode}`:`https://www.viduki.net/1/movie/${id}`;
     const base=tv?`https://vidora.ac/tv/${id}/${season}/${episode}`:`https://vidora.ac/movie/${id}`;
@@ -1270,7 +1271,7 @@ function wireWatchParty(ctx) {
     window.removeEventListener('message', onPlayerEvent); }
   const setOpen = open => { panel.hidden = !open; pill.setAttribute('aria-expanded', String(open));
     if (open) requestAnimationFrame(() => panel.classList.add('open')); else panel.classList.remove('open'); };
-  pill.onclick = () => setOpen(panel.hidden);
+  pill.onclick = () => { setOpen(panel.hidden); if (!panel.hidden) client().catch(() => {}); };
   const fsBtn = $('wp-fs'), boxEl = $('player-box');
   if (fsBtn && boxEl) fsBtn.onclick = () => { if (document.fullscreenElement) document.exitFullscreen().catch(()=>{});
     else boxEl.requestFullscreen?.().catch(()=>{}); };
@@ -1305,6 +1306,7 @@ function wireWatchParty(ctx) {
     if (P.busy || P.code) return;
     P.busy = true; showError('');
     $('wp-create').textContent = 'Connecting…';
+    $('wp-join').textContent = 'Joining…'; $('wp-join').disabled = true; $('wp-create').disabled = true;
     try {
       const se = ctx.getSeasonEpisode();
       const snap = action === 'create'
@@ -1319,18 +1321,25 @@ function wireWatchParty(ctx) {
       enter(snap);
     } catch (e) { showError(/fetch|network/i.test(e.message || '') ? 'Could not reach the party service.' :
       String(e.message || 'Something went wrong.').slice(0, 160)); }
-    finally { P.busy = false; $('wp-create').textContent = 'Create room'; }
+    finally { P.busy = false; $('wp-create').textContent = 'Create room';
+      $('wp-join').textContent = 'Join'; $('wp-join').disabled = false; $('wp-create').disabled = false; }
   }
   function enter(snap) {
-    P.code = snap.room.code;
+    P.code = snap.room.code; P.snap = snap; P.host = snap.you === snap.room.host_id;
+    const sn = Date.parse(snap.server_now);
+    if (Number.isFinite(sn)) P.offset = sn - Date.now();
     $('wp-entry').hidden = true; $('wp-room').hidden = false;
     $('wp-room-code').textContent = P.code.match(/.{1,4}/g).join('-');
-    ctx.usePartyServer(P.partyServer);
+    /* Guest starts AT the host's moment (Halo start= / Aurora startAt),
+       never at 0 waiting for a sync command that may never come. */
+    P.localTime = null; P.localPaused = null; P.lastSeek = 0; P.lastCmd = 0;
+    P.lastRoomPlaying = snap.room.playing;
+    ctx.usePartyServer(P.partyServer, P.host ? undefined : target());
     markPartySync(true);
     apply(snap);
     subscribe();
-    if (snap.you === snap.room.host_id) sendMarker();
-    every(2500, refresh);
+    if (P.host) sendMarker();
+    every(1500, refresh);
     every(18000, () => rpc('zeus_party_heartbeat', { p_code: P.code }).catch(() => {}));
     setOpen(true);
   }
@@ -1406,9 +1415,12 @@ function wireWatchParty(ctx) {
       if ((stateChanged || drift) && now - P.lastResync > 15000) {
         P.lastResync = now; P.localTime = t; ctx.usePartyServer('vidora', t); }
       return; }
-    if (P.localTime != null && Math.abs(P.localTime - t) > 2.5 && now - P.lastSeek > 3000) {
+    /* No null-gates: a guest whose player has not emitted yet (poster /
+       buffering) still gets seek+play, retried on each refresh until the
+       player reports a position. */
+    if ((P.localTime == null || Math.abs(P.localTime - t) > 2.5) && now - P.lastSeek > 3000) {
       cmd('seek', t); P.lastSeek = now; }
-    if (now - P.lastCmd > 3000 && P.localPaused !== null && P.localPaused === P.snap.room.playing) {
+    if (now - P.lastCmd > 3000 && (P.localPaused === null || P.localPaused === P.snap.room.playing)) {
       cmd(P.snap.room.playing ? 'play' : 'pause'); P.lastCmd = now; }
   }
   function onPlayerEvent(e) {
@@ -1423,10 +1435,11 @@ function wireWatchParty(ctx) {
     if (typeof time === 'number') P.localTime = time;
     if (event === 'play') P.localPaused = false;
     if (event === 'pause' || event === 'ended') P.localPaused = true;
+    if (P.code && !P.host && event === 'ready') { P.lastSeek = 0; P.lastCmd = 0; follow(); }
     if (!P.code || !P.host || typeof time !== 'number') return;
     const now = Date.now();
     const action = event === 'play' ? 'play' : event === 'pause' ? 'pause' : event === 'seeked' ? 'seek'
-      : event === 'time' && now - P.lastSync > 8000 ? (P.localPaused ? 'sync_pause' : 'sync_play') : '';
+      : event === 'time' && now - P.lastSync > 4000 ? (P.localPaused ? 'sync_pause' : 'sync_play') : '';
     if (!action) return;
     P.lastSync = now;
     rpc('zeus_party_playback', { p_code: P.code, p_action: action, p_time: time }).catch(() => {});
