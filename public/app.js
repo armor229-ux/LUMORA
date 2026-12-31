@@ -32,7 +32,11 @@ const cleanSynopsis = s => {
   const sentence = t.slice(0, 141).match(/^.{70,140}?[.!?](?=\s|$)/);
   if (sentence) return sentence[0];
   const cut = t.slice(0, 140), at = cut.lastIndexOf(' ');
-  const words = trimDangling((at > 90 ? cut.slice(0, at) : cut).replace(/[\s,;:—-]+$/, '').split(' '));
+  let words = trimDangling((at > 90 ? cut.slice(0, at) : cut).replace(/[\s,;:—-]+$/, '').split(' '));
+  /* End on a complete clause, not a dangling purpose phrase
+     ("…secret casino to buy a $1M classic…" -> "…secret casino…"). */
+  const toAt = words.map(w => w.toLowerCase()).lastIndexOf('to');
+  if (toAt > 10 && words.length - toAt <= 7) words = trimDangling(words.slice(0, toAt));
   return words.join(' ').replace(/[\s,;:—-]+$/, '') + '…';
 };
 function fitHeroTag(tag) {
@@ -1100,7 +1104,7 @@ async function viewWatch(type, id, season0, episode0) {
   const seasons = type === 'tv' ? (m.seasons || []).filter(s => s.season_number > 0) : [];
   let season = Math.max(1, +season0 || 1), episode = Math.max(1, +episode0 || 1), server = store.get('zeus_watch_server', { id: 'vidora' }).id || 'vidora';
   const embedUrl = () => server === 'vidy'
-    ? (type === 'tv' ? `https://vidy.st/tv/${id}/${season}/${episode}` : `https://vidy.st/movie/${id}`)
+    ? (type === 'tv' ? `https://www.vidy.st/tv/${id}/${season}/${episode}` : `https://www.vidy.st/movie/${id}`)
     : (type === 'tv' ? `https://vidora.ac/tv/${id}/${season}/${episode}` : `https://vidora.ac/movie/${id}`);
   /* Layout exactly as approved mockup lumora-priority-watch.png:
      cinema-wide player, title/meta overlay top-left inside the player,

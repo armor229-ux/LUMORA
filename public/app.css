@@ -2277,3 +2277,7 @@ body{background:radial-gradient(900px 520px at 15% -10%,rgba(124,58,237,.55),tra
 .player-loading{background:rgba(10,4,26,.45);backdrop-filter:blur(3px)}
 .player-poster{transition:opacity .3s}
 .cast img{object-position:center 20%}
+
+/* Top10 gap root cause: #10 numeral+poster exceeded max-width:340 and
+   wrapped, inflating shelf height by the numeral height (129px) */
+.top-card{max-width:400px}
