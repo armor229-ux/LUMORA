@@ -2523,3 +2523,81 @@ html[data-motion="reduced"] .nav{transition:none}
 }
 @media (prefers-reduced-motion:reduce){.profile-menu{transition:none}}
 html[data-motion="reduced"] .profile-menu{transition:none}
+
+/* Season hover panel (approved mockup 2026-12-31): Season button hover
+   shows season pills + episodes with picture/title/runtime beneath.
+   Fast/smooth like Watch Party/profile; touch = tap. */
+.season-hover{position:relative;width:fit-content;max-width:100%;margin-top:18px;z-index:40}
+.season-hover::before{content:"";position:absolute;left:0;right:0;top:100%;height:14px}
+.season-hover-btn{display:inline-flex;align-items:center;gap:14px;height:52px;padding:0 26px;border-radius:999px;
+  border:1px solid rgba(216,180,254,.75);cursor:pointer;color:#fff;
+  font:800 17px var(--font,inherit);letter-spacing:.01em;
+  background:linear-gradient(135deg,#7c3aed,#a855f7);
+  box-shadow:0 12px 32px rgba(124,58,237,.5);
+  transition:transform .18s cubic-bezier(.22,1,.36,1),box-shadow .18s ease}
+.season-hover-btn:hover{transform:translateY(-1px);box-shadow:0 16px 40px rgba(168,85,247,.6)}
+.season-chev{font-size:19px;line-height:1;transition:transform .18s ease}
+.season-hover-btn[aria-expanded="true"] .season-chev{transform:rotate(180deg)}
+.season-panel{position:absolute;left:0;top:calc(100% + 12px);width:min(760px,calc(100vw - 40px));
+  padding:18px;border-radius:24px;color:#fff;
+  background:linear-gradient(155deg,rgba(43,18,92,.94),rgba(18,6,42,.96));
+  border:1px solid rgba(196,181,253,.5);
+  box-shadow:0 34px 90px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.1);
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  opacity:0;transform:translateY(-6px) scale(.985);transform-origin:top left;pointer-events:none;
+  transition:opacity .18s ease,transform .18s cubic-bezier(.22,1,.36,1);will-change:opacity,transform}
+.season-panel[hidden]{display:none}
+.season-panel.open{opacity:1;transform:translateY(0) scale(1);pointer-events:auto}
+.season-pills{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 14px;scrollbar-width:none}
+.season-pills::-webkit-scrollbar{display:none}
+.season-pill{flex:none;height:44px;padding:0 22px;border-radius:999px;cursor:pointer;
+  border:1px solid rgba(196,181,253,.55);background:rgba(88,42,160,.42);color:#e9d5ff;
+  font:800 15px var(--font,inherit);
+  transition:background .16s ease,color .16s ease,transform .16s ease,border-color .16s ease}
+.season-pill:hover{background:rgba(139,92,246,.55);color:#fff;transform:translateY(-1px)}
+.season-pill.active{background:linear-gradient(135deg,#a855f7,#d946ef);color:#fff;border-color:rgba(240,171,252,.85)}
+.season-eps{display:grid;gap:10px;max-height:min(52vh,520px);overflow-y:auto;padding-right:2px;scrollbar-width:thin}
+.season-note{margin:0;padding:18px 6px;color:rgba(233,213,255,.75);font-weight:600}
+.season-ep{display:flex;align-items:center;gap:16px;width:100%;text-align:left;cursor:pointer;color:#fff;
+  padding:10px 16px 10px 10px;border-radius:18px;
+  background:rgba(88,42,160,.34);border:1px solid rgba(196,181,253,.38);
+  transition:background .16s ease,border-color .16s ease,transform .16s ease}
+.season-ep:hover{background:rgba(124,58,237,.48);border-color:rgba(232,121,249,.75);transform:translateX(3px)}
+.season-ep.active{background:rgba(147,51,234,.55);border-color:#e879f9}
+.season-ep-art{position:relative;flex:none;width:150px;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#1b0b38}
+.season-ep-art img{width:100%;height:100%;object-fit:cover;display:block}
+.season-ep-play{position:absolute;inset:0;display:grid;place-items:center}
+.season-ep-play svg{width:44px;height:44px;fill:#fff;padding:12px;border-radius:50%;
+  background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.65);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.season-ep-meta{flex:1 1 auto;min-width:0}
+.season-ep-title{display:block;font-size:17px;font-weight:800;line-height:1.3;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.season-ep-title b{color:#d8b4fe;margin-right:12px}
+.season-ep-meta small{display:block;margin-top:5px;font-size:13.5px;color:rgba(233,213,255,.78)}
+.season-ep-chev{flex:none;font-size:24px;color:#d8b4fe}
+[data-theme="bright"] .season-panel{background:linear-gradient(155deg,rgba(255,255,255,.96),rgba(243,232,255,.97));color:#1b0b38}
+[data-theme="bright"] .season-pill{background:#ede9fe;color:#4c1d95;border-color:#c4b5fd}
+[data-theme="bright"] .season-pill.active{background:linear-gradient(135deg,#7c3aed,#a855f7);color:#fff}
+[data-theme="bright"] .season-ep{background:#fff;color:#1b0b38;border-color:#ddd0f7}
+[data-theme="bright"] .season-ep:hover{background:#f5f0ff}
+[data-theme="bright"] .season-ep.active{background:#ede9fe;border-color:#a855f7}
+[data-theme="bright"] .season-ep-meta small{color:#6d5a8f}
+[data-theme="bright"] .season-note{color:#6d5a8f}
+@media(max-width:640px){
+  .season-hover-btn{height:48px;padding:0 22px;font-size:16px}
+  .season-panel{width:calc(100vw - 40px);padding:14px;border-radius:20px}
+  .season-ep{gap:12px;padding:8px 12px 8px 8px;border-radius:15px}
+  .season-ep-art{width:104px}
+  .season-ep-title{font-size:15px}
+  .season-ep-meta small{font-size:12.5px}
+  .season-pill{height:40px;padding:0 18px;font-size:14px}
+}
+@media (prefers-reduced-motion:reduce){.season-panel,.season-hover-btn,.season-ep,.season-pill{transition:none}}
+html[data-motion="reduced"] .season-panel{transition:none}
+.season-panel{max-height:calc(100vh - 24px);overflow:hidden;display:flex;flex-direction:column}
+.season-panel[hidden]{display:none}
+.season-eps{min-height:0}
+.season-panel.up{top:auto;bottom:calc(100% + 12px);transform-origin:bottom left;transform:translateY(6px) scale(.985)}
+.season-panel.up.open{transform:translateY(0) scale(1)}
+.season-hover:has(.season-panel.up)::before{top:auto;bottom:100%}

@@ -1200,9 +1200,13 @@ async function viewWatch(type, id, season0, episode0) {
       <div class="server-head"><span class="server-label">Server</span><span class="server-current" id="server-current">Watch on ${serverName(server)}</span><span class="server-hint">If one fails, try the next</span></div>
       <div class="server-row">${SERVERS.map(([s,label,state],i) => `<button class="server-btn${s === server ? ' active' : ''}" data-server="${s}" aria-pressed="${s === server}"><span class="server-num" aria-hidden="true">${i + 1}</span><span class="server-text"><b>${label}</b><small><span class="server-state-dot${state.includes('Slow') ? ' slow' : ''}" aria-hidden="true"></span>${state}</small></span><span class="server-check" aria-hidden="true">✓</span></button>`).join('')}</div>
     </div>
-    ${seasons.length ? `<label style="font-weight:700;display:block;margin-top:10px">Season
-      <select class="input" id="season-select" style="margin-left:12px">${seasons.map(s => `<option value="${s.season_number}"${s.season_number === season ? ' selected' : ''}>Season ${s.season_number}</option>`).join('')}</select></label>
-      <div class="ep-grid" id="ep-grid"></div>` : ''}
+    ${seasons.length ? `<div class="season-hover" id="season-hover">
+      <button class="season-hover-btn" id="season-btn" type="button" aria-haspopup="true" aria-expanded="false">
+        <span id="season-btn-label">Season ${season}</span><span class="season-chev" aria-hidden="true">⌄</span></button>
+      <section class="season-panel" id="season-panel" aria-label="Seasons and episodes" hidden>
+        <div class="season-pills" id="season-pills">${seasons.map(s => `<button type="button" class="season-pill${s.season_number === season ? ' active' : ''}" data-season-pill="${s.season_number}" aria-pressed="${s.season_number === season}">Season ${s.season_number}</button>`).join('')}</div>
+        <div class="season-eps" id="season-eps"><p class="season-note">Loading episodes…</p></div>
+      </section></div>` : ''}
     <p class="notice" id="buffer-note" hidden style="margin-top:14px">Player is taking a while — if it does not start, switch server above.</p>
     <p class="player-note">Lumora does not host videos — playback is provided by third-party servers. <a href="#/title/${type}/${id}">ⓘ Details</a></p>
   </div>`;
@@ -1258,16 +1262,117 @@ async function viewWatch(type, id, season0, episode0) {
     document.querySelectorAll('[data-server]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); const cur=document.getElementById('server-current'); if(cur) cur.textContent='Watch on '+serverName(server);
     play(); document.dispatchEvent(new CustomEvent('lumora-server-change',{detail:server}));
   });
-  const paintEpisodes = () => {
-    const s = seasons.find(x => x.season_number === season);
-    const count = s?.episode_count || 1;
-    document.getElementById('ep-grid').innerHTML =
-      Array.from({ length: count }, (_, i) => `<button class="ep-btn${i + 1 === episode ? ' active' : ''}" data-ep="${i + 1}">${i + 1}</button>`).join('');
-    document.querySelectorAll('[data-ep]').forEach(b => b.onclick = () => { episode = +b.dataset.ep; paintEpisodes(); if (started) play(); });
-  };
+  /* Season hover panel (approved mockup 2026-12-31): hovering the Season
+     button shows every season as pills with that season's episodes beneath
+     — picture, title and runtime, never bare numbers. Hovering a season
+     pill previews its episodes; clicking an episode plays it. Touch uses
+     tap-to-open. Playback/servers/party untouched. */
   if (seasons.length) {
-    document.getElementById('season-select').onchange = e => { season = +e.target.value; episode = 1; paintEpisodes(); if (started) play(); };
-    paintEpisodes();
+    const wrap = document.getElementById('season-hover');
+    const btn = document.getElementById('season-btn');
+    const panel = document.getElementById('season-panel');
+    const epsBox = document.getElementById('season-eps');
+    const hoverCapable = matchMedia('(hover:hover) and (pointer:fine)').matches;
+    const seasonCache = new Map();
+    let previewSeason = season, paintToken = 0, closeTimer = 0, hideTimer = 0, pinned = false, suppressed = false;
+    const fallbackEps = sn => {
+      const count = seasons.find(x => x.season_number === sn)?.episode_count || 1;
+      return Array.from({ length: count }, (_, i) => ({ episode_number: i + 1,
+        name: 'Episode ' + (i + 1), still_path: null, runtime: null, air_date: '' }));
+    };
+    const loadSeason = sn => {
+      if (!seasonCache.has(sn)) seasonCache.set(sn,
+        tmdb(`/tv/${id}/season/${sn}`).then(d => (d.episodes || []).length ? d.episodes : fallbackEps(sn))
+          .catch(() => fallbackEps(sn)));
+      return seasonCache.get(sn);
+    };
+    const paintSeason = async sn => {
+      previewSeason = sn;
+      const token = ++paintToken;
+      wrap.querySelectorAll('[data-season-pill]').forEach(b => {
+        const on = +b.dataset.seasonPill === sn;
+        b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on));
+      });
+      /* Preserve the episode area height while loading: collapsing it
+         shrinks the upward panel and slides the pill out from under the
+         pointer, which closed the panel mid-hover (caught in testing). */
+      if (epsBox.offsetHeight > 80) epsBox.style.minHeight = epsBox.offsetHeight + 'px';
+      epsBox.innerHTML = '<p class="season-note">Loading episodes…</p>';
+      const eps = await loadSeason(sn);
+      if (token !== paintToken || !wrap.isConnected) return;
+      epsBox.style.minHeight = '';
+      epsBox.innerHTML = eps.length ? eps.map(ep => {
+        const art = ep.still_path || m.backdrop_path || m.poster_path;
+        const active = sn === season && ep.episode_number === episode;
+        return `<button type="button" class="season-ep${active ? ' active' : ''}" data-ep-row="${ep.episode_number}" data-ep-season="${sn}" aria-current="${active}">
+          <span class="season-ep-art">${art ? `<img draggable="false" loading="lazy" decoding="async" src="${IMG}w300${art}" alt="">` : ''}<span class="season-ep-play">${playSvg}</span></span>
+          <span class="season-ep-meta"><span class="season-ep-title"><b>E${ep.episode_number}</b>${esc(ep.name || 'Episode ' + ep.episode_number)}</span>
+          <small>${[ep.runtime ? ep.runtime + ' min' : '', 'Season ' + sn, ep.air_date || ''].filter(Boolean).join(' · ')}</small></span>
+          <span class="season-ep-chev" aria-hidden="true">›</span></button>`;
+      }).join('') : '<p class="season-note">No episodes listed for this season yet.</p>';
+      epsBox.querySelectorAll('[data-ep-row]').forEach(row => row.onclick = () => {
+        season = +row.dataset.epSeason; episode = +row.dataset.epRow;
+        document.getElementById('season-btn-label').textContent = 'Season ' + season;
+        const label = document.getElementById('player-ep-label');
+        if (label) label.textContent = `S${season} · E${episode}`;
+        pinned = false; suppressed = true; closePanel(); btn.focus();
+        if (started) play(); else setHashSilently(`#/watch/tv/${id}/${season}/${episode}`, false);
+      });
+    };
+    const openPanel = () => {
+      clearTimeout(closeTimer); clearTimeout(hideTimer);
+      const wasHidden = panel.hidden;
+      if (wasHidden) { panel.hidden = false; previewSeason = season;
+        /* Smart direction: the Season button sits low on the Watch page,
+           so open upward when there is not enough room below — the panel
+           must never open below the fold where episodes are unreachable. */
+        const br = btn.getBoundingClientRect(), below = innerHeight - br.bottom;
+        const up = below < 460 && br.top > below;
+        panel.classList.toggle('up', up);
+        panel.style.maxHeight = Math.max(280, (up ? br.top : below) - 20) + 'px';
+        requestAnimationFrame(() => panel.classList.add('open')); }
+      else panel.classList.add('open');
+      btn.setAttribute('aria-expanded', 'true');
+      /* Paint only on actual open: repainting on every focusin/mouseenter
+         destroyed the episode row mid-click, so the click never landed. */
+      if (wasHidden || !epsBox.querySelector('[data-ep-row]')) paintSeason(previewSeason);
+    };
+    const closePanel = () => {
+      clearTimeout(closeTimer);
+      panel.classList.remove('open');
+      btn.setAttribute('aria-expanded', 'false');
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => { if (!panel.classList.contains('open')) panel.hidden = true; }, 190);
+    };
+    const scheduleClose = () => {
+      if (pinned) return;
+      clearTimeout(closeTimer);
+      closeTimer = setTimeout(() => {
+        if (!wrap.contains(document.activeElement) || document.activeElement === btn) closePanel();
+      }, 180);
+    };
+    wrap.addEventListener('mouseenter', () => { if (hoverCapable && !suppressed) openPanel(); });
+    wrap.addEventListener('mouseleave', () => { suppressed = false; scheduleClose(); });
+    wrap.addEventListener('focusin', () => { if (!suppressed) openPanel(); });
+    wrap.addEventListener('focusout', e => { if (!wrap.contains(e.relatedTarget)) { pinned = false; closePanel(); } });
+    btn.onclick = () => {
+      if (panel.hidden || !panel.classList.contains('open')) { pinned = true; suppressed = false; openPanel(); }
+      else if (pinned) { pinned = false; suppressed = true; closePanel(); }
+      else pinned = true;
+    };
+    wrap.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { pinned = false; suppressed = true; closePanel(); btn.focus(); }
+    });
+    document.addEventListener('click', e => {
+      if (!wrap.isConnected) return;
+      if (!wrap.contains(e.target) && !panel.hidden) { pinned = false; closePanel(); }
+    });
+    wrap.querySelectorAll('[data-season-pill]').forEach(pill => {
+      const sn = +pill.dataset.seasonPill;
+      pill.addEventListener('mouseenter', () => { if (hoverCapable && previewSeason !== sn) paintSeason(sn); });
+      pill.onclick = () => { pinned = true; paintSeason(sn); };
+    });
+    loadSeason(season); /* prefetch so the first hover is instant */
   }
   document.getElementById('player-gate').onclick = () => play();
   wireWatchParty({ type, id, title: titleOf(m),
