@@ -1271,7 +1271,8 @@ function wireWatchParty(ctx) {
   const pill = $('wp-pill'), panel = $('wp-panel'), count = $('wp-pill-count');
   if (!pill || !panel) return;
   const P = { client: null, channel: null, code: '', snap: null, host: false, busy: false,
-    timers: [], offset: 0, partyServer: 'beamcube', lastRoomPlaying: null, lastResync: 0, localTime: null, localPaused: null, localAt: 0, resyncPending: false, lastSync: 0, lastSeek: 0, lastCmd: 0, ignoreUntil: 0, pausedFixes: 0, pausedLoadT: null, pausedLoadAt: 0, msgKey: '', pending: [] };
+    timers: [], offset: 0, partyServer: 'beamcube', lastRoomPlaying: null, lastResync: 0, localTime: null, localPaused: null, localAt: 0, resyncPending: false, lastSync: 0, lastSeek: 0, lastCmd: 0, ignoreUntil: 0, pausedFixes: 0, pausedLoadT: null, pausedLoadAt: 0, msgKey: '', pending: [],
+    advanceAt: 0, prevTime: null, lastTarget: null, lastTargetAt: 0, memberKey: '' };
   const alive = () => document.body.contains(panel);
   const every = (ms, fn) => P.timers.push(setInterval(() => { if (!alive()) return cleanup(); fn(); }, ms));
   function cleanup() { P.timers.forEach(clearInterval); P.timers = [];
@@ -1342,6 +1343,7 @@ function wireWatchParty(ctx) {
        never at 0 waiting for a sync command that may never come — and
        paused when the host is paused, never autoplaying past them. */
     P.localTime = null; P.localAt = 0; P.lastSeek = 0; P.lastCmd = 0; P.lastResync = Date.now();
+    P.advanceAt = 0; P.prevTime = null; P.lastTarget = null; P.lastTargetAt = 0; P.memberKey = '';
     P.resyncPending = !P.host;
     P.localPaused = (!P.host && !snap.room.playing) ? true : null;
     P.ignoreUntil = P.host ? 0 : Date.now() + 2500; P.pausedFixes = 0;
@@ -1403,17 +1405,23 @@ function wireWatchParty(ctx) {
     P.snap = snap; P.host = snap.you === snap.room.host_id;
     const members = (snap.members || []).filter(m => m.online);
     count.hidden = false; count.textContent = members.length + ' watching';
+    /* Re-render members only when they actually change: rebuilding this
+       list (with avatar images) on every 1.5s poll wastes CPU/network
+       that the guest stream needs. */
+    const memberKey = members.map(m => (m.id || m.name) + (m.host ? ':h' : '')).join(',');
+    if (memberKey !== P.memberKey) { P.memberKey = memberKey;
     $('wp-members').innerHTML = members.map((m, i) => `<li class="wp-member">
       <span class="wp-avatar"><img src="${avatarFor(m)}" alt="" loading="lazy"></span>
       <span class="wp-member-text"><b>${esc(m.name || 'Guest')}${m.host ? ' <em class="wp-host">HOST</em>' : ''}</b>
       <small>${m.host ? 'Controls playback for everyone' : 'Watching with you'}</small></span>
-      <span class="wp-sync"><i></i>${m.host ? 'Live' : 'In sync'}</span></li>`).join('');
+      <span class="wp-sync"><i></i>${m.host ? 'Live' : 'In sync'}</span></li>`).join(''); }
     const msgs = snap.messages || [];
     P.pending = P.pending.filter(pm => !msgs.some(m => m.body === pm.body && (m.name || '') === pm.name));
     renderChat(msgs);
     if (!P.host) { const mk = [...msgs].reverse().find(m => String(m.body||'').startsWith(MARKER));
       if (mk) { const want = mk.body.includes('aurora') ? 'vidora' : 'beamcube';
         if (want !== P.partyServer) { P.partyServer = want; P.localTime = null; P.localAt = 0;
+          P.advanceAt = 0; P.prevTime = null; P.lastTarget = null;
           P.resyncPending = true; P.lastResync = Date.now(); P.ignoreUntil = Date.now() + 2500;
           P.localPaused = snap.room.playing ? null : true; P.pausedFixes = 0;
           P.pausedLoadT = snap.room.playing ? null : target(); P.pausedLoadAt = Date.now();
@@ -1429,12 +1437,28 @@ function wireWatchParty(ctx) {
     if (!P.snap || P.host) return;
     const now = Date.now(), t = target(), playing = !!P.snap.room.playing;
     const stateChanged = P.lastRoomPlaying !== null && P.lastRoomPlaying !== playing;
+    /* Buffering root cause (guest buffers a lot): a guest that buffers
+       falls behind, drift then triggered a full reload (Aurora) or a
+       seek (Halo), which throws away everything already buffered and
+       starts buffering again from zero — a permanent loop. A correction
+       must therefore NEVER fire while the guest is buffering (position
+       not advancing), and small drift is left alone: a few seconds
+       behind with a healthy buffer beats exact-but-rebuffering.
+       Only a real host seek (target jumps) corrects immediately. */
+    const smooth = P.advanceAt && now - P.advanceAt < 4000;
+    let hostSeeked = false;
+    if (P.lastTarget != null && P.lastTargetAt) {
+      const expected = P.lastTarget + (playing && P.lastRoomPlaying ? (now - P.lastTargetAt) / 1000 : 0);
+      hostSeeked = Math.abs(t - expected) > 8;
+    }
+    P.lastTarget = t; P.lastTargetAt = now;
     /* Reload guest embed at host moment with correct autoplay permission.
        Stale events from the replaced iframe are ignored briefly so they
        cannot trigger a second reload. Position is NOT preset: only a real
        player event may prove where the guest actually landed. */
     const reload = () => { P.lastResync = now; P.resyncPending = true;
-      P.localTime = null; P.localAt = 0; P.localPaused = playing ? null : true;
+      P.localTime = null; P.localAt = 0; P.advanceAt = 0; P.prevTime = null;
+      P.localPaused = playing ? null : true;
       P.pausedLoadT = playing ? null : t; P.pausedLoadAt = now;
       P.lastRoomPlaying = playing; P.ignoreUntil = now + 2500;
       ctx.usePartyServer(P.partyServer, t, playing); };
@@ -1469,9 +1493,14 @@ function wireWatchParty(ctx) {
         if (mismatch) { if (now - P.lastResync > 3000) reload(); }
         else P.lastRoomPlaying = playing;
         return; }
-      const drift = P.localPaused === false && fresh &&
-        P.localTime != null && Math.abs(P.localTime - t) > 3;
-      if (drift && !P.resyncPending && now - P.lastResync > 15000) reload();
+      /* Playing drift: reload ONLY when far behind/ahead (>12s), the
+         guest is playing smoothly right now (not buffering — reloading
+         a buffering guest discards its buffer and restarts the stall),
+         and at most once a minute. A host seek corrects at once. */
+      const drift = P.localPaused === false && fresh && smooth &&
+        P.localTime != null && Math.abs(P.localTime - t) > 12;
+      if (hostSeeked && !P.resyncPending && now - P.lastResync > 3000) reload();
+      else if (drift && !P.resyncPending && now - P.lastResync > 60000) reload();
       return; }
     /* Halo: documented commands. Host pause is enforced at once (seek to
        host moment + pause, no throttle inherited from earlier commands);
@@ -1482,13 +1511,21 @@ function wireWatchParty(ctx) {
       if (playing) { reload(); return; }
       cmd('seek', t); cmd('pause'); P.lastSeek = now; P.lastCmd = now; return; }
     if (!playing && P.localPaused === false) {
-      cmd('pause');
-      if (P.localTime == null || Math.abs(P.localTime - t) > 1) {
+      if (now - P.lastCmd > 3000) { cmd('pause'); P.lastCmd = now; }
+      if ((P.localTime == null || Math.abs(P.localTime - t) > 1) && now - P.lastSeek > 10000) {
         cmd('seek', t); P.lastSeek = now; }
-      P.lastCmd = now; return; }
-    if ((P.localTime == null || Math.abs(P.localTime - t) > 2.5) && now - P.lastSeek > 3000) {
-      cmd('seek', t); P.lastSeek = now; }
-    if (now - P.lastCmd > 3000 && (P.localPaused === null || P.localPaused === playing)) {
+      return; }
+    /* Playing: a seek discards the guest buffer, so never seek a
+       buffering guest (position not advancing) and never for small
+       drift — that was the buffering loop. Far drift (>6s) while
+       playing smoothly, at most every 20s; host seek at once.
+       Play/pause commands only on a real state mismatch, never
+       repeated at a guest already in the right state. */
+    const farDrift = P.localTime != null && Math.abs(P.localTime - t) > 6;
+    if (hostSeeked && now - P.lastSeek > 3000) { cmd('seek', t); P.lastSeek = now; }
+    else if (farDrift && smooth && now - P.lastSeek > 20000) { cmd('seek', t); P.lastSeek = now; }
+    const mismatch = playing ? P.localPaused !== false : P.localPaused !== true;
+    if (mismatch && now - P.lastCmd > 5000) {
       cmd(playing ? 'play' : 'pause'); P.lastCmd = now; }
   }
   function onPlayerEvent(e) {
@@ -1501,7 +1538,12 @@ function wireWatchParty(ctx) {
       event = e.data.data?.event; time = e.data.data?.currentTime;
       if (event === 'timeupdate') event = 'time'; }
     else return;
-    if (typeof time === 'number') { P.localTime = time; P.localAt = Date.now(); }
+    if (typeof time === 'number') { const evNow = Date.now();
+      /* Smooth-play proof: position actually advancing at ~1x. A frozen
+         position means buffering — follow() must not reload/seek then. */
+      if (P.prevTime != null && time > P.prevTime + 0.15 && time < P.prevTime + 5)
+        P.advanceAt = evNow;
+      P.prevTime = time; P.localTime = time; P.localAt = evNow; }
     if (event === 'play') P.localPaused = false;
     if (event === 'pause' || event === 'ended') P.localPaused = true;
     if (event === 'play' || event === 'pause' || event === 'time') P.resyncPending = false;
