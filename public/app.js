@@ -100,13 +100,13 @@ function markContinue(m) {
 const playSvg = '<svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg>';
 function landscapeCard(m) {
   const art = m.backdrop_path || m.poster_path;
-  return `<a class="card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="${esc(titleOf(m))}">
+  return `<a class="card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="${esc(titleOf(m))}" title="${esc(titleOf(m))}">
     <div class="card-art">${art ? `<img draggable="false" loading="lazy" decoding="async" width="500" height="472" src="${IMG}w500${art}" srcset="${IMG}w300${art} 300w, ${IMG}w500${art} 500w" sizes="(max-width:900px) 62vw, 272px" alt="">` : ''}</div>
     <div class="card-shade"><div class="card-title">${esc(titleOf(m))}</div>
     <div class="card-sub"><span class="card-play">${playSvg}</span><span>${yearOf(m)}</span>${rating(m)}</div></div></a>`;
 }
 function posterCard(m) {
-  return `<a class="poster-card" draggable="false" href="#/title/${typeOf(m)}/${m.id}">
+  return `<a class="poster-card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="${esc(titleOf(m))}" title="${esc(titleOf(m))}">
     <div class="art">${m.poster_path ? `<img draggable="false" loading="lazy" decoding="async" width="342" height="513" src="${IMG}w342${m.poster_path}" alt="">` : ''}</div>
     <div class="info"><div class="t">${esc(titleOf(m))}</div>
     <div class="s">${yearOf(m)}${ratingText(m)}</div></div></a>`;
@@ -186,7 +186,13 @@ function wireShelves(root = document) {
     targets.forEach(t => { if (reducedMotion()) { t.classList.add('in'); } else { t.classList.add('reveal'); io.observe(t); } });
   }
 }
-const skelCards = '<div class="skeleton skel-card"></div>'.repeat(6);
+const skelCards = `<div class="skel-card" aria-hidden="true"><div class="skeleton skel-card-art"></div>
+  <div class="skel-card-shade"><span class="skeleton skel-t"></span><span class="skeleton skel-t short"></span>
+  <span class="skel-card-sub"><span class="skeleton skel-dot"></span><span class="skeleton skel-s"></span></span></div></div>`.repeat(6);
+const skelPoster = `<div class="skel-poster" aria-hidden="true"><div class="skeleton skel-art"></div>
+  <div class="skel-info"><span class="skeleton skel-t"></span><span class="skeleton skel-t short"></span>
+  <span class="skeleton skel-s"></span></div></div>`;
+const skelPosters = n => skelPoster.repeat(n);
 const loading = `<section class="hero" aria-busy="true"><div class="hero-shade"></div><div class="hero-body">
   <span class="skeleton skel-pill"></span><span class="skeleton skel-title"></span>
   <span class="skeleton skel-line"></span><span class="skeleton skel-line short"></span>
@@ -279,7 +285,7 @@ async function viewHome() {
 async function gridPage({ heading, lede, fetcher, chips, minVotes = 0, headerHtml = '' }) {
   setTitle(heading);
   app.innerHTML = `<div class="page">${headerHtml || `<h1>${esc(heading)}</h1>`}<p class="lede">${esc(lede)}</p>
-    ${chips || ''}<div class="grid" id="grid">${'<div class="skeleton skel-poster"></div>'.repeat(12)}</div>
+    ${chips || ''}<div class="grid" id="grid">${skelPosters(12)}</div>
     <p class="notice" id="grid-error" hidden style="margin-top:18px"></p>
     <button class="btn btn-glass load-more" id="more" hidden>Load More</button></div>`;
   let page = 0, total = 1, busy = false, token = 0; const seenIds = new Set();
@@ -293,7 +299,7 @@ async function gridPage({ heading, lede, fetcher, chips, minVotes = 0, headerHtm
     if (!reset && page > 0) {  // reserve space so the button/footer don't jump
       skels = document.createElement('div');
       skels.style.display = 'contents';
-      skels.innerHTML = '<div class="skeleton skel-poster"></div>'.repeat(6);
+      skels.innerHTML = skelPosters(6);
       grid.appendChild(skels);
     }
     try {
@@ -319,7 +325,7 @@ async function gridPage({ heading, lede, fetcher, chips, minVotes = 0, headerHtm
   };
   more.onclick = () => load(false);
   await load(true);
-  return { reload: () => { page = 0; seenIds.clear(); grid.innerHTML = '<div class="skeleton skel-poster"></div>'.repeat(12); return load(true); } };
+  return { reload: () => { page = 0; seenIds.clear(); grid.innerHTML = skelPosters(12); return load(true); } };
 }
 const viewMovies = (kind = 'popular') => kind === 'top-rated'
   ? gridPage({ heading: 'Top Rated Movies', lede: 'The all-time greats, ranked by TMDB voters.', minVotes: 500,
@@ -383,7 +389,7 @@ async function viewSearch(q = '') {
     setHashSilently(query ? '#/search/' + encodeURIComponent(query) : '#/search', false);
     if (!query) {   // blank search shows trending, never an empty page
       status.textContent = 'Trending this week — or start typing to search.';
-      grid.innerHTML = '<div class="skeleton skel-poster"></div>'.repeat(12);
+      grid.innerHTML = skelPosters(12);
       const data = await tmdb('/trending/all/week');
       if (my !== token) return;
       grid.innerHTML = curate(data.results.filter(m => m.poster_path && m.media_type !== 'person'), 20).map(posterCard).join('');
