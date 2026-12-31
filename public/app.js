@@ -1107,8 +1107,9 @@ async function viewDetail(type, id, seasonParam) {
   wireShelves();
 }
 
-/* ---------- Watch servers 1-7 ---------- */
-const SERVERS=[['vidora','Server 1'],['vidy','Server 2'],['vidfast','Server 3'],['binge','Server 4'],['embedmaster','Server 5'],['videasy','Server 6'],['vidlink','Server 7']];
+/* ---------- Watch servers 1-3 ---------- */
+const SERVERS=[['vidora','Server 1'],['vidy','Server 2'],['binge','Server 3']];
+const validServer=id=>SERVERS.some(x=>x[0]===id)?id:'vidora';
 const serverName=id=>(SERVERS.find(x=>x[0]===id)||SERVERS[0])[1];
 async function viewWatch(type, id, season0, episode0) {
   app.innerHTML = loading;
@@ -1116,14 +1117,10 @@ async function viewWatch(type, id, season0, episode0) {
   setTitle('Watch ' + titleOf(m));
   markContinue({ ...m, media_type: type });
   const seasons = type === 'tv' ? (m.seasons || []).filter(s => s.season_number > 0) : [];
-  let season = Math.max(1, +season0 || 1), episode = Math.max(1, +episode0 || 1), server = store.get('lumora_watch_server', { id: 'vidora' }).id || 'vidora';
+  let season = Math.max(1, +season0 || 1), episode = Math.max(1, +episode0 || 1), server = validServer(store.get('lumora_watch_server', { id: 'vidora' }).id);
   const embedUrl = () => {
     const tv=type==='tv';
     if(server==='binge') return tv?`https://bingeapi.st/embed/tv/${id}/${season}/${episode}`:`https://bingeapi.st/embed/movie/${id}`;
-    if(server==='embedmaster') return tv?`https://embedmaster.link/tv/${id}/${season}/${episode}`:`https://embedmaster.link/movie/${id}`;
-    if(server==='videasy') return tv?`https://player.videasy.org/tv/${id}/${season}/${episode}`:`https://player.videasy.org/movie/${id}`;
-    if(server==='vidlink') return tv?`https://vidlink.pro/tv/${id}/${season}/${episode}`:`https://vidlink.pro/movie/${id}`;
-    if(server==='vidfast') return tv?`https://player.vidfast.vc/tv/${id}/${season}/${episode}`:`https://player.vidfast.vc/movie/${id}`;
     if(server==='vidy') return tv?`https://www.viduki.net/1/tv/${id}/${season}/${episode}`:`https://www.viduki.net/1/movie/${id}`;
     return tv?`https://vidora.ac/tv/${id}/${season}/${episode}`:`https://vidora.ac/movie/${id}`;
   };
@@ -1232,7 +1229,7 @@ function viewSettings() {
   const user = store.get('lumora_current_user', null);
   const profile = currentProfile();
   const pf = prefs();
-  const server = store.get('lumora_watch_server', { id: 'vidora' }).id || 'vidora';
+  const server = validServer(store.get('lumora_watch_server', { id: 'vidora' }).id);
   const myList = store.get('lumora_watchlist', []);
   const cont = store.get('lumora_continue_watching_v1', []);
   const lang = pf.language || 'en-US';
@@ -1426,7 +1423,7 @@ function paintSettings(view, section = '') {
   const user = store.get('lumora_current_user', null);
   const pf = prefs();
   const bright = document.documentElement.dataset.theme === 'bright';
-  const server = store.get('lumora_watch_server', { id: 'vidora' }).id || 'vidora';
+  const server = validServer(store.get('lumora_watch_server', { id: 'vidora' }).id);
   const myList = store.get('lumora_watchlist', []);
   const cont = store.get('lumora_continue_watching_v1', []);
   const lang = pf.language || 'en-US';
