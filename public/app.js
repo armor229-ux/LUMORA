@@ -1104,7 +1104,7 @@ async function viewWatch(type, id, season0, episode0) {
   const seasons = type === 'tv' ? (m.seasons || []).filter(s => s.season_number > 0) : [];
   let season = Math.max(1, +season0 || 1), episode = Math.max(1, +episode0 || 1), server = store.get('zeus_watch_server', { id: 'vidora' }).id || 'vidora';
   const embedUrl = () => server === 'vidy'
-    ? (type === 'tv' ? `https://www.vidy.st/tv/${id}/${season}/${episode}?autoplay=true&color=7C3AED&nextEpisode=true` : `https://www.vidy.st/movie/${id}?autoplay=true&color=7C3AED`)
+    ? (type === 'tv' ? `https://vidy.st/tv/${id}/${season}/${episode}` : `https://vidy.st/movie/${id}`)
     : (type === 'tv' ? `https://vidora.ac/tv/${id}/${season}/${episode}` : `https://vidora.ac/movie/${id}`);
   /* Layout exactly as approved mockup lumora-priority-watch.png:
      cinema-wide player, title/meta overlay top-left inside the player,
@@ -1113,7 +1113,7 @@ async function viewWatch(type, id, season0, episode0) {
   app.innerHTML = `<div class="player-wrap">
     <div class="player" id="player-box">
       ${m.backdrop_path ? `<img class="player-poster" src="${IMG}w1280${m.backdrop_path}" alt="">` : ''}
-      <iframe id="player-frame" title="Player" allowfullscreen allow="autoplay *; encrypted-media; fullscreen *; picture-in-picture" referrerpolicy="origin"></iframe>
+      <iframe id="player-frame" title="Player" frameborder="0" allowfullscreen allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="origin" loading="eager" importance="high" fetchpriority="high"></iframe>
       <div class="player-shade" aria-hidden="true"></div>
       <div class="player-overlay">
         <h1 class="player-title">${esc(titleOf(m))}</h1>
@@ -1173,6 +1173,8 @@ async function viewWatch(type, id, season0, episode0) {
         if (bufferNote) bufferNote.hidden = false;
       }
     }, 8000);
+    if (server === 'vidy') { frame.title = 'Vidy video player'; frame.setAttribute('allow', 'encrypted-media; autoplay *; fullscreen *'); }
+    else { frame.title = 'Video player'; frame.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture'); }
     frame.src = embedUrl();
     setHashSilently(type === 'tv' ? `#/watch/tv/${id}/${season}/${episode}` : `#/watch/movie/${id}`, false);
   };
