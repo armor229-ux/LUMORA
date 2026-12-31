@@ -367,8 +367,7 @@ function wireHero(heroes, eyebrow) {
 const studioPanel = () => `
     <section class="studio" aria-label="Studio Network">
       <div class="studio-copy"><div><div class="studio-eyebrow">✦ Lumora Original Network</div><h2>Studio <em>Network</em></h2><p>The world’s great studios — one luminous home for cinema.</p></div><span class="studio-badge">9 Studios</span></div>
-      <div class="studio-panel"><div class="studio-logos">${STUDIOS.map(s => `<button class="studio-tile${s.name==='Warner Bros.'?' hot':''}" data-studio="${s.kind}:${s.id}:${esc(s.name)}" data-name="${esc(s.name)}" title="${esc(s.name)}" aria-label="${esc(s.name)} — hover to preview" aria-haspopup="true" aria-expanded="false"><img draggable="false" loading="lazy" src="${s.name==='Warner Bros.'?'warner-bros.svg':`${IMG}original${s.logo}`}" alt="${esc(s.name)}"></button>`).join('')}</div>
-      <div class="studio-foot"><span>Hover a studio to preview its biggest titles</span><span>Nine studios · Endless stories</span></div></div>
+      <div class="studio-panel"><div class="studio-logos">${STUDIOS.map(s => `<button class="studio-tile" data-studio="${s.kind}:${s.id}:${esc(s.name)}" data-name="${esc(s.name)}" title="${esc(s.name)}" aria-label="${esc(s.name)} — hover to preview" aria-haspopup="true" aria-expanded="false"><img draggable="false" loading="lazy" src="${s.name==='Warner Bros.'?'warner-bros.svg':`${IMG}original${s.logo}`}" alt="${esc(s.name)}"></button>`).join('')}</div></div>
     </section>`;
 /* Studio hover peek (Mohamed chose A hover-only 2026-12-31): hover a tile
    ~300ms -> movies popup, no click/tap needed on desktop. Mobile tap opens
