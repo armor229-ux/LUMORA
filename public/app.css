@@ -2315,3 +2315,9 @@ body{background:radial-gradient(900px 520px at 15% -10%,rgba(124,58,237,.55),tra
 .top-meta{display:none}
 .top-art .card-play{width:54px;height:54px;opacity:1;background:rgba(255,255,255,.15);border:1.5px solid rgba(255,255,255,.8);backdrop-filter:blur(10px)}
 @media(max-width:760px){.top-card,.top-card:last-child{width:auto;max-width:none}.top-num{font-size:118px;margin-right:-11px}.top-art{width:138px}.top-art .card-play{width:44px;height:44px}}
+
+/* Player click-through fix: loader + faded poster must never block iframe
+   clicks (Beamcube play button was covered). Both are visual only. */
+.player-loading,.player-poster{pointer-events:none}
+.player-loading.done{visibility:hidden}
+.player-poster.gone{visibility:hidden}
