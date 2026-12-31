@@ -2657,3 +2657,14 @@ html[data-motion="reduced"] .season-panel{transition:none}
   .search-panel{min-height:251px}
   .search-trending{min-height:198px}
 }
+
+/* Audit fix 2026-12-31: at Mohamed's ~844px zoom (and 761-1100px)
+   the search placeholder clipped to "Searc" — the 92px pill left
+   only 45px for the input. Widening the pill would overflow the
+   navbar at 761-820px, so reclaim space inside the pill instead:
+   tighter padding/gap/icon gives the input ~54px, navbar width
+   and design unchanged. */
+@media (min-width:761px) and (max-width:1100px){
+  .search-pill{padding:0 9px;gap:5px}
+  .search-pill svg{width:13px;height:13px}
+}

@@ -596,7 +596,7 @@ async function viewHome() {
   const becauseRail = claim(curate((because.results || []).map(m => ({ ...m, media_type: cont0[0]?.media_type })), 20));
   const topRail = claim(curate(top.results, 5000, true, false, true));
   const gemsRail = claim(curate(gems.results, 800, true, false, true));
-  const heroes = curate(trending.results.filter(m => m.backdrop_path), 20).slice(0, 4);
+  const heroes = curate(trending.results.filter(m => m.backdrop_path), 20, true).slice(0, 4);
   /* Big-company order (Mohamed approved): personal first, then social
      proof, then worldwide-demand rails. Studio panel stays after hero. */
   app.innerHTML = `
@@ -656,7 +656,7 @@ async function viewAnime() {
     .filter(m => (m.genre_ids || []).includes(16) && (m.genre_ids || []).includes(10759)));
   const movieRail = claim(curate(movies.results, 100, false, true));
   const greatRail = claim(curate(greats.results, 500, false, true, true));
-  const heroes = curate(trending.results.filter(m => m.backdrop_path), 100, false, true).slice(0, 4);
+  const heroes = curate(trending.results.filter(m => m.backdrop_path), 100, true, true).slice(0, 4);
   app.innerHTML = `
     <section class="hero" id="hero"></section>
     ${contShown.length ? shelf('Continue Watching', 'Pick up where you left off', contShown) : ''}
@@ -724,7 +724,7 @@ async function viewKdrama() {
   const comedyRail = claim(curate(comedy.results, 50, true)
     .filter(m => (m.genre_ids || []).includes(35)));
   const greatRail = claim(curate(greats.results, 300, true, false, true));
-  const heroes = curate(trending.results.filter(m => m.backdrop_path), 100).slice(0, 4);
+  const heroes = curate(trending.results.filter(m => m.backdrop_path), 100, true).slice(0, 4);
   app.innerHTML = `
     <section class="hero" id="hero"></section>
     ${contShown.length ? shelf('Continue Watching', 'Pick up where you left off', contShown) : ''}
@@ -1091,7 +1091,7 @@ async function viewDetail(type, id, seasonParam) {
             <span class="ep-num">${ep.episode_number}</span>
             <span class="ep-still">${ep.still_path ? `<img draggable="false" loading="lazy" src="${IMG}w300${ep.still_path}" alt="">` : ''}<span class="card-play">${playSvg}</span></span>
             <span class="ep-meta"><strong>${esc(ep.name || 'Episode ' + ep.episode_number)}</strong>
-              <small>${[ep.air_date, ep.runtime ? ep.runtime + ' min' : '', ep.vote_average ? '★ ' + ep.vote_average.toFixed(1) : ''].filter(Boolean).join(' · ')}</small>
+              <small>${[ep.air_date ? new Date(ep.air_date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '', ep.runtime ? ep.runtime + ' min' : '', ep.vote_average ? '★ ' + ep.vote_average.toFixed(1) : ''].filter(Boolean).join(' · ')}</small>
               <span class="ep-overview">${esc(ep.overview || '')}</span></span>
           </a>`).join('') : '<p class="notice" style="padding:0 var(--pad)">No episodes listed for this season yet.</p>';
       } catch (e) {
@@ -1257,10 +1257,57 @@ async function viewWatch(type, id, season0, episode0) {
     frame.src = embedUrl(startAt, autoplay);
     setHashSilently(type === 'tv' ? `#/watch/tv/${id}/${season}/${episode}` : `#/watch/movie/${id}`, false);
   };
+  /* Audit fix: switching server restarted the title from 0. Track the
+     player's reported position (same provider events the party uses)
+     and hand it to the next server's start parameter, with seek
+     retries for Eclipse/Halo/Nova if their start is ignored. Nebula
+     documents no start parameter, so it keeps its own resume. In a
+     Watch Party the old behaviour is kept exactly — party sync owns
+     the moment there. Re-clicking the current server no longer
+     reloads/restarts playback. */
+  let switchPos = null, switchPaused = null, switchAt = 0, switchToken = 0;
+  const trackSwitchPos = e => {
+    if (!frame.isConnected) { window.removeEventListener('message', trackSwitchPos); return; }
+    let evServer, event, time;
+    if (e.origin === 'https://embed.beamcube.top' && e.data?.player === 'beamcube') {
+      evServer = 'beamcube'; ({ event, time } = e.data); }
+    else if (e.origin === 'https://bingeapi.st' && e.data?.source === 'bingeapi_player') {
+      evServer = 'binge'; event = e.data.event;
+      if (event === 'time' || event === 'seek') time = e.data.info; }
+    else if (e.origin === 'https://cinesrc.st' && String(e.data?.type || '').startsWith('cinesrc:')) {
+      evServer = 'cinesrc'; event = e.data.type.slice(8); time = e.data.currentTime; }
+    else if (e.origin === 'https://vidora.ac' && e.data?.type === 'PLAYER_EVENT') {
+      evServer = 'vidora'; event = e.data.data?.event; time = e.data.data?.currentTime; }
+    else return;
+    if (evServer !== server) return;
+    if (typeof time === 'number' && time >= 0) { switchPos = time; switchAt = Date.now(); }
+    if (event === 'play') switchPaused = false;
+    if (event === 'pause' || event === 'ended') switchPaused = true;
+  };
+  window.addEventListener('message', trackSwitchPos);
+  const seekAfterSwitch = (pos, token) => {
+    if (!['binge', 'beamcube', 'cinesrc'].includes(server)) return;
+    [1500, 3500, 6000, 9500].forEach(ms => setTimeout(() => {
+      if (token !== switchToken || !frame.isConnected) return;
+      if (switchPos != null && Math.abs(switchPos - pos) < 4 && Date.now() - switchAt < 3000) return;
+      try { const w = frame.contentWindow, t = Math.floor(pos);
+        if (server === 'binge') w.postMessage({ source: 'bingeapi_player_command', command: 'seek', value: t }, 'https://bingeapi.st');
+        else if (server === 'cinesrc') w.postMessage({ type: 'cinesrc:command', command: 'seek', args: [t] }, 'https://cinesrc.st');
+        else if (server === 'beamcube') w.postMessage({ player: 'beamcube', command: 'seek', time: t }, 'https://embed.beamcube.top');
+      } catch (err) {}
+    }, ms));
+  };
   document.querySelectorAll('[data-server]').forEach(b => b.onclick = () => {
-    server = b.dataset.server; store.set('lumora_watch_server', { id: server });
+    const next = b.dataset.server;
+    const inParty = document.getElementById('wp-room')?.hidden === false;
+    if (next === server && started && !inParty) return;
+    const pos = (!inParty && started && switchPos > 10 && Date.now() - switchAt < 20000) ? switchPos : null;
+    const wasPaused = switchPaused === true;
+    server = next; store.set('lumora_watch_server', { id: server });
     document.querySelectorAll('[data-server]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); const cur=document.getElementById('server-current'); if(cur) cur.textContent='Watch on '+serverName(server);
-    play(); document.dispatchEvent(new CustomEvent('lumora-server-change',{detail:server}));
+    if (pos != null && server !== 'vidy') { play(pos, !wasPaused); seekAfterSwitch(pos, ++switchToken); }
+    else { switchToken++; play(); }
+    document.dispatchEvent(new CustomEvent('lumora-server-change',{detail:server}));
   });
   /* Season hover panel (approved mockup 2026-12-31): hovering the Season
      button shows every season as pills with that season's episodes beneath
@@ -1316,6 +1363,7 @@ async function viewWatch(type, id, season0, episode0) {
         const label = document.getElementById('player-ep-label');
         if (label) label.textContent = `S${season} · E${episode}`;
         pinned = false; suppressed = true; closePanel(); btn.focus();
+        switchPos = null; switchToken++;
         if (started) play(); else setHashSilently(`#/watch/tv/${id}/${season}/${episode}`, false);
       });
     };
