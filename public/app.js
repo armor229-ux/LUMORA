@@ -9,7 +9,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const titleOf = m => m.title || m.name || 'Untitled';
 const yearOf = m => (m.release_date || m.first_air_date || '').slice(0, 4);
 const typeOf = m => m.media_type || (m.first_air_date ? 'tv' : 'movie');
-const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const prefs = () => { try { return JSON.parse(localStorage.getItem('lumora_prefs') || '{}'); } catch (e) { return {}; } };
+const setPref = (k, v) => { const p = prefs(); p[k] = v; try { localStorage.setItem('lumora_prefs', JSON.stringify(p)); } catch (e) {} };
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches || !!prefs().reduceMotion;
 /* Curation: real streaming rows never show unrated / obscure filler.
    Require a meaningful vote count + a real rating, rank by popularity. */
 const JUNK_GENRES = new Set([10762, 10763, 10764, 10766, 10767]); // Kids/News/Reality/Soap/Talk
@@ -55,6 +57,7 @@ const cache = new Map();
 async function tmdb(path, params = {}) {
   const url = new URL(API + path);
   url.searchParams.set('api_key', API_KEY);
+  if (!params.language) url.searchParams.set('language', prefs().language || 'en-US');
   for (const [k, v] of Object.entries(params)) if (v != null) url.searchParams.set(k, v);
   const key = url.toString();
   if (cache.has(key)) return cache.get(key);
@@ -267,7 +270,7 @@ async function viewHome() {
   };
   const go = n => { i = (n + heroes.length) % heroes.length; paint(); restart(); };
   let heroPaused = false;
-  const restart = () => { clearInterval(heroTimer); if (reducedMotion()) return;
+  const restart = () => { clearInterval(heroTimer); if (reducedMotion() || prefs().heroRotate === false) return;
     heroTimer = setInterval(() => {
     if (!heroPaused && !document.hidden && (location.hash === '#/' || location.hash === '')) go(i + 1);
   }, 6500); };
@@ -575,38 +578,117 @@ function viewSettings() {
   const bright = document.documentElement.dataset.theme === 'bright';
   const user = store.get('zeus_current_user', null);
   const profile = currentProfile();
-  app.innerHTML = `<div class="page"><h1>Settings</h1><p class="lede">Profiles, appearance and your account.</p>
-    <div class="panel" style="margin-bottom:26px"><h2>Who's Watching?</h2>
+  const pf = prefs();
+  const server = store.get('zeus_watch_server', { id: 'vidora' }).id || 'vidora';
+  const myList = store.get('streamverse_watchlist', []);
+  const cont = store.get('zeus_continue_watching_v1', []);
+  const lang = pf.language || 'en-US';
+  const sw = (id, on, label) => `<button class="switch" id="${id}" role="switch" aria-checked="${!!on}" aria-label="${label}"></button>`;
+  const savedRow = (m, kind) => `<div class="saved-row">
+      ${m.poster_path ? `<img loading="lazy" src="${IMG}w185${m.poster_path}" alt="">` : '<span class="saved-ph"></span>'}
+      <a href="#/title/${m.media_type || 'movie'}/${m.id}"><strong>${esc(m.title || 'Untitled')}</strong><small>${(m.release_date || m.first_air_date || '').slice(0, 4)}${m.vote_average > 0 ? ' · ★ ' + m.vote_average.toFixed(1) : ''}</small></a>
+      <button class="remove-btn" data-remove="${kind}:${m.id}" aria-label="Remove ${esc(m.title || '')}">✕</button></div>`;
+  app.innerHTML = `<div class="page settings-page"><h1>Settings</h1>
+    <p class="lede">Your profile, playback and library — saved on this device.</p>
+    <div class="settings-grid">
+    <section class="panel"><h2>Who's Watching?</h2>
       <div class="profiles">${[1,2,3,4,5,6,7,8].map(n => `
-        <button class="profile${profile.avatar === `avatars/avatar-${n}.svg` ? ' active' : ''}" data-avatar="${n}">
-          <img src="avatars/avatar-${n}.svg" alt="Profile ${n}"><span>Profile ${n}</span></button>`).join('')}
-      </div></div>
-    <div class="panel" style="margin-bottom:26px"><h2>Appearance</h2>
-      <div class="row"><div><strong>Light theme</strong><p>Off-white &amp; violet, easy in daylight.</p></div>
-        <button class="switch" id="theme-switch" role="switch" aria-checked="${bright}" aria-label="Light theme"></button></div>
-      <div class="row"><div><strong>Reduce motion</strong><p>Follows your system setting automatically.</p></div><span class="notice">System</span></div>
-    </div>
-    <div class="panel"><h2>Account</h2>
+        <button class="profile${profile.avatar === `avatars/avatar-${n}.svg` ? ' active' : ''}" data-avatar="${n}" aria-pressed="${profile.avatar === `avatars/avatar-${n}.svg`}">
+          <img src="avatars/avatar-${n}.svg" alt="Profile ${n}"><span>${profile.avatar === `avatars/avatar-${n}.svg` ? esc(profile.name) : 'Profile ' + n}</span></button>`).join('')}
+      </div>
+      <form class="form profile-name" id="profile-form">
+        <label>Profile name<input class="input" name="pname" maxlength="24" value="${esc(profile.name)}" autocomplete="nickname"></label>
+        <button class="btn btn-glass" type="submit">Save Name</button>
+      </form>
+    </section>
+    <section class="panel"><h2>Playback</h2>
+      <div class="row"><div><strong>Default server</strong><p>Used first when you press Watch. Switch anytime on the player.</p></div>
+        <div class="seg" role="group" aria-label="Default server">
+          ${['vidora', 'vidy'].map(x => `<button class="chip-btn${x === server ? ' active' : ''}" data-defserver="${x}" aria-pressed="${x === server}">${x === 'vidora' ? 'Vidora' : 'Vidy'}</button>`).join('')}
+        </div></div>
+      <div class="row"><div><strong>Subtitles</strong><p>Provided by the playback server — choose them in the player's own controls.</p></div><span class="notice">In player</span></div>
+      <div class="row"><div><strong>Catalogue language</strong><p>Titles &amp; descriptions from TMDB.</p></div>
+        <select class="input" id="lang-select" aria-label="Catalogue language">
+          ${[['en-US', 'English'], ['ar-SA', 'العربية'], ['fr-FR', 'Français']].map(([v, l]) => `<option value="${v}"${v === lang ? ' selected' : ''}>${l}</option>`).join('')}
+        </select></div>
+    </section>
+    <section class="panel"><h2>Appearance</h2>
+      <div class="row"><div><strong>Light theme</strong><p>Ivory editorial, easy in daylight.</p></div>${sw('theme-switch', bright, 'Light theme')}</div>
+      <div class="row"><div><strong>Reduce motion</strong><p>Calms hero rotation and animations.</p></div>${sw('motion-switch', pf.reduceMotion, 'Reduce motion')}</div>
+      <div class="row"><div><strong>Hero auto-rotate</strong><p>The featured presentation changes every few seconds.</p></div>${sw('hero-switch', pf.heroRotate !== false, 'Hero auto-rotate')}</div>
+    </section>
+    <section class="panel"><h2>My Library</h2>
+      <div class="row"><div><strong>My List</strong><p>${myList.length} saved title${myList.length === 1 ? '' : 's'}</p></div>
+        ${myList.length ? '<button class="text-btn" id="clear-list">Clear all</button>' : '<a class="see-all" href="#/">Browse</a>'}</div>
+      ${myList.slice(0, 6).map(m => savedRow(m, 'list')).join('')}
+      <div class="row"><div><strong>Continue Watching</strong><p>${cont.length} in progress</p></div>
+        ${cont.length ? '<button class="text-btn" id="clear-cont">Clear all</button>' : ''}</div>
+      ${cont.slice(0, 6).map(m => savedRow(m, 'cont')).join('')}
+    </section>
+    <section class="panel"><h2>Account</h2>
       ${user ? `<div class="row"><div><strong>${esc(user.email)}</strong><p>Signed in on this device.</p></div>
-        <button class="btn btn-glass" id="sign-out" style="color:var(--text);border-color:var(--line)">Sign Out</button></div>`
+        <button class="btn btn-glass" id="sign-out">Sign Out</button></div>`
       : `<form class="form" id="auth-form" style="margin-top:14px">
           <label>Email<input class="input" name="email" type="email" required autocomplete="email"></label>
           <label>Password<input class="input" name="password" type="password" required minlength="4" autocomplete="current-password"></label>
           <p class="error" id="auth-error" hidden></p>
-          <div style="display:flex;gap:12px"><button class="btn btn-primary" type="submit">Sign In</button>
-          <button class="btn btn-glass" type="button" id="sign-up" style="color:var(--text);border-color:var(--line)">Create Account</button></div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap"><button class="btn btn-primary" type="submit">Sign In</button>
+          <button class="btn btn-glass" type="button" id="sign-up">Create Account</button></div>
           <p class="notice">Local account on this device — same storage as before.</p></form>`}
-      <div class="row"><div><strong>My List</strong><p>${store.get('streamverse_watchlist', []).length} saved titles</p></div><a class="see-all" href="#/">View on Home</a></div>
+    </section>
+    <section class="panel"><h2>Data &amp; Privacy</h2>
+      <div class="row"><div><strong>Stored on this device</strong><p>Profile, list, history and preferences never leave your browser.</p></div></div>
+      <div class="row"><div><strong>Catalogue cache</strong><p>Fresh titles load faster from a short local cache.</p></div>
+        <button class="btn btn-glass" id="clear-cache">Clear Cache</button></div>
+      <div class="row"><div><strong>About Lumora</strong><p>Cinematic movies &amp; series. Artwork &amp; metadata by TMDB; Lumora hosts no videos.</p></div></div>
+    </section>
     </div></div>`;
   document.querySelectorAll('[data-avatar]').forEach(b => b.onclick = () => {
-    const p = { name: 'Profile ' + b.dataset.avatar, avatar: `avatars/avatar-${b.dataset.avatar}.svg` };
+    const keep = profile.name && !/^Profile \d+$/.test(profile.name);
+    const p = { name: keep ? profile.name : 'Profile ' + b.dataset.avatar, avatar: `avatars/avatar-${b.dataset.avatar}.svg` };
     store.set('lumora_profile', p);
     document.getElementById('nav-avatar').src = p.avatar;
     viewSettings();
   });
-  document.getElementById('theme-switch').onclick = e => {
-    const on = e.currentTarget.getAttribute('aria-checked') !== 'true';
-    setTheme(on ? 'bright' : 'dark'); viewSettings();
+  document.getElementById('profile-form').onsubmit = e => {
+    e.preventDefault();
+    const name = e.target.pname.value.trim();
+    if (!name) return;
+    store.set('lumora_profile', { ...currentProfile(), name });
+    viewSettings();
+  };
+  document.querySelectorAll('[data-defserver]').forEach(b => b.onclick = () => {
+    store.set('zeus_watch_server', { id: b.dataset.defserver }); viewSettings();
+  });
+  document.getElementById('lang-select').onchange = e => {
+    setPref('language', e.target.value);
+    cache.clear();
+    try { sessionStorage.removeItem('lumora_cache_v3'); } catch (err) {}
+    viewSettings();
+  };
+  const wireSwitch = (id, fn) => { const el = document.getElementById(id);
+    if (el) el.onclick = () => fn(el.getAttribute('aria-checked') !== 'true'); };
+  wireSwitch('theme-switch', on => { setTheme(on ? 'bright' : 'dark'); viewSettings(); });
+  wireSwitch('motion-switch', on => {
+    setPref('reduceMotion', on);
+    if (on) document.documentElement.dataset.motion = 'reduced'; else delete document.documentElement.dataset.motion;
+    viewSettings();
+  });
+  wireSwitch('hero-switch', on => { setPref('heroRotate', on); viewSettings(); });
+  document.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => {
+    const [kind, id] = b.dataset.remove.split(':');
+    const key = kind === 'list' ? 'streamverse_watchlist' : 'zeus_continue_watching_v1';
+    store.set(key, store.get(key, []).filter(m => String(m.id) !== id));
+    viewSettings();
+  });
+  const cl = document.getElementById('clear-list');
+  if (cl) cl.onclick = () => { store.set('streamverse_watchlist', []); viewSettings(); };
+  const cc = document.getElementById('clear-cont');
+  if (cc) cc.onclick = () => { store.set('zeus_continue_watching_v1', []); viewSettings(); };
+  document.getElementById('clear-cache').onclick = e => {
+    cache.clear();
+    try { sessionStorage.removeItem('lumora_cache_v3'); } catch (err) {}
+    e.currentTarget.textContent = 'Cleared ✓';
   };
   const hash = async (email, pw) => { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(email + ':' + pw));
       return Array.from(new Uint8Array(d)).map(b => b.toString(16).padStart(2, '0')).join(''); };
