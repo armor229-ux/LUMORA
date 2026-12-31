@@ -1116,7 +1116,7 @@ async function viewWatch(type, id, season0, episode0) {
   const seasons = type === 'tv' ? (m.seasons || []).filter(s => s.season_number > 0) : [];
   let season = Math.max(1, +season0 || 1), episode = Math.max(1, +episode0 || 1), server = store.get('lumora_watch_server', { id: 'vidora' }).id || 'vidora';
   const embedUrl = () => server === 'vidy'
-    ? (type === 'tv' ? `https://vidrock.net/tv/${id}/${season}/${episode}` : `https://vidrock.net/movie/${id}`)
+    ? (type === 'tv' ? `https://www.viduki.net/1/tv/${id}/${season}/${episode}` : `https://www.viduki.net/1/movie/${id}`)
     : (type === 'tv' ? `https://vidora.ac/tv/${id}/${season}/${episode}` : `https://vidora.ac/movie/${id}`);
   /* Layout exactly as approved mockup lumora-priority-watch.png:
      cinema-wide player, title/meta overlay top-left inside the player,
