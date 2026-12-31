@@ -52,7 +52,7 @@ const curate = (items, minVotes = 50, homeRail = false, allowAnimFamily = false,
 const keyOf = m => typeOf(m) + ':' + m.id;
 const railClaimer = (seed = []) => {
   const seen = new Set(seed.filter(Boolean).map(keyOf));
-  return (items, limit = 18) => {
+  return (items, limit = 14) => {
     const out = [];
     for (const m of items || []) {
       if (out.length >= limit) break;
@@ -361,14 +361,14 @@ async function viewHome() {
   const [trending, popular, series, top, anime, cartoon, family, newMovies, newSeries, kdrama, gems, because] = await Promise.all([
     tmdbPages('/trending/all/week', {}, 3),
     tmdbPages('/discover/movie', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'primary_release_date.gte': '2018-01-01', 'primary_release_date.lte': today, without_genres: '99' }),
-    tmdbPages('/discover/tv', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'first_air_date.gte': '2015-01-01', 'first_air_date.lte': today, without_genres: '10762,10763,10764,10766,10767' }),
-    tmdbPages('/discover/movie', { sort_by: 'vote_average.desc', 'vote_count.gte': 5000, 'primary_release_date.lte': today }),
-    tmdbPages('/discover/tv', { sort_by: 'popularity.desc', with_genres: 16, with_original_language: 'ja', 'vote_count.gte': 100 }),
-    tmdbPages('/discover/tv', { sort_by: 'popularity.desc', with_genres: 16, without_genres: '10762', with_original_language: 'en', 'vote_count.gte': 100 }),
-    tmdbPages('/discover/movie', { sort_by: 'popularity.desc', with_genres: '16,10751', 'vote_count.gte': 200 }),
+    tmdb('/discover/tv', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'first_air_date.gte': '2015-01-01', 'first_air_date.lte': today, without_genres: '10762,10763,10764,10766,10767' }),
+    tmdb('/discover/movie', { sort_by: 'vote_average.desc', 'vote_count.gte': 5000, 'primary_release_date.lte': today }),
+    tmdb('/discover/tv', { sort_by: 'popularity.desc', with_genres: 16, with_original_language: 'ja', 'vote_count.gte': 100 }),
+    tmdb('/discover/tv', { sort_by: 'popularity.desc', with_genres: 16, without_genres: '10762', with_original_language: 'en', 'vote_count.gte': 100 }),
+    tmdb('/discover/movie', { sort_by: 'popularity.desc', with_genres: '16,10751', 'vote_count.gte': 200 }),
     tmdb('/discover/movie', { sort_by: 'popularity.desc', 'primary_release_date.gte': weekAgo, 'primary_release_date.lte': today, 'vote_count.gte': 10 }),
     tmdb('/discover/tv', { sort_by: 'popularity.desc', 'air_date.gte': weekAgo, 'air_date.lte': today, 'vote_count.gte': 50, without_genres: '10762,10763,10764,10766,10767' }),
-    tmdbPages('/discover/tv', { sort_by: 'popularity.desc', with_original_language: 'ko', with_origin_country: 'KR', 'vote_count.gte': 100, without_genres: '10762,10763,10764,10766,10767' }),
+    tmdb('/discover/tv', { sort_by: 'popularity.desc', with_original_language: 'ko', with_origin_country: 'KR', 'vote_count.gte': 100, without_genres: '10762,10763,10764,10766,10767' }),
     tmdbPages('/discover/movie', { sort_by: 'vote_average.desc', 'vote_count.gte': 800, 'vote_average.gte': 7.8, 'primary_release_date.lte': today }),
     cont0.length ? tmdb(`/${cont0[0].media_type === 'tv' ? 'tv' : 'movie'}/${cont0[0].id}/recommendations`).catch(() => ({ results: [] })) : Promise.resolve({ results: [] })
   ]);
@@ -425,10 +425,10 @@ async function viewAnime() {
     tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 200, 'first_air_date.gte': '2008-01-01' }, 3),
     tmdbPages('/discover/tv', { sort_by: 'popularity.desc', with_genres: 16, without_genres: '10762', with_original_language: 'en', 'vote_count.gte': 100 }),
     tmdbPages('/discover/movie', { sort_by: 'popularity.desc', with_genres: '16,10751', 'vote_count.gte': 200 }),
-    tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', 'air_date.gte': weekAgo, 'air_date.lte': today, 'vote_count.gte': 20 }),
+    tmdb('/discover/tv', { ...base, sort_by: 'popularity.desc', 'air_date.gte': weekAgo, 'air_date.lte': today, 'vote_count.gte': 20 }),
     tmdbPages('/discover/tv', { sort_by: 'popularity.desc', with_genres: '16,10759', with_original_language: 'ja', 'vote_count.gte': 100 }),
-    tmdbPages('/discover/movie', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 100 }),
-    tmdbPages('/discover/tv', { ...base, sort_by: 'vote_average.desc', 'vote_count.gte': 500 })
+    tmdb('/discover/movie', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 100 }),
+    tmdb('/discover/tv', { ...base, sort_by: 'vote_average.desc', 'vote_count.gte': 500 })
   ]);
   const cont = store.get('zeus_continue_watching_v1', [])
     .filter(m => (m.genre_ids || []).includes(16) || m.original_language === 'ja');
@@ -494,10 +494,10 @@ async function viewKdrama() {
   const [trending, romance, newWeek, thriller, comedy, greats] = await Promise.all([
     tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 100 }, 3),
     tmdbPages('/discover/tv', romanceQ),
-    tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', 'air_date.gte': new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10), 'air_date.lte': today, 'vote_count.gte': 5 }),
+    tmdb('/discover/tv', { ...base, sort_by: 'popularity.desc', 'air_date.gte': new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10), 'air_date.lte': today, 'vote_count.gte': 5 }),
     tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', with_genres: '9648|80', 'vote_count.gte': 50 }),
     tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', with_genres: 35, 'vote_count.gte': 50 }),
-    tmdbPages('/discover/tv', { ...base, sort_by: 'vote_average.desc', 'vote_count.gte': 300 })
+    tmdb('/discover/tv', { ...base, sort_by: 'vote_average.desc', 'vote_count.gte': 300 })
   ]);
   const cont = store.get('zeus_continue_watching_v1', []).filter(m => m.original_language === 'ko');
   const contKeys = new Set(cont.map(keyOf));
