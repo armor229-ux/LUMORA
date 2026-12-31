@@ -2302,3 +2302,16 @@ body{background:radial-gradient(900px 520px at 15% -10%,rgba(124,58,237,.55),tra
 .top-art{width:158px}
 .top-meta{padding:8px 4px 0 78px}
 @media(max-width:760px){.top-card{width:218px;max-width:218px}.top-card:last-child{width:272px;max-width:272px}.top-num{font-size:118px;margin-right:-16px}.top-art{width:138px}.top-meta{padding-left:62px}}
+
+/* Top10 RESTORED to original V3 screenshot (lumora-better-v3-aurora-max.png)
+   Mohamed 2026-12-31: exact original, detail by detail.
+   Original mockup specs: .num 172px/.75/-15px, .art 186px 2/3 r15,
+   row gap 24, NO title/meta under Top10, frosted play 54px visible. */
+.top10 .shelf{align-items:flex-end;gap:24px;padding-bottom:8px}
+.top-card{width:auto;max-width:none;flex-wrap:nowrap;align-items:flex-end}
+.top-card:last-child{width:auto;max-width:none}
+.top-num{font-size:172px;line-height:.75;margin-right:-15px;filter:drop-shadow(0 10px 26px rgba(168,85,247,.45))}
+.top-art{width:186px;border-radius:15px}
+.top-meta{display:none}
+.top-art .card-play{width:54px;height:54px;opacity:1;background:rgba(255,255,255,.15);border:1.5px solid rgba(255,255,255,.8);backdrop-filter:blur(10px)}
+@media(max-width:760px){.top-card,.top-card:last-child{width:auto;max-width:none}.top-num{font-size:118px;margin-right:-11px}.top-art{width:138px}.top-art .card-play{width:44px;height:44px}}
