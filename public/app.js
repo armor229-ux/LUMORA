@@ -1107,7 +1107,9 @@ async function viewDetail(type, id, seasonParam) {
   wireShelves();
 }
 
-/* ---------- Watch (Server1 Vidora, Server2 Viduki, Server3 VidFast) ---------- */
+/* ---------- Watch servers 1-7 ---------- */
+const SERVERS=[['vidora','Server 1'],['vidy','Server 2'],['vidfast','Server 3'],['binge','Server 4'],['embedmaster','Server 5'],['videasy','Server 6'],['vidlink','Server 7']];
+const serverName=id=>(SERVERS.find(x=>x[0]===id)||SERVERS[0])[1];
 async function viewWatch(type, id, season0, episode0) {
   app.innerHTML = loading;
   const m = await tmdb(`/${type}/${id}`);
@@ -1115,11 +1117,16 @@ async function viewWatch(type, id, season0, episode0) {
   markContinue({ ...m, media_type: type });
   const seasons = type === 'tv' ? (m.seasons || []).filter(s => s.season_number > 0) : [];
   let season = Math.max(1, +season0 || 1), episode = Math.max(1, +episode0 || 1), server = store.get('lumora_watch_server', { id: 'vidora' }).id || 'vidora';
-  const embedUrl = () => server === 'vidfast'
-    ? (type === 'tv' ? `https://player.vidfast.vc/tv/${id}/${season}/${episode}` : `https://player.vidfast.vc/movie/${id}`)
-    : server === 'vidy'
-    ? (type === 'tv' ? `https://www.viduki.net/1/tv/${id}/${season}/${episode}` : `https://www.viduki.net/1/movie/${id}`)
-    : (type === 'tv' ? `https://vidora.ac/tv/${id}/${season}/${episode}` : `https://vidora.ac/movie/${id}`);
+  const embedUrl = () => {
+    const tv=type==='tv';
+    if(server==='binge') return tv?`https://bingeapi.st/embed/tv/${id}/${season}/${episode}`:`https://bingeapi.st/embed/movie/${id}`;
+    if(server==='embedmaster') return tv?`https://embedmaster.link/tv/${id}/${season}/${episode}`:`https://embedmaster.link/movie/${id}`;
+    if(server==='videasy') return tv?`https://player.videasy.org/tv/${id}/${season}/${episode}`:`https://player.videasy.org/movie/${id}`;
+    if(server==='vidlink') return tv?`https://vidlink.pro/tv/${id}/${season}/${episode}`:`https://vidlink.pro/movie/${id}`;
+    if(server==='vidfast') return tv?`https://player.vidfast.vc/tv/${id}/${season}/${episode}`:`https://player.vidfast.vc/movie/${id}`;
+    if(server==='vidy') return tv?`https://www.viduki.net/1/tv/${id}/${season}/${episode}`:`https://www.viduki.net/1/movie/${id}`;
+    return tv?`https://vidora.ac/tv/${id}/${season}/${episode}`:`https://vidora.ac/movie/${id}`;
+  };
   /* Layout exactly as approved mockup lumora-priority-watch.png:
      cinema-wide player, title/meta overlay top-left inside the player,
      CHOOSE SOURCE + Server 1/2 cards + hint chip below. Playback
@@ -1141,7 +1148,7 @@ async function viewWatch(type, id, season0, episode0) {
         <p id="player-loading-text">Loading player…</p></div>
     </div>
     <div class="server-row" role="group" aria-label="Server">
-      <span class="server-label">Choose<br>source</span>${['vidora', 'vidy', 'vidfast'].map(s => `<button class="server-btn${s === server ? ' active' : ''}" data-server="${s}" aria-pressed="${s === server}">${s === server ? '<span class="server-dot" aria-hidden="true"></span>' : ''}<span class="server-text"><b>${s === 'vidora' ? 'Server 1' : s === 'vidy' ? 'Server 2' : 'Server 3'}</b><small>${s === 'vidora' ? 'Recommended' : 'Backup'}</small></span>${s === 'vidora' ? '<span class="server-rec">Recommended</span>' : ''}</button>`).join('')}
+      <span class="server-label">Choose<br>source</span>${SERVERS.map(([s,label]) => `<button class="server-btn${s === server ? ' active' : ''}" data-server="${s}" aria-pressed="${s === server}">${s === server ? '<span class="server-dot" aria-hidden="true"></span>' : ''}<span class="server-text"><b>${label}</b><small>${s === 'vidora' ? 'Recommended' : 'Backup'}</small></span>${s === 'vidora' ? '<span class="server-rec">Recommended</span>' : ''}</button>`).join('')}
       <span class="server-hint">If one source fails, try the next — same ${type === 'tv' ? 'episode' : 'movie'}</span>
     </div>
     ${seasons.length ? `<label style="font-weight:700;display:block;margin-top:10px">Season
@@ -1170,7 +1177,7 @@ async function viewWatch(type, id, season0, episode0) {
     const label = document.getElementById('player-ep-label');
     if (label) label.textContent = `S${season} · E${episode}`;
     loadingBox.classList.remove('done');
-    loadingText.textContent = `Loading ${server === 'vidy' ? 'Server 2' : server === 'vidfast' ? 'Server 3' : 'Server 1'}${type === 'tv' ? ` — Season ${season}, Episode ${episode}` : ''}…`;
+    loadingText.textContent = `Loading ${serverName(server)}${type === 'tv' ? ` — Season ${season}, Episode ${episode}` : ''}…`;
     frame.classList.remove('ready');
     if (bufferNote) bufferNote.hidden = true;
     clearTimeout(loadTimer); clearTimeout(hintTimer);
@@ -1187,9 +1194,8 @@ async function viewWatch(type, id, season0, episode0) {
         if (bufferNote) bufferNote.hidden = false;
       }
     }, 8000);
-    if (server === 'vidy') { frame.title = 'Server 2 video player'; frame.setAttribute('allow', 'encrypted-media; autoplay *; fullscreen *'); }
-    else if (server === 'vidfast') { frame.title = 'Server 3 video player'; frame.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture'); }
-    else { frame.title = 'Video player'; frame.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture'); }
+    frame.title = serverName(server) + ' video player';
+    frame.setAttribute('allow', server === 'vidy' ? 'encrypted-media; autoplay *; fullscreen *' : 'autoplay; fullscreen; encrypted-media; picture-in-picture');
     frame.src = embedUrl();
     setHashSilently(type === 'tv' ? `#/watch/tv/${id}/${season}/${episode}` : `#/watch/movie/${id}`, false);
   };
@@ -1251,7 +1257,7 @@ function viewSettings() {
     <section class="panel"><h2>Playback</h2>
       <div class="row"><div><strong>Default server</strong><p>Used first when you press Watch. Switch anytime on the player.</p></div>
         <div class="seg" role="group" aria-label="Default server">
-          ${['vidora', 'vidy', 'vidfast'].map(x => `<button class="chip-btn${x === server ? ' active' : ''}" data-defserver="${x}" aria-pressed="${x === server}">${x === 'vidora' ? 'Server 1' : x === 'vidy' ? 'Server 2' : 'Server 3'}</button>`).join('')}
+          ${SERVERS.map(([x,label]) => `<button class="chip-btn${x === server ? ' active' : ''}" data-defserver="${x}" aria-pressed="${x === server}">${label}</button>`).join('')}
         </div></div>
       <div class="row"><div><strong>Subtitles</strong><p>Provided by the playback server — choose them in the player's own controls.</p></div><span class="notice">In player</span></div>
       <div class="row"><div><strong>Catalogue language</strong><p>Titles &amp; descriptions from TMDB.</p></div>
@@ -1444,7 +1450,7 @@ function paintSettings(view, section = '') {
     ${row('playback', '▶', 'Playback', 'Server, language, subtitles')}
     ${section === 'playback' ? `<div class="settings-sub">
       <div class="settings-line"><span><strong>Default server</strong><small>Used first when you press Watch.</small></span>
-        <span class="seg">${['vidora', 'vidy', 'vidfast'].map(x => `<button class="chip-btn${x === server ? ' active' : ''}" data-defserver="${x}" aria-pressed="${x === server}">${x === 'vidora' ? 'Server 1' : x === 'vidy' ? 'Server 2' : 'Server 3'}</button>`).join('')}</span></div>
+        <span class="seg">${SERVERS.map(([x,label]) => `<button class="chip-btn${x === server ? ' active' : ''}" data-defserver="${x}" aria-pressed="${x === server}">${label}</button>`).join('')}</span></div>
       <div class="settings-line"><span><strong>Catalogue language</strong><small>Titles &amp; descriptions from TMDB.</small></span>
         <select class="input" id="card-lang" aria-label="Catalogue language">${[['en-US', 'English'], ['ar-SA', 'العربية'], ['fr-FR', 'Français']].map(([v, l]) => `<option value="${v}"${v === lang ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
       <div class="settings-line"><span><strong>Subtitles</strong><small>Choose them in the player's own controls.</small></span><span class="notice">In player</span></div></div>` : ''}
