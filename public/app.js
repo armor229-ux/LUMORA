@@ -1145,6 +1145,27 @@ async function viewWatch(type, id, season0, episode0) {
       </button>
       <div class="player-loading done" id="player-loading"><span class="spinner" aria-hidden="true"></span>
         <p id="player-loading-text">Loading player…</p></div>
+      <button class="wp-pill" id="wp-pill" aria-expanded="false"><span class="wp-pill-dot" aria-hidden="true"></span>Watch Party<span class="wp-pill-count" id="wp-pill-count" hidden></span></button>
+      <section class="wp-panel" id="wp-panel" aria-label="Watch Party" hidden>
+        <div class="wp-head"><div><h2>Watch Party</h2><p>Everyone watches the same moment, together.</p></div>
+          <button class="wp-close" id="wp-close" aria-label="Close Watch Party">✕</button></div>
+        <div id="wp-entry">
+          <button class="wp-create" id="wp-create">Create room</button>
+          <div class="wp-or"><span></span>or join with a code<span></span></div>
+          <div class="wp-join-row"><input class="wp-input" id="wp-code" placeholder="Paste invite code or link" autocomplete="off">
+            <button class="wp-join" id="wp-join">Join</button></div>
+          <p class="wp-error" id="wp-error" role="alert"></p>
+        </div>
+        <div id="wp-room" hidden>
+          <div class="wp-invite"><div><small>Invite code</small><b id="wp-room-code"></b></div>
+            <button class="wp-copy" id="wp-copy">Copy link</button></div>
+          <ul class="wp-members" id="wp-members"></ul>
+          <div class="wp-chat" id="wp-chat" aria-live="polite"></div>
+          <form class="wp-send-row" id="wp-send-form"><input class="wp-input" id="wp-chat-input" placeholder="Message the room…" maxlength="500" autocomplete="off">
+            <button class="wp-send" aria-label="Send message">↑</button></form>
+          <button class="wp-leave" id="wp-leave">Leave room</button>
+        </div>
+      </section>
     </div>
     <div class="server-panel" role="group" aria-label="Server">
       <div class="server-head"><span class="server-label">Server</span><span class="server-current" id="server-current">Watch on ${serverName(server)}</span><span class="server-hint">If one fails, try the next</span></div>
@@ -1215,6 +1236,189 @@ async function viewWatch(type, id, season0, episode0) {
     paintEpisodes();
   }
   document.getElementById('player-gate').onclick = () => play();
+  wireWatchParty({ type, id, title: titleOf(m),
+    getSeasonEpisode: () => ({ season, episode }),
+    useHalo: () => { if (server !== 'beamcube') { server = 'beamcube';
+      document.querySelectorAll('[data-server]').forEach(x => { const on = x.dataset.server === server;
+        x.classList.toggle('active', on); x.setAttribute('aria-pressed', String(on)); });
+      const cur = document.getElementById('server-current'); if (cur) cur.textContent = 'Watch on Halo'; }
+      if (!started) play(); else if (frame.src.indexOf('beamcube') < 0) play(); },
+    frame });
+}
+
+/* ---------- Watch Party (in-player, mockup v2) ----------
+   Rooms/chat/sync state: existing Supabase party service (publishable key).
+   Party playback runs on Halo — its documented postMessage commands
+   (play/pause/seek) give true host sync. The backend provider value is
+   transport only; every Lumora guest loads Halo. */
+const WP_URL = 'https://gqjgmniwvqcpsurzmbet.supabase.co';
+const WP_KEY = 'sb_publishable_74MGBFkvRcyd_uoJ1DLSnQ_yj4ap7mg';
+function wireWatchParty(ctx) {
+  const $ = x => document.getElementById(x);
+  const pill = $('wp-pill'), panel = $('wp-panel'), count = $('wp-pill-count');
+  if (!pill || !panel) return;
+  const P = { client: null, channel: null, code: '', snap: null, host: false, busy: false,
+    timers: [], offset: 0, localTime: null, localPaused: null, lastSync: 0, lastSeek: 0, lastCmd: 0, msgKey: '' };
+  const alive = () => document.body.contains(panel);
+  const every = (ms, fn) => P.timers.push(setInterval(() => { if (!alive()) return cleanup(); fn(); }, ms));
+  function cleanup() { P.timers.forEach(clearInterval); P.timers = [];
+    if (P.client && P.channel) P.client.removeChannel(P.channel); P.channel = null;
+    window.removeEventListener('message', onPlayerEvent); }
+  const setOpen = open => { panel.hidden = !open; pill.setAttribute('aria-expanded', String(open));
+    if (open) requestAnimationFrame(() => panel.classList.add('open')); else panel.classList.remove('open'); };
+  pill.onclick = () => setOpen(panel.hidden);
+  $('wp-close').onclick = () => setOpen(false);
+  const showError = t => { $('wp-error').textContent = t || ''; };
+  const myName = () => displayName(currentProfile().name, 'Guest').slice(0, 32);
+  const normCode = v => { const c = String(v || '').trim().replace(/[\s-]/g, '').toUpperCase();
+    if (/^[0-9A-F]{20}$/.test(c)) return c;
+    try { const u = new URL(String(v).trim(), location.href);
+      return normCode(u.searchParams.get('party') || new URLSearchParams(u.hash.slice(1)).get('party') || ''); }
+    catch (e) { return ''; } };
+  let sdkP;
+  const loadSdk = () => window.supabase ? Promise.resolve() : (sdkP ||= new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = 'vendor/supabase-2.119.2.js';
+    s.onload = res; s.onerror = () => rej(new Error('Party client unavailable')); document.head.appendChild(s); }));
+  async function client() {
+    if (P.client) return P.client;
+    await loadSdk();
+    const c = window.supabase.createClient(WP_URL, WP_KEY, { auth: { storage: sessionStorage,
+      storageKey: 'lumora_party_auth_v1', persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
+    let r = await c.auth.getSession();
+    if (!r.data.session) { r = await c.auth.signInAnonymously(); if (r.error) throw r.error; }
+    await c.realtime.setAuth(r.data.session.access_token);
+    return (P.client = c);
+  }
+  const rpc = async (name, params) => { const r = await (await client()).rpc(name, params);
+    if (r.error) throw r.error; return r.data; };
+  async function begin(action, code) {
+    if (P.busy || P.code) return;
+    P.busy = true; showError('');
+    $('wp-create').textContent = 'Connecting…';
+    try {
+      const se = ctx.getSeasonEpisode();
+      const snap = action === 'create'
+        ? await rpc('zeus_party_create', { p_name: myName(), p_provider: 'bingeapi', p_media_type: ctx.type,
+            p_tmdb_id: ctx.id, p_season: se.season, p_episode: se.episode, p_title: ctx.title })
+        : await rpc('zeus_party_join', { p_code: code, p_name: myName() });
+      if (!snap || !snap.room) throw new Error('Party response was incomplete.');
+      const room = snap.room;
+      if (String(room.tmdb_id) !== String(ctx.id) || room.media_type !== ctx.type) {
+        location.href = `${location.pathname}?party=${room.code}#/watch/${room.media_type}/${room.tmdb_id}` +
+          (room.media_type === 'tv' ? `/${room.season}/${room.episode}` : ''); return; }
+      enter(snap);
+    } catch (e) { showError(/fetch|network/i.test(e.message || '') ? 'Could not reach the party service.' :
+      String(e.message || 'Something went wrong.').slice(0, 160)); }
+    finally { P.busy = false; $('wp-create').textContent = 'Create room'; }
+  }
+  function enter(snap) {
+    P.code = snap.room.code;
+    $('wp-entry').hidden = true; $('wp-room').hidden = false;
+    $('wp-room-code').textContent = P.code.match(/.{1,4}/g).join('-');
+    ctx.useHalo();
+    markPartySync(true);
+    apply(snap);
+    subscribe();
+    every(2500, refresh);
+    every(18000, () => rpc('zeus_party_heartbeat', { p_code: P.code }).catch(() => {}));
+    setOpen(true);
+  }
+  function markPartySync(on) {
+    const btn = document.querySelector('[data-server="beamcube"] small');
+    if (btn) btn.innerHTML = on ? '<span class="server-state-dot" aria-hidden="true"></span>Party sync'
+      : '<span class="server-state-dot" aria-hidden="true"></span>Ready';
+  }
+  async function subscribe() {
+    const c = await client(); if (!alive() || !P.code) return;
+    P.channel = c.channel('zeus-party:' + P.code, { config: { private: true } })
+      .on('broadcast', { event: 'changed' }, () => refresh()).subscribe();
+  }
+  let refreshing = false;
+  async function refresh() {
+    if (!P.code || refreshing) return; refreshing = true;
+    const t0 = Date.now();
+    try { const snap = await rpc('zeus_party_snapshot', { p_code: P.code });
+      const sn = Date.parse(snap.server_now);
+      if (Number.isFinite(sn)) P.offset = sn - (t0 + Date.now()) / 2;
+      apply(snap);
+    } catch (e) { /* polling retries */ } finally { refreshing = false; }
+  }
+  const GRADS = ['linear-gradient(135deg,#fb923c,#ec4899)', 'linear-gradient(135deg,#38bdf8,#2563eb)',
+    'linear-gradient(135deg,#34d399,#059669)', 'linear-gradient(135deg,#a78bfa,#7c3aed)',
+    'linear-gradient(135deg,#fbbf24,#f97316)'];
+  const personSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="#fff"/><path d="M4 21c1.6-4 4.8-6 8-6s6.4 2 8 6" fill="#fff"/></svg>';
+  function apply(snap) {
+    if (!snap || !snap.room || snap.room.code !== P.code) return;
+    if (snap.room.ended) return finish('This party has ended.');
+    P.snap = snap; P.host = snap.you === snap.room.host_id;
+    const members = (snap.members || []).filter(m => m.online);
+    count.hidden = false; count.textContent = members.length + ' watching';
+    $('wp-members').innerHTML = members.map((m, i) => `<li class="wp-member">
+      <span class="wp-avatar" style="background:${GRADS[i % GRADS.length]}">${personSvg}</span>
+      <span class="wp-member-text"><b>${esc(m.name || 'Guest')}${m.host ? ' <em class="wp-host">HOST</em>' : ''}</b>
+      <small>${m.host ? 'Controls playback for everyone' : 'Watching with you'}</small></span>
+      <span class="wp-sync"><i></i>${m.host ? 'Live' : 'In sync'}</span></li>`).join('');
+    const msgs = snap.messages || [], key = msgs.map(m => m.id).join(',');
+    if (key !== P.msgKey) { P.msgKey = key;
+      const box = $('wp-chat');
+      box.innerHTML = msgs.length ? msgs.map(m =>
+        `<p><b>${esc(m.name || 'Guest')}</b> ${esc(m.body || '')}</p>`).join('')
+        : '<p class="wp-chat-empty">Say hello to your party.</p>';
+      box.scrollTop = box.scrollHeight; }
+    if (!P.host) follow();
+  }
+  const target = () => { const r = P.snap.room; let t = Number(r.position_seconds) || 0;
+    if (r.playing) { const u = Date.parse(r.state_updated_at);
+      if (Number.isFinite(u)) t += Math.max(0, (Date.now() + P.offset - u) / 1000); } return t; };
+  const cmd = (command, time) => { try { ctx.frame.contentWindow.postMessage(
+    { player: 'beamcube', command, ...(time != null ? { time } : {}) }, 'https://embed.beamcube.top'); } catch (e) {} };
+  function follow() {
+    if (!P.snap || P.host) return;
+    const now = Date.now(), t = target();
+    if (P.localTime != null && Math.abs(P.localTime - t) > 2.5 && now - P.lastSeek > 3000) {
+      cmd('seek', t); P.lastSeek = now; }
+    if (now - P.lastCmd > 3000 && P.localPaused !== null && P.localPaused === P.snap.room.playing) {
+      cmd(P.snap.room.playing ? 'play' : 'pause'); P.lastCmd = now; }
+  }
+  function onPlayerEvent(e) {
+    if (e.origin !== 'https://embed.beamcube.top' || !e.data || e.data.player !== 'beamcube') return;
+    const { event, time } = e.data;
+    if (typeof time === 'number') P.localTime = time;
+    if (event === 'play') P.localPaused = false;
+    if (event === 'pause' || event === 'ended') P.localPaused = true;
+    if (!P.code || !P.host || typeof time !== 'number') return;
+    const now = Date.now();
+    const action = event === 'play' ? 'play' : event === 'pause' ? 'pause' : event === 'seeked' ? 'seek'
+      : event === 'time' && now - P.lastSync > 8000 ? (P.localPaused ? 'sync_pause' : 'sync_play') : '';
+    if (!action) return;
+    P.lastSync = now;
+    rpc('zeus_party_playback', { p_code: P.code, p_action: action, p_time: time }).catch(() => {});
+  }
+  window.addEventListener('message', onPlayerEvent);
+  $('wp-create').onclick = () => begin('create');
+  $('wp-join').onclick = () => { const code = normCode($('wp-code').value);
+    if (!code) return showError('Enter a valid invite code or link.'); begin('join', code); };
+  $('wp-copy').onclick = async () => {
+    const link = `${location.origin}${location.pathname}?party=${P.code}#/watch/${ctx.type}/${ctx.id}` +
+      (ctx.type === 'tv' ? `/${ctx.getSeasonEpisode().season}/${ctx.getSeasonEpisode().episode}` : '');
+    try { await navigator.clipboard.writeText(link); } catch (e) {}
+    $('wp-copy').textContent = 'Copied ✓';
+    setTimeout(() => { $('wp-copy').textContent = 'Copy link'; }, 1800); };
+  $('wp-send-form').onsubmit = async e => { e.preventDefault();
+    const input = $('wp-chat-input'), body = input.value.trim();
+    if (!body || !P.code) return;
+    try { await rpc('zeus_party_chat', { p_code: P.code, p_body: body }); input.value = ''; refresh(); }
+    catch (err) { showError('Message could not be sent.'); } };
+  $('wp-leave').onclick = async () => {
+    try { await rpc(P.host ? 'zeus_party_end' : 'zeus_party_leave', { p_code: P.code }); } catch (e) {}
+    finish(''); };
+  function finish(msg) {
+    cleanup(); P.code = ''; P.snap = null;
+    $('wp-room').hidden = true; $('wp-entry').hidden = false;
+    count.hidden = true; markPartySync(false); showError(msg); setOpen(!!msg);
+  }
+  const invite = normCode(new URLSearchParams(location.search).get('party') || '');
+  if (invite) { $('wp-code').value = invite; setOpen(true); begin('join', invite); }
 }
 
 /* ---------- Settings / profiles / account ---------- */
