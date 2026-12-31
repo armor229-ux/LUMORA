@@ -1202,7 +1202,7 @@ async function viewWatch(type, id, season0, episode0) {
     </div>
     ${seasons.length ? `<div class="season-hover" id="season-hover">
       <button class="season-hover-btn" id="season-btn" type="button" aria-haspopup="true" aria-expanded="false">
-        <span id="season-btn-label">Season ${season}</span><span class="season-chev" aria-hidden="true">⌄</span></button>
+        <span id="season-btn-label">Season ${season}</span></button>
       <section class="season-panel" id="season-panel" aria-label="Seasons and episodes" hidden>
         <div class="season-pills" id="season-pills">${seasons.map(s => `<button type="button" class="season-pill${s.season_number === season ? ' active' : ''}" data-season-pill="${s.season_number}" aria-pressed="${s.season_number === season}">Season ${s.season_number}</button>`).join('')}</div>
         <div class="season-eps" id="season-eps"><p class="season-note">Loading episodes…</p></div>

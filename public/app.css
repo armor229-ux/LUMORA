@@ -2536,8 +2536,6 @@ html[data-motion="reduced"] .profile-menu{transition:none}
   box-shadow:0 12px 32px rgba(124,58,237,.5);
   transition:transform .18s cubic-bezier(.22,1,.36,1),box-shadow .18s ease}
 .season-hover-btn:hover{transform:translateY(-1px);box-shadow:0 16px 40px rgba(168,85,247,.6)}
-.season-chev{font-size:19px;line-height:1;transition:transform .18s ease}
-.season-hover-btn[aria-expanded="true"] .season-chev{transform:rotate(180deg)}
 .season-panel{position:absolute;left:0;top:calc(100% + 12px);width:min(760px,calc(100vw - 40px));
   padding:18px;border-radius:24px;color:#fff;
   background:linear-gradient(155deg,rgba(43,18,92,.94),rgba(18,6,42,.96));
