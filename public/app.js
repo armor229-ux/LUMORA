@@ -1128,7 +1128,8 @@ async function viewWatch(type, id, season0, episode0) {
     if(server==='binge') return tv?`https://bingeapi.st/embed/tv/${id}/${season}/${episode}`:`https://bingeapi.st/embed/movie/${id}`;
     if(server==='vidy') return tv?`https://www.viduki.net/1/tv/${id}/${season}/${episode}`:`https://www.viduki.net/1/movie/${id}`;
     const base=tv?`https://vidora.ac/tv/${id}/${season}/${episode}`:`https://vidora.ac/movie/${id}`;
-    return startAt!=null?`${base}?startAt=${Math.max(0,Math.floor(startAt))}&autoplay=${autoplay?'true':'false'}`:base;
+    if (startAt==null && autoplay!==false) return base;
+    return `${base}?autoplay=${autoplay?'true':'false'}${startAt!=null?`&startAt=${Math.max(0,Math.floor(startAt))}`:''}`;
   };
   /* Layout exactly as approved mockup lumora-priority-watch.png:
      cinema-wide player, title/meta overlay top-left inside the player,
@@ -1220,7 +1221,12 @@ async function viewWatch(type, id, season0, episode0) {
       }
     }, 8000);
     frame.title = serverName(server) + ' video player';
-    frame.setAttribute('allow', server === 'vidy' ? 'encrypted-media; autoplay *; fullscreen *' : 'autoplay; fullscreen; encrypted-media; picture-in-picture');
+    /* Root paused-guest fix: a paused party guest gets NO autoplay
+       permission, so the browser itself blocks the embed from starting —
+       provider autoplay params alone were being ignored/resumed past.
+       Manual play inside the player still works (user gesture). */
+    frame.setAttribute('allow', autoplay === false ? 'fullscreen; encrypted-media; picture-in-picture'
+      : server === 'vidy' ? 'encrypted-media; autoplay *; fullscreen *' : 'autoplay; fullscreen; encrypted-media; picture-in-picture');
     frame.src = embedUrl(startAt, autoplay);
     setHashSilently(type === 'tv' ? `#/watch/tv/${id}/${season}/${episode}` : `#/watch/movie/${id}`, false);
   };
@@ -1265,7 +1271,7 @@ function wireWatchParty(ctx) {
   const pill = $('wp-pill'), panel = $('wp-panel'), count = $('wp-pill-count');
   if (!pill || !panel) return;
   const P = { client: null, channel: null, code: '', snap: null, host: false, busy: false,
-    timers: [], offset: 0, partyServer: 'beamcube', lastRoomPlaying: null, lastResync: 0, localTime: null, localPaused: null, localAt: 0, resyncPending: false, lastSync: 0, lastSeek: 0, lastCmd: 0, msgKey: '', pending: [] };
+    timers: [], offset: 0, partyServer: 'beamcube', lastRoomPlaying: null, lastResync: 0, localTime: null, localPaused: null, localAt: 0, resyncPending: false, lastSync: 0, lastSeek: 0, lastCmd: 0, ignoreUntil: 0, pausedFixes: 0, msgKey: '', pending: [] };
   const alive = () => document.body.contains(panel);
   const every = (ms, fn) => P.timers.push(setInterval(() => { if (!alive()) return cleanup(); fn(); }, ms));
   function cleanup() { P.timers.forEach(clearInterval); P.timers = [];
@@ -1338,6 +1344,7 @@ function wireWatchParty(ctx) {
     P.localTime = null; P.localAt = 0; P.lastSeek = 0; P.lastCmd = 0; P.lastResync = Date.now();
     P.resyncPending = !P.host;
     P.localPaused = (!P.host && !snap.room.playing) ? true : null;
+    P.ignoreUntil = P.host ? 0 : Date.now() + 2500; P.pausedFixes = 0;
     P.lastRoomPlaying = snap.room.playing;
     ctx.usePartyServer(P.partyServer, P.host ? undefined : target(), !!snap.room.playing);
     markPartySync(true);
@@ -1403,7 +1410,7 @@ function wireWatchParty(ctx) {
     if (!P.host) { const mk = [...msgs].reverse().find(m => String(m.body||'').startsWith(MARKER));
       if (mk) { const want = mk.body.includes('aurora') ? 'vidora' : 'beamcube';
         if (want !== P.partyServer) { P.partyServer = want; P.localTime = null; P.localAt = 0;
-          P.resyncPending = true; P.lastResync = Date.now();
+          P.resyncPending = true; P.lastResync = Date.now(); P.ignoreUntil = Date.now() + 2500;
           P.localPaused = snap.room.playing ? null : true;
           ctx.usePartyServer(want, target(), !!snap.room.playing); } }
       follow(); }
@@ -1415,40 +1422,58 @@ function wireWatchParty(ctx) {
     { player: 'beamcube', command, ...(time != null ? { time } : {}) }, 'https://embed.beamcube.top'); } catch (e) {} };
   function follow() {
     if (!P.snap || P.host) return;
-    const now = Date.now(), t = target();
+    const now = Date.now(), t = target(), playing = !!P.snap.room.playing;
+    const stateChanged = P.lastRoomPlaying !== null && P.lastRoomPlaying !== playing;
+    /* Reload guest embed at host moment with correct autoplay permission.
+       Stale events from the replaced iframe are ignored briefly so they
+       cannot trigger a second reload. Position is NOT preset: only a real
+       player event may prove where the guest actually landed. */
+    const reload = () => { P.lastResync = now; P.resyncPending = true;
+      P.localTime = null; P.localAt = 0; P.localPaused = playing ? null : true;
+      P.lastRoomPlaying = playing; P.ignoreUntil = now + 2500;
+      ctx.usePartyServer(P.partyServer, t, playing); };
     if (P.partyServer === 'vidora') {
-      /* Aurora has no commands in, so a reload is the only resync — keep it
-         rare and never periodic. Reload ONLY when (a) the host just
-         played/paused and the guest is in the opposite state, or (b) both
-         are playing, the guest's position is fresh (timeupdate <6s ago,
-         so not buffering/ad/poster), and drift is big. A guest who paused
-         manually, is buffering, or just resynced is never reload-looped. */
-      const playing = !!P.snap.room.playing;
-      const stateChanged = P.lastRoomPlaying !== null && P.lastRoomPlaying !== playing;
+      /* Aurora: events out, no commands in — reload is the only resync.
+         Paused host is enforced immediately (was: 20s safety wait, during
+         which the guest drifted, then the reload autoplayed again). */
       const mismatch = P.localPaused === null || P.localPaused === playing;
-      const fresh = P.localAt && now - P.localAt < 6000;
+      const fresh = P.localAt && now - P.localAt < 10000;
+      if (!playing && P.localPaused === false) {
+        if (now - P.lastResync > 3000) reload(); return; }
+      if (stateChanged) {
+        if (mismatch) { if (now - P.lastResync > 3000) reload(); }
+        else P.lastRoomPlaying = playing;
+        return; }
+      if (!playing && P.localPaused === true && P.localTime != null) {
+        if (Math.abs(P.localTime - t) <= 2.5) P.pausedFixes = 0;
+        else if (P.pausedFixes < 3 && now - P.lastResync > 10000) {
+          P.pausedFixes++; reload(); }
+        return; }
+      if (playing) P.pausedFixes = 0;
       const drift = playing && P.localPaused === false && fresh &&
-        P.localTime != null && Math.abs(P.localTime - t) > 6;
-      const reload = () => { P.lastResync = now; P.resyncPending = true;
-        P.localTime = t; P.localAt = 0; P.localPaused = playing ? null : true;
-        P.lastRoomPlaying = playing; ctx.usePartyServer('vidora', t, playing); };
-      if (stateChanged && mismatch) { if (now - P.lastResync > 3000) reload(); }
-      else if (stateChanged) P.lastRoomPlaying = playing;
-      else if (drift && !P.resyncPending && now - P.lastResync > 45000) reload();
-      /* Safety net if a player ignored autoplay=false and is playing past
-         a paused host: one paused reload, same anti-loop guards. */
-      else if (!playing && P.localPaused === false && fresh && !P.resyncPending &&
-        now - P.lastResync > 20000) reload();
+        P.localTime != null && Math.abs(P.localTime - t) > 3;
+      if (drift && !P.resyncPending && now - P.lastResync > 15000) reload();
       return; }
-    /* No null-gates: a guest whose player has not emitted yet (poster /
-       buffering) still gets seek+play, retried on each refresh until the
-       player reports a position. */
+    /* Halo: documented commands. Host pause is enforced at once (seek to
+       host moment + pause, no throttle inherited from earlier commands);
+       host play reloads with autoplay permission restored, because the
+       paused guest iframe deliberately has none. */
+    if (stateChanged) {
+      P.lastRoomPlaying = playing;
+      if (playing) { reload(); return; }
+      cmd('seek', t); cmd('pause'); P.lastSeek = now; P.lastCmd = now; return; }
+    if (!playing && P.localPaused === false) {
+      cmd('pause');
+      if (P.localTime == null || Math.abs(P.localTime - t) > 1) {
+        cmd('seek', t); P.lastSeek = now; }
+      P.lastCmd = now; return; }
     if ((P.localTime == null || Math.abs(P.localTime - t) > 2.5) && now - P.lastSeek > 3000) {
       cmd('seek', t); P.lastSeek = now; }
-    if (now - P.lastCmd > 3000 && (P.localPaused === null || P.localPaused === P.snap.room.playing)) {
-      cmd(P.snap.room.playing ? 'play' : 'pause'); P.lastCmd = now; }
+    if (now - P.lastCmd > 3000 && (P.localPaused === null || P.localPaused === playing)) {
+      cmd(playing ? 'play' : 'pause'); P.lastCmd = now; }
   }
   function onPlayerEvent(e) {
+    if (P.code && !P.host && Date.now() < P.ignoreUntil) return;
     let event, time;
     if (e.origin === 'https://embed.beamcube.top' && e.data?.player === 'beamcube') {
       if (P.partyServer !== 'beamcube') return; ({ event, time } = e.data); }
