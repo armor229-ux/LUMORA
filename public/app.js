@@ -2339,6 +2339,7 @@ document.addEventListener('click', e => {
   if (!a) return;
   e.preventDefault(); e.stopImmediatePropagation();
   openSettingsCard('settings');
+  if (a.dataset.profileAct === 'library') paintSettings('settings', 'library');
 }, true);
 
 /* ---------- Theme / nav / router ---------- */
@@ -2348,45 +2349,138 @@ function setTheme(t) {
 }
 document.getElementById('theme-btn').onclick = () =>
   setTheme(document.documentElement.dataset.theme === 'bright' ? 'dark' : 'bright');
-/* Avatar opens a real profile/settings menu (Chrome audit P0). */
+/* Profile hover card (Mohamed 2026-12-31, one-by-one after navbar):
+   hovering the avatar shows the profile card on every page, moving away
+   hides it — same fast/smooth hover showcase as Watch Party. Clicking the
+   avatar still opens the full Settings card exactly as before; touch has
+   no hover, so tap behaviour is unchanged. */
 const profileBtn = document.getElementById('profile-btn');
 const profileMenu = document.getElementById('profile-menu');
+let profileCloseTimer = null, profileHideTimer = null, profileRaf = null, profileSuppress = false;
+function positionProfileMenu() {
+  if (!profileBtn || !profileMenu || profileMenu.hidden) return;
+  const r = profileBtn.getBoundingClientRect();
+  const w = profileMenu.offsetWidth || 264;
+  profileMenu.style.top = Math.round(r.bottom + 12) + 'px';
+  profileMenu.style.left = Math.round(Math.max(10, Math.min(r.right - w, innerWidth - w - 10))) + 'px';
+}
+function profileMenuLoop() {
+  positionProfileMenu();
+  if (profileMenu && !profileMenu.hidden) profileRaf = requestAnimationFrame(profileMenuLoop);
+}
+function fillProfileMenu() {
+  const p = currentProfile();
+  const profiles = allProfiles();
+  const user = store.get('lumora_current_user', null);
+  const idx = Math.max(0, profiles.findIndex(x => x.name === p.name && x.avatar === p.avatar));
+  document.getElementById('profile-menu-name').textContent = displayName(p.name);
+  document.getElementById('profile-menu-sub').textContent =
+    (user ? 'Local account' : 'Guest profile') + ' · Profile ' + (idx + 1) + ' of ' + profiles.length;
+  document.getElementById('profile-menu-avatar').src = p.avatar;
+  document.getElementById('profile-menu-theme').textContent =
+    document.documentElement.dataset.theme === 'bright' ? 'Dark theme' : 'Light theme';
+  document.getElementById('profile-menu-profiles').innerHTML =
+    profiles.map((x, i) => `<button type="button" data-profile-switch="${i}" class="${x.name === p.name && x.avatar === p.avatar ? 'sel' : ''}" aria-label="Switch to ${esc(displayName(x.name))}">
+      <img src="${esc(x.avatar)}" alt=""><span>${esc(displayName(x.name))}${x.passwordHash ? ' 🔒' : ''}</span></button>`).join('') +
+    `<button type="button" data-profile-add aria-label="Add profile"><span class="profile-menu-add">+</span><span>Add</span></button>`;
+}
+function openProfileMenu() {
+  if (!profileBtn || !profileMenu || profileSuppress || settingsOverlay) return;
+  clearTimeout(profileCloseTimer); clearTimeout(profileHideTimer);
+  if (profileMenu.hidden) {
+    fillProfileMenu();
+    profileMenu.hidden = false;
+    positionProfileMenu();
+    requestAnimationFrame(() => { profileMenu.classList.add('open'); positionProfileMenu(); });
+    cancelAnimationFrame(profileRaf); profileRaf = requestAnimationFrame(profileMenuLoop);
+  }
+  const nav = document.getElementById('nav');
+  if (nav) nav.classList.add('nav-profile-open');
+  profileBtn.setAttribute('aria-expanded', 'true');
+}
 function closeProfileMenu() {
+  clearTimeout(profileCloseTimer);
   if (!profileMenu) return;
-  profileMenu.hidden = true;
-  profileBtn.setAttribute('aria-expanded', 'false');
+  profileMenu.classList.remove('open');
+  const nav = document.getElementById('nav');
+  if (nav) nav.classList.remove('nav-profile-open');
+  if (profileBtn) profileBtn.setAttribute('aria-expanded', 'false');
+  clearTimeout(profileHideTimer);
+  profileHideTimer = setTimeout(() => {
+    if (!profileMenu.classList.contains('open')) { profileMenu.hidden = true; cancelAnimationFrame(profileRaf); }
+  }, 190);
+}
+function scheduleCloseProfileMenu() {
+  clearTimeout(profileCloseTimer);
+  profileCloseTimer = setTimeout(() => {
+    /* Still hovering the avatar/card (e.g. profile switch re-rendered the
+       button under the pointer and focus fell to body): stay open. */
+    if (profileMenu.matches(':hover') || profileBtn.matches(':hover')) return;
+    const ae = document.activeElement;
+    if (ae && (profileMenu.contains(ae) || ae === profileBtn) && ae.matches(':focus-visible')) return;
+    closeProfileMenu();
+  }, 180);
 }
 if (profileBtn && profileMenu) {
   profileBtn.setAttribute('aria-haspopup', 'menu');
   profileBtn.setAttribute('aria-expanded', 'false');
-  profileBtn.onclick = e => {
-    e.stopPropagation(); openSettingsCard('settings'); return;
-    const open = profileMenu.hidden;
-    if (open) {
-      const p = currentProfile();
-      const user = store.get('lumora_current_user', null);
-      document.getElementById('profile-menu-name').textContent = displayName(p.name);
-      document.getElementById('profile-menu-sub').textContent = user ? user.email : 'Local profile on this device';
-      document.getElementById('profile-menu-avatar').src = p.avatar;
-      document.getElementById('profile-menu-theme').textContent =
-        document.documentElement.dataset.theme === 'bright' ? 'Dark theme' : 'Light theme';
-    }
-    profileMenu.hidden = !open;
-    profileBtn.setAttribute('aria-expanded', String(open));
-  };
+  const hoverFine = () => matchMedia('(hover:hover) and (pointer:fine)').matches;
+  [profileBtn, profileMenu].forEach(el => {
+    el.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch' && hoverFine()) openProfileMenu(); });
+    el.addEventListener('pointerleave', e => {
+      if (e.pointerType === 'touch') return;
+      profileSuppress = false;
+      scheduleCloseProfileMenu();
+    });
+    /* Keyboard focus only: touch/programmatic focus (incl. focus returning
+       to the avatar when Settings closes) must not pop the card open. */
+    el.addEventListener('focusin', e => { if (e.target.matches && e.target.matches(':focus-visible')) openProfileMenu(); });
+    el.addEventListener('focusout', e => {
+      if (!profileMenu.contains(e.relatedTarget) && e.relatedTarget !== profileBtn) {
+        profileSuppress = false;
+        scheduleCloseProfileMenu();
+      }
+    });
+  });
+  profileBtn.onclick = e => { e.stopPropagation(); closeProfileMenu(); openSettingsCard('settings'); };
   profileMenu.addEventListener('click', e => {
+    const sw = e.target.closest('[data-profile-switch]');
+    if (sw) {
+      const profiles = allProfiles(), p = profiles[+sw.dataset.profileSwitch];
+      if (!p) return;
+      const cur = currentProfile();
+      if (p.passwordHash && !(p.name === cur.name && p.avatar === cur.avatar)) {
+        acctDraft = { unlockIndex: +sw.dataset.profileSwitch };
+        closeProfileMenu(); openSettingsCard('unlock'); return;
+      }
+      activateProfile(p); fillProfileMenu(); positionProfileMenu(); return;
+    }
+    if (e.target.closest('[data-profile-add]')) {
+      acctDraft = { name: '', avatar: 'avatars/avatar-1.svg' };
+      closeProfileMenu(); openSettingsCard('welcome'); return;
+    }
     if (e.target.id === 'profile-menu-theme') {
       setTheme(document.documentElement.dataset.theme === 'bright' ? 'dark' : 'bright');
-      closeProfileMenu();
-    } else if (e.target.closest('a')) closeProfileMenu();
+      fillProfileMenu(); return;
+    }
+    const act = e.target.closest('[data-profile-act]');
+    if (act) {
+      e.preventDefault(); e.stopPropagation();
+      closeProfileMenu(); openSettingsCard('settings');
+      if (act.dataset.profileAct === 'library') paintSettings('settings', 'library');
+    }
   });
   document.addEventListener('click', e => {
-    if (!profileMenu.hidden && !profileMenu.contains(e.target)) closeProfileMenu();
+    /* A profile switch re-renders the clicked button, detaching e.target —
+       that click was inside the card, never an outside click. */
+    if (!e.target.isConnected) return;
+    if (!profileMenu.hidden && !profileMenu.contains(e.target) && !profileBtn.contains(e.target)) closeProfileMenu();
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !profileMenu.hidden) { closeProfileMenu(); profileBtn.focus(); }
+    if (e.key === 'Escape' && !profileMenu.hidden) { profileSuppress = true; closeProfileMenu(); }
   });
   window.addEventListener('hashchange', closeProfileMenu);
+  window.addEventListener('resize', positionProfileMenu);
 }
 document.getElementById('nav-avatar').src = currentProfile().avatar;
 let searchTimer;

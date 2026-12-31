@@ -2489,3 +2489,37 @@ body{background:radial-gradient(900px 520px at 15% -10%,rgba(124,58,237,.55),tra
 }
 @media (prefers-reduced-motion:reduce){.nav{transition:none}}
 html[data-motion="reduced"] .nav{transition:none}
+
+/* Profile hover card (Mohamed 2026-12-31): avatar hover shows the card,
+   move away hides it — fast, smooth, frosted glass like Watch Party.
+   JS positions it under the avatar on every page/zoom; the navbar stays
+   expanded while the card is open so the two never detach. */
+.profile-menu{width:264px;transform:translateY(-5px) scale(.98);transform-origin:top right;
+  opacity:0;pointer-events:none;
+  transition:opacity .18s ease,transform .18s cubic-bezier(.22,1,.36,1)}
+.profile-menu.open{transform:translateY(0) scale(1);opacity:1;pointer-events:auto}
+/* Invisible bridge across the gap so moving avatar -> card never drops hover */
+.profile-menu::before{content:"";position:absolute;left:0;right:0;top:-14px;height:14px}
+.profile-menu-switch{display:flex;flex-wrap:wrap;gap:8px;padding:2px 2px 10px;margin-bottom:6px;
+  border-bottom:1px solid rgba(196,181,253,.25);max-height:148px;overflow:auto;scrollbar-width:none}
+.profile-menu-switch::-webkit-scrollbar{display:none}
+.profile-menu-switch button{display:flex;flex-direction:column;align-items:center;gap:4px;width:54px;
+  padding:6px 2px;border-radius:14px;font-size:10.5px;font-weight:700;color:#e9d5ff;
+  background:rgba(168,85,247,.10);border:1px solid transparent;
+  transition:background .16s ease,transform .16s ease,border-color .16s ease}
+.profile-menu-switch button:hover{background:rgba(168,85,247,.26);color:#fff;transform:translateY(-1px)}
+.profile-menu-switch button.sel{border-color:rgba(240,171,252,.8);background:rgba(168,85,247,.30);color:#fff}
+.profile-menu-switch button img{width:36px;height:36px;border-radius:50%;border:2px solid rgba(240,171,252,.65)}
+.profile-menu-switch button span{max-width:50px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.profile-menu-add{display:flex;align-items:center;justify-content:center;width:36px;height:36px;
+  border-radius:50%;font-size:20px;line-height:1;color:#f0abfc;
+  border:1.5px dashed rgba(240,171,252,.7);background:rgba(168,85,247,.14)}
+[data-theme="bright"] .profile-menu-switch{border-bottom-color:rgba(124,58,237,.22)}
+[data-theme="bright"] .profile-menu-switch button{color:#3b206e;background:rgba(124,58,237,.08)}
+[data-theme="bright"] .profile-menu-switch button:hover{background:rgba(124,58,237,.18);color:#1b0b38}
+[data-theme="bright"] .profile-menu-switch button.sel{background:rgba(124,58,237,.20);color:#1b0b38}
+@media (min-width:761px) and (hover:hover) and (pointer:fine){
+  .nav.nav-profile-open{transform:translateX(-50%) scale(1)}
+}
+@media (prefers-reduced-motion:reduce){.profile-menu{transition:none}}
+html[data-motion="reduced"] .profile-menu{transition:none}
