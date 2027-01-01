@@ -3711,3 +3711,118 @@ body:has(.settings-overlay) .brand-wrap::after{animation-play-state:paused}
 [data-theme="bright"] .season-panel .season-pills{
   background:linear-gradient(180deg,rgba(255,255,255,.97),rgba(243,232,255,.94))}
 .season-panel .season-eps{flex:1 1 auto;min-height:0;overflow-y:auto}
+
+/* Genre filter row balanced (Mohamed screenshot 2027-01-01):
+   All was a small circle, Sort oversized gradient, Year/Any plain.
+   Every filter chip now same height/padding/radius/font; All is a
+   proper active-gradient pill, unselected + Year/Rating/Sort are
+   the same glass chip. No line/divider/scroll-line beneath the row
+   anywhere — row wraps clean instead of scrolling sideways. */
+.browse-bar{flex-wrap:wrap;overflow:visible;gap:8px;align-items:center;
+  border:0;border-bottom:0;box-shadow:none;padding-bottom:0}
+.browse-bar::after,.chips::after,.cat-head::after{content:none;display:none}
+.chips,.cat-head{border:0;border-bottom:0;box-shadow:none}
+.browse-bar .chip-btn,.browse-bar .browse-select,
+.chips .chip-btn,.cat-toggle .chip-btn,.mood-chip,.tabs .tab-btn{
+  height:42px;min-height:42px;padding:0 18px;border-radius:999px;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  font-family:Inter,-apple-system,"Segoe UI",sans-serif;
+  font-size:13.5px;font-weight:700;letter-spacing:0;text-transform:none;
+  line-height:1;flex:none;white-space:nowrap;box-sizing:border-box}
+.browse-bar .chip-btn{min-width:66px}
+.browse-bar .browse-select,.browse-bar .browse-sort{
+  background:rgba(12,5,28,.5);border:1px solid rgba(255,255,255,.34);
+  color:#fff;margin-left:0;box-shadow:0 8px 22px -12px rgba(20,4,48,.45)}
+.browse-bar .browse-select:hover,.browse-bar .browse-sort:hover{
+  background:rgba(42,16,84,.66);border-color:rgba(240,171,252,.75);color:#fff}
+.browse-bar .hsel.open .browse-select{border-color:rgba(232,121,249,.85)}
+[data-theme="bright"] .browse-bar .browse-select,
+[data-theme="bright"] .browse-bar .browse-sort{
+  background:rgba(255,255,255,.72);border-color:rgba(124,58,237,.4);
+  color:#3b1470;box-shadow:0 8px 22px -12px rgba(76,29,149,.3)}
+[data-theme="bright"] .browse-bar .browse-select:hover,
+[data-theme="bright"] .browse-bar .browse-sort:hover{
+  background:rgba(243,232,255,.92);color:#3b1470}
+.mood-chips{gap:8px}
+@media(max-width:640px){
+  .browse-bar .chip-btn,.browse-bar .browse-select,
+  .chips .chip-btn,.cat-toggle .chip-btn,.mood-chip,.tabs .tab-btn{
+    height:40px;min-height:40px;padding:0 15px;font-size:13px}
+  .browse-bar .chip-btn{min-width:60px}
+}
+
+/* Settings premium + silk sections (Mohamed 2027-01-01): sections
+   pre-rendered, expand/collapse via grid-rows + opacity/transform,
+   no repaint/jump. Rows = glass cards, gradient icon tiles, chevron
+   disc rotates, sub panel inset premium, actions as pills. */
+.settings-row{margin-top:10px;padding:15px 16px;border-radius:18px;
+  background:linear-gradient(120deg,rgba(124,58,237,.16),rgba(255,255,255,.045) 55%,rgba(217,70,239,.10));
+  border:1px solid rgba(216,180,254,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.10);
+  transition:background .18s ease,border-color .18s ease,transform .18s ease}
+.settings-row:hover{background:linear-gradient(120deg,rgba(124,58,237,.26),rgba(255,255,255,.07) 55%,rgba(217,70,239,.16));
+  border-color:rgba(232,121,249,.45)}
+.settings-row.open-row{border-color:rgba(232,121,249,.55);
+  background:linear-gradient(120deg,rgba(124,58,237,.30),rgba(217,70,239,.16));
+  border-bottom-left-radius:6px;border-bottom-right-radius:6px}
+.settings-ric{width:48px;height:48px;border-radius:15px;color:#fff;
+  background:linear-gradient(135deg,#7c3aed,#c026d3 70%,#e843c8);
+  border:1px solid rgba(255,255,255,.35);
+  box-shadow:0 10px 24px -8px rgba(192,38,211,.65),inset 0 1px 0 rgba(255,255,255,.45)}
+.settings-ric .lock-ic{width:20px;height:20px;stroke:#fff}
+.settings-row .settings-chev{width:32px;height:32px;border-radius:50%;flex:none;
+  display:grid;place-items:center;font-size:19px;line-height:1;color:#f0abfc;
+  background:rgba(255,255,255,.07);border:1px solid rgba(216,180,254,.30);
+  transition:transform .26s cubic-bezier(.22,1,.36,1),background .18s ease}
+.settings-row.open-row .settings-chev{transform:rotate(90deg);
+  background:linear-gradient(135deg,#7c3aed,#d946ef);color:#fff}
+.settings-sub{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;
+  padding:0;border:0;animation:none;
+  transition:grid-template-rows .30s cubic-bezier(.22,1,.36,1),opacity .22s ease,visibility 0s linear .30s}
+.settings-sub.open{grid-template-rows:1fr;opacity:1;visibility:visible;
+  transition:grid-template-rows .30s cubic-bezier(.22,1,.36,1),opacity .24s ease .04s,visibility 0s}
+.settings-sub-inner{overflow:hidden;min-height:0;
+  transform:translateY(-6px);transition:transform .30s cubic-bezier(.22,1,.36,1);
+  margin:0 2px;padding:0 16px;border-radius:0 0 18px 18px;
+  background:linear-gradient(180deg,rgba(124,58,237,.14),rgba(255,255,255,.035));
+  border:1px solid rgba(216,180,254,.20);border-top:0}
+.settings-sub.open .settings-sub-inner{transform:none}
+.settings-line{padding:14px 2px;border-bottom:1px solid rgba(216,180,254,.14)}
+.settings-line:last-child{border-bottom:0}
+.settings-line strong{font-size:15.5px}
+.settings-card .text-btn{height:38px;padding:0 18px;border-radius:999px;flex:none;
+  display:inline-flex;align-items:center;justify-content:center;
+  font:700 13px Inter,-apple-system,"Segoe UI",sans-serif;letter-spacing:0;text-transform:none;
+  color:#fff;background:linear-gradient(90deg,#6d28d9,#9522db 45%,#c026d3 72%,#e843c8);
+  border:1px solid rgba(255,255,255,.30);
+  box-shadow:0 10px 26px -10px rgba(217,70,239,.65),inset 0 1px 0 rgba(255,255,255,.45);
+  transition:transform .16s ease,box-shadow .16s ease}
+.settings-card .text-btn:hover{transform:translateY(-1px);
+  box-shadow:0 14px 32px -10px rgba(232,67,200,.75),inset 0 1px 0 rgba(255,255,255,.5)}
+.settings-profhead{border-radius:20px;
+  background:linear-gradient(120deg,rgba(124,58,237,.22),rgba(255,255,255,.06) 55%,rgba(217,70,239,.14));
+  border-color:rgba(216,180,254,.30)}
+[data-theme="bright"] .settings-row{
+  background:linear-gradient(120deg,rgba(124,58,237,.10),rgba(255,255,255,.85) 55%,rgba(217,70,239,.08));
+  border-color:rgba(124,58,237,.22);box-shadow:inset 0 1px 0 #fff,0 10px 26px -18px rgba(76,29,149,.35)}
+[data-theme="bright"] .settings-row:hover{border-color:rgba(192,38,211,.45)}
+[data-theme="bright"] .settings-row.open-row{
+  background:linear-gradient(120deg,rgba(124,58,237,.16),rgba(217,70,239,.12));
+  border-color:rgba(192,38,211,.45)}
+[data-theme="bright"] .settings-sub-inner{
+  background:linear-gradient(180deg,rgba(124,58,237,.09),rgba(255,255,255,.65));
+  border-color:rgba(124,58,237,.20)}
+[data-theme="bright"] .settings-line{border-bottom-color:rgba(124,58,237,.14)}
+[data-theme="bright"] .settings-row .settings-chev{
+  background:rgba(124,58,237,.08);border-color:rgba(124,58,237,.28);color:#7c3aed}
+[data-theme="bright"] .settings-row.open-row .settings-chev{color:#fff}
+[data-theme="bright"] .settings-profhead{
+  background:linear-gradient(120deg,rgba(124,58,237,.12),#fff 55%,rgba(217,70,239,.10))}
+@media (prefers-reduced-motion:reduce){
+  .settings-sub,.settings-sub-inner,.settings-row .settings-chev{transition:none}}
+html[data-motion="reduced"] .settings-sub,
+html[data-motion="reduced"] .settings-sub-inner{transition:none}
+
+.settings-sub-inner>.settings-line:first-child{margin-top:4px}
+.settings-sub-inner>.settings-line:last-child{margin-bottom:6px}
+.settings-ric svg{width:22px;height:22px}
+.cat-status{display:none!important}

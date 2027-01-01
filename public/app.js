@@ -1100,7 +1100,7 @@ async function viewCategories(genreId, mediaParam) {
       <button class="chip-btn${media==='movie'?' active':''}" data-catmedia="movie" aria-pressed="${media==='movie'}">Movies</button>
       <button class="chip-btn${media==='tv'?' active':''}" data-catmedia="tv" aria-pressed="${media==='tv'}">Series</button>
     </div>
-    <p class="cat-status" id="cat-status"></p></div>
+</div>
     <div class="chips">${list.map(([id, name]) => `<button class="chip-btn${+id === genre ? ' active' : ''}" data-genre="${id}" aria-pressed="${+id === genre}">${name}</button>`).join('')}</div>`;
   const fetcher = p => {
     if (media === 'movie') return tmdb('/discover/movie', { page: p, with_genres: genre, sort_by: 'popularity.desc', 'vote_count.gte': 50 });
@@ -1111,8 +1111,6 @@ async function viewCategories(genreId, mediaParam) {
   };
   const paintHead = () => {
     const h1 = document.querySelector('.page h1'); if (h1) h1.textContent = 'Categories';
-    const st = document.getElementById('cat-status');
-    if (st) st.textContent = `${GENRES[genre]} ${media === 'tv' ? 'series' : 'movies'} · sorted by popularity`;
     setTitle(`${GENRES[genre]} ${media === 'tv' ? 'Series' : 'Movies'}`);
     setHashSilently('#/categories/' + genreSlug(genre) + (media === 'tv' ? '/series' : ''));
   };
@@ -2513,38 +2511,38 @@ function paintSettings(view, section = '') {
   const sw = (id, on, label) => `<button class="switch" data-switch="${id}" role="switch" aria-checked="${!!on}" aria-label="${label}"></button>`;
   const row = (key, icon, title, sub) => `<button class="settings-row" data-section="${key}" aria-expanded="${section === key}">
       <span class="settings-ric" aria-hidden="true">${icon}</span><span class="settings-row-text"><strong>${title}</strong><small>${sub}</small></span>
-      <span class="settings-chev" aria-hidden="true">${section === key ? '⌄' : '›'}</span></button>`;
+      <span class="settings-chev" aria-hidden="true">›</span></button>`;
   let body = '';
   if (view === 'settings') {
     const idx = Math.max(0, profiles.findIndex(p => p.name === profile.name && p.avatar === profile.avatar));
     body = `<div class="settings-head">${cardX}<div class="acct-eyebrow">⚙ Settings</div><h2>Your Lumora, <b>your way</b></h2>
     <button class="settings-profhead" data-act="profiles"><img decoding="async" src="${esc(avatarUrl(profile.avatar))}" alt=""><span><strong>${esc(displayName(profile.name))}</strong>
       <small>${user ? 'Local account' : 'Guest profile'} · Profile ${idx + 1} of ${profiles.length}</small></span><span class="settings-chev">›</span></button></div>
-    ${row('profiles', '👤', 'Profiles', "Who's watching, add & switch")}
-    ${section === 'profiles' ? `<div class="settings-sub">
+    ${row('profiles', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>', 'Profiles', "Who's watching, add & switch")}
+    <div class="settings-sub${section === 'profiles' ? ' open' : ''}" data-sub="profiles"><div class="settings-sub-inner">
       <div class="settings-picker">${profiles.map((p, i) => `<button data-switch-profile="${i}" class="${p.name === profile.name && p.avatar === profile.avatar ? 'sel' : ''}">
         <img decoding="async" src="${esc(avatarUrl(p.avatar))}" alt=""><span>${esc(displayName(p.name))}${p.passwordHash ? ' <svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg>' : ''}</span></button>`).join('')}
-        <button data-act="create"><span class="settings-add">+</span><span>Add profile</span></button></div></div>` : ''}
-    ${row('playback', '▶', 'Playback', 'Server, language, subtitles')}
-    ${section === 'playback' ? `<div class="settings-sub">
+        <button data-act="create"><span class="settings-add">+</span><span>Add profile</span></button></div></div></div>
+    ${row('playback', '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>', 'Playback', 'Server, language, subtitles')}
+    <div class="settings-sub${section === 'playback' ? ' open' : ''}" data-sub="playback"><div class="settings-sub-inner">
       <div class="settings-line"><span><strong>Default server</strong><small>Used first when you press Watch.</small></span>
         <span class="seg">${SERVERS.map(([x,label]) => `<button class="chip-btn${x === server ? ' active' : ''}" data-defserver="${x}" aria-pressed="${x === server}">${label}</button>`).join('')}</span></div>
       <div class="settings-line"><span><strong>Catalogue language</strong><small>Titles &amp; descriptions from TMDB.</small></span>
         ${hoverSelect({ id: 'card-lang', btnCls: 'input', label: 'Catalogue language', value: lang, options: [['en-US', 'English'], ['ar-SA', 'العربية'], ['fr-FR', 'Français']] })}</div>
-      <div class="settings-line"><span><strong>Subtitles</strong><small>Choose them in the player's own controls.</small></span><span class="notice">In player</span></div></div>` : ''}
-    ${row('appearance', '✦', 'Appearance', 'Theme, motion, hero rotation')}
-    ${section === 'appearance' ? `<div class="settings-sub">
+      <div class="settings-line"><span><strong>Subtitles</strong><small>Choose them in the player's own controls.</small></span><span class="notice">In player</span></div></div></div>
+    ${row('appearance', '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg>', 'Appearance', 'Theme, motion, hero rotation')}
+    <div class="settings-sub${section === 'appearance' ? ' open' : ''}" data-sub="appearance"><div class="settings-sub-inner">
       <div class="settings-line"><span><strong>Light theme</strong><small>Bright violet, easy in daylight.</small></span>${sw('theme', bright, 'Light theme')}</div>
       <div class="settings-line"><span><strong>Reduce motion</strong><small>Calms hero rotation and animations.</small></span>${sw('motion', pf.reduceMotion, 'Reduce motion')}</div>
-      <div class="settings-line"><span><strong>Hero auto-rotate</strong><small>The featured presentation changes every few seconds.</small></span>${sw('hero', pf.heroRotate !== false, 'Hero auto-rotate')}</div></div>` : ''}
-    ${row('library', '♥', 'My Library', 'My List & Continue Watching')}
-    ${section === 'library' ? `<div class="settings-sub">
+      <div class="settings-line"><span><strong>Hero auto-rotate</strong><small>The featured presentation changes every few seconds.</small></span>${sw('hero', pf.heroRotate !== false, 'Hero auto-rotate')}</div></div></div>
+    ${row('library', '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>', 'My Library', 'My List & Continue Watching')}
+    <div class="settings-sub${section === 'library' ? ' open' : ''}" data-sub="library"><div class="settings-sub-inner">
       <div class="settings-line"><span><strong>My List</strong><small>${myList.length} saved title${myList.length === 1 ? '' : 's'}</small></span>
         ${myList.length ? '<button class="text-btn" data-act="clear-list">Clear all</button>' : '<button class="text-btn" data-act="browse">Browse</button>'}</div>
       <div class="settings-line"><span><strong>Continue Watching</strong><small>${cont.length} in progress</small></span>
-        ${cont.length ? '<button class="text-btn" data-act="clear-cont">Clear all</button>' : ''}</div></div>` : ''}
+        ${cont.length ? '<button class="text-btn" data-act="clear-cont">Clear all</button>' : ''}</div></div></div>
     ${row('account', '<svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg>', 'Account & Privacy', 'Local only, on this device')}
-    ${section === 'account' ? `<div class="settings-sub">
+    <div class="settings-sub${section === 'account' ? ' open' : ''}" data-sub="account"><div class="settings-sub-inner">
       ${user ? `<div class="settings-line"><span><strong>${esc(cleanName(user.name) || cleanName(user.email) || displayName(profile.name))}</strong><small>Signed in on this device${user.hasPassword ? ' · password set' : ' · no password'}.</small></span>
         <button class="btn btn-glass settings-small-btn" data-act="sign-out">Sign Out</button></div>`
       : `<div class="settings-line"><span><strong>No local account yet</strong><small>Create one in under a minute — no email.</small></span>
@@ -2552,7 +2550,7 @@ function paintSettings(view, section = '') {
       <div class="settings-line"><span><strong>Stored on this device</strong><small>Profile, list, history and preferences never leave your browser.</small></span></div>
       <div class="settings-line"><span><strong>Catalogue cache</strong><small>Fresh titles load faster from a short local cache.</small></span>
         <button class="btn btn-glass settings-small-btn" data-act="clear-cache">Clear Cache</button></div>
-      <div class="settings-line"><span><strong>About Lumora</strong><small>Cinematic movies &amp; series. Artwork &amp; metadata by TMDB; Lumora hosts no videos.</small></span></div></div>` : ''}`;
+      <div class="settings-line"><span><strong>About Lumora</strong><small>Cinematic movies &amp; series. Artwork &amp; metadata by TMDB; Lumora hosts no videos.</small></span></div></div></div>`;
   } else if (view === 'welcome') {
     body = `${cardX}<div class="acct-eyebrow">✦ Welcome to Lumora</div><h2>Make it <b>yours</b></h2>
     <p class="acct-sub">Create your local account in under a minute.<br>No email. No sign-up. Just you and cinema.</p>
@@ -2630,8 +2628,8 @@ function paintSettings(view, section = '') {
         const headBottom = head ? head.getBoundingClientRect().bottom : cr.top;
         const maxScroll = Math.max(0, rr.top - Math.max(cr.top + 12, headBottom + 12));
         const delta = Math.min(want, maxScroll);
-        if (delta > 0) card.scrollBy({ top: delta, behavior: 'auto' });
-        else if (rr.top < Math.max(cr.top + 12, headBottom + 12)) card.scrollBy({ top: rr.top - Math.max(cr.top + 12, headBottom + 12), behavior: 'auto' });
+        if (delta > 0) card.scrollBy({ top: delta, behavior: 'smooth' });
+        else if (rr.top < Math.max(cr.top + 12, headBottom + 12)) card.scrollBy({ top: rr.top - Math.max(cr.top + 12, headBottom + 12), behavior: 'smooth' });
       }
     }, 0);
   }
@@ -2665,8 +2663,26 @@ function paintSettings(view, section = '') {
     else if (act === 'clear-cont') { store.set('lumora_continue_watching_v1', []); paintSettings('settings', 'library'); }
     else if (act === 'clear-cache') { cache.clear(); try { sessionStorage.removeItem('lumora_cache_v4'); } catch (e) {} el.textContent = 'Cleared ✓'; }
   });
-  card.querySelectorAll('[data-section]').forEach(el => el.onclick = () =>
-    paintSettings('settings', section === el.dataset.section ? '' : el.dataset.section));
+  card.querySelectorAll('[data-section]').forEach(el => el.onclick = () => {
+    /* Pre-rendered sections: toggle classes only — no card repaint,
+       no avatar re-decode, no scroll jump. Silk expand/collapse. */
+    const key = el.dataset.section;
+    const opening = !el.classList.contains('open-row');
+    card.querySelectorAll('[data-section]').forEach(r => {
+      const on = opening && r === el;
+      r.classList.toggle('open-row', on);
+      r.setAttribute('aria-expanded', String(on));
+    });
+    card.querySelectorAll('[data-sub]').forEach(sub =>
+      sub.classList.toggle('open', opening && sub.dataset.sub === key));
+    if (opening) requestAnimationFrame(() => {
+      const sub = card.querySelector(`[data-sub="${key}"]`);
+      const cr = card.getBoundingClientRect(), sr = sub.getBoundingClientRect();
+      if (sr.bottom > cr.bottom - 16 && sr.top > cr.top + 90)
+        card.scrollBy({ top: Math.min(sr.bottom - cr.bottom + 20, sr.top - cr.top - 90), behavior: 'smooth' });
+    });
+  });
+  if (section) { const r = card.querySelector(`[data-section="${section}"]`); if (r) r.classList.add('open-row'); }
   card.querySelectorAll('[data-switch-profile]').forEach(el => el.onclick = () => {
     const i = +el.dataset.switchProfile, p = allProfiles()[i];
     if (!p) return;
