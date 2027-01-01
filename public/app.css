@@ -3892,3 +3892,80 @@ html[data-motion="reduced"] .settings-sub-inner{transition:none}
   border:1.5px dashed rgba(217,70,239,.65)}
 [data-theme="bright"] .empty-avatar,[data-theme="bright"] .menu-empty-plus{color:#a21caf}
 .profile-menu [hidden]{display:none!important}
+
+
+/* Guest hover card premium fix (Mohamed screenshots): sign-in icon,
+   no broken image, no truncated Add account, balanced width. */
+.profile-menu{width:300px;max-width:calc(100vw - 20px);padding:14px;border-radius:22px}
+.profile-menu-head{align-items:center;gap:14px;padding:4px 4px 14px;margin-bottom:10px}
+.profile-menu-head>div{min-width:0;flex:1}
+.profile-menu-head strong{font-size:17px;letter-spacing:.01em}
+.profile-menu-head small{display:block;margin-top:3px;font-size:13px;line-height:1.45;white-space:normal}
+.profile-menu-head img.empty-avatar-img,.profile-menu-head img[hidden]{display:none!important}
+.profile-menu-head:has(.empty-avatar-img) .menu-empty-plus{position:static;flex:none;width:52px;height:52px;
+  color:#f0abfc;background:linear-gradient(145deg,rgba(124,58,237,.34),rgba(217,70,239,.20));
+  border:1.5px solid rgba(240,171,252,.55);box-shadow:0 8px 24px -12px rgba(217,70,239,.75)}
+.menu-empty-plus svg,.nav-empty-plus svg{width:24px;height:24px;display:block}
+.avatar-btn.guest-empty .nav-empty-plus{color:#f0abfc;border-style:solid;
+  background:linear-gradient(145deg,rgba(124,58,237,.34),rgba(217,70,239,.20));
+  border-color:rgba(240,171,252,.55)}
+.avatar-btn.guest-empty .nav-empty-plus svg{width:19px;height:19px}
+.profile-menu-switch{gap:10px;padding:2px 2px 12px}
+.profile-menu-switch button.guest-add-account{flex-direction:row;width:100%;min-height:52px;padding:8px 14px;
+  justify-content:flex-start;gap:12px;border-radius:16px;font-size:14.5px;font-weight:700;text-align:left}
+.profile-menu-switch button.guest-add-account .profile-menu-add{flex:none;width:36px;height:36px}
+.profile-menu-switch button.guest-add-account span:last-child{max-width:none;white-space:nowrap;overflow:visible;text-overflow:clip}
+[data-theme="bright"] .profile-menu-head:has(.empty-avatar-img) .menu-empty-plus,
+[data-theme="bright"] .avatar-btn.guest-empty .nav-empty-plus{color:#a21caf;
+  background:linear-gradient(145deg,rgba(124,58,237,.14),rgba(217,70,239,.10));border-color:rgba(162,28,175,.45)}
+@media (max-width:760px){.profile-menu{width:min(300px,calc(100vw - 20px))}}
+.avatar-btn.guest-empty{width:44px;height:44px;flex:none;padding:0}
+.avatar-btn.guest-empty .nav-empty-plus{width:44px;height:44px;border-radius:50%}
+@media (max-width:900px){.avatar-btn.guest-empty,.avatar-btn.guest-empty .nav-empty-plus{width:38px;height:38px}}
+
+/* Sign-in icon near No account only, clean simple */
+.profile-menu-title{display:flex;align-items:center;gap:8px}
+.profile-menu-title .signin-ic{display:none;color:#e879f9;line-height:0}
+.profile-menu-title .signin-ic svg{width:19px;height:19px;display:block}
+.profile-menu.guest-menu .signin-ic{display:block}
+[data-theme="bright"] .profile-menu-title .signin-ic{color:#a21caf}
+.profile-menu-head:has(.empty-avatar-img) .menu-empty-plus{font-size:24px;font-weight:700}
+.avatar-btn.guest-empty .nav-empty-plus{font-size:20px;font-weight:700}
+
+/* Add account premium full-width gradient pill */
+.profile-menu-switch button.guest-add-account{justify-content:center;min-height:54px;padding:10px 18px;border-radius:999px;
+  color:#fff!important;background:linear-gradient(100deg,#6d28d9 0%,#9522db 42%,#c026d3 72%,#e843c8 100%);
+  border:1px solid rgba(240,171,252,.55);box-shadow:0 12px 28px -14px rgba(217,70,239,.85)}
+.profile-menu-switch button.guest-add-account:hover{color:#fff!important;transform:translateY(-1px);
+  background:linear-gradient(100deg,#7c3aed 0%,#a21caf 48%,#d946ef 78%,#ec4899 100%)}
+.profile-menu-switch button.guest-add-account .profile-menu-add{width:30px;height:30px;border:none;
+  background:rgba(255,255,255,.18);color:#fff}
+.profile-menu-switch button.guest-add-account .profile-menu-add svg{width:18px;height:18px;display:block}
+
+/* Guest card centered layout (Mohamed chosen example) */
+.profile-menu.guest-menu{width:320px;padding:22px 20px 16px;border-radius:26px;text-align:center}
+.profile-menu.guest-menu .profile-menu-head{flex-direction:column;align-items:center;justify-content:center;gap:0;padding:2px 6px 16px;margin:0;border-bottom:none;text-align:center}
+.profile-menu.guest-menu .profile-menu-head>div{flex:none;width:100%;text-align:center}
+.profile-menu.guest-menu .menu-empty-plus{width:86px!important;height:86px!important;margin:0 auto 16px;border-radius:50%;color:#fff;
+  background:radial-gradient(circle at 32% 24%,#c084fc 0%,#9333ea 42%,#c026d3 78%,#e843c8 100%);
+  border:1.5px solid rgba(240,171,252,.85);
+  box-shadow:0 0 0 7px rgba(168,85,247,.16),0 0 34px 4px rgba(217,70,239,.55),0 16px 34px -14px rgba(168,85,247,.9)}
+.profile-menu.guest-menu .menu-empty-plus svg{width:42px;height:42px}
+.profile-menu.guest-menu .profile-menu-title{justify-content:center}
+.profile-menu.guest-menu .profile-menu-title .signin-ic{display:none}
+.profile-menu.guest-menu .profile-menu-head strong{font-size:24px;font-weight:750;letter-spacing:.01em;text-align:center}
+.profile-menu.guest-menu .profile-menu-head small{display:none}
+.profile-menu.guest-menu .profile-menu-switch{padding:0 0 12px;border-bottom:none}
+.profile-menu.guest-menu .guest-add-account{width:100%;min-height:56px;border-radius:999px;font-size:16px}
+.profile-menu.guest-menu .guest-add-account .profile-menu-add{background:transparent;width:auto;height:auto}
+.profile-menu.guest-menu .guest-add-account .profile-menu-add svg{width:22px;height:22px}
+.avatar-btn.guest-empty .nav-empty-plus{color:#fff;background:linear-gradient(145deg,#7c3aed,#c026d3 70%,#e843c8);
+  border:1.5px solid rgba(240,171,252,.8);box-shadow:0 0 18px -2px rgba(217,70,239,.75)}
+.avatar-btn.guest-empty .nav-empty-plus svg{width:22px;height:22px}
+[data-theme="bright"] .profile-menu.guest-menu .menu-empty-plus{color:#fff;background:radial-gradient(circle at 32% 24%,#c084fc 0%,#9333ea 42%,#c026d3 78%,#e843c8 100%);border-color:rgba(192,38,211,.65)}
+[data-theme="bright"] .avatar-btn.guest-empty .nav-empty-plus{color:#fff;background:linear-gradient(145deg,#7c3aed,#c026d3 70%,#e843c8);border-color:rgba(192,38,211,.6)}
+@media (max-width:760px){.profile-menu.guest-menu{width:min(320px,calc(100vw - 20px))}}
+
+/* No useless UI descriptions anywhere */
+#profile-menu-sub{display:none!important}
+.footer-brand p{display:none}

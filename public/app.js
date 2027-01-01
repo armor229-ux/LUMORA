@@ -1417,7 +1417,7 @@ async function viewSearch(q = '') {
       <span class="search-row-text"><b>${esc(displayTitle(m))}</b><small>${typeOf(m) === 'tv' ? 'Series' : 'Movie'} · ${yearOf(m)}${ratingText(m)}</small></span>
       <span class="search-row-go">▶ Watch</span></a>`).join('')
       + (query ? `<button class="search-row search-row-query" data-suggest="${esc(query)}"><span class="search-row-art plain">⌕</span>
-        <span class="search-row-text"><b>${esc(query.toLowerCase())}</b><small>Search series &amp; movies</small></span>
+        <span class="search-row-text"><b>${esc(query.toLowerCase())}</b></span>
         <span class="search-row-go">Search</span></button>` : '') : '';
     suggest.querySelectorAll('[data-suggest]').forEach(b => b.onclick = () => {
       input.value = b.dataset.suggest;
@@ -1622,7 +1622,7 @@ async function viewWatch(type, id, season0, episode0) {
       <button class="wp-fs" id="wp-fs" aria-label="Fullscreen with Watch Party" title="Fullscreen">⛶</button>
       <button class="wp-pill" id="wp-pill" aria-expanded="false"><span class="wp-pill-dot" aria-hidden="true"></span>Watch Party<span class="wp-pill-count" id="wp-pill-count" hidden></span></button>
       <section class="wp-panel" id="wp-panel" aria-label="Watch Party" hidden>
-        <div class="wp-head"><div><h2>Watch Party</h2><p>Everyone watches the same moment, together.</p></div></div>
+        <div class="wp-head"><div><h2>Watch Party</h2></div></div>
         <div id="wp-entry">
           <button class="wp-create" id="wp-create">Create room</button>
           <div class="wp-or"><span></span>or join with a code<span></span></div>
@@ -1636,7 +1636,7 @@ async function viewWatch(type, id, season0, episode0) {
           <ul class="wp-members" id="wp-members"></ul>
           <div class="wp-resync-row" id="wp-resync-row" hidden>
             <div class="wp-resync-text"><b id="wp-resync-title">You're behind the host</b>
-              <small>Jump to the host's moment</small></div>
+              </div>
             <button class="wp-resync" id="wp-resync" type="button"><span aria-hidden="true">↻</span> Resync</button>
           </div>
           <div class="wp-chat" id="wp-chat" aria-live="polite"></div>
@@ -1658,7 +1658,7 @@ async function viewWatch(type, id, season0, episode0) {
         <div class="season-eps" id="season-eps"><p class="season-note">Loading episodes…</p></div>
       </section></div>` : ''}
     <p class="notice" id="buffer-note" hidden style="margin-top:14px">Player is taking a while — if it does not start, switch server above.</p>
-    <p class="player-note">Lumora does not host videos — playback is provided by third-party servers. <a href="#/title/${type}/${id}">ⓘ Details</a></p>
+    
   </div>`;
   const frame = document.getElementById('player-frame');
   const loadingBox = document.getElementById('player-loading');
@@ -2171,7 +2171,7 @@ function wireWatchParty(ctx) {
     const box = $('wp-chat'); if (!box) return;
     box.innerHTML = all.length ? all.map(m =>
       `<p${m.tmp ? ' class="wp-pending"' : ''}><b>${esc(m.name || 'Guest')}</b> ${esc(m.body || '')}${m.tmp ? ' <span class="wp-tick">✓</span>' : ''}</p>`).join('')
-      : '<p class="wp-chat-empty">Say hello to your party.</p>';
+      : '';
     requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; }); }
   function apply(snap) {
     if (!snap || !snap.room || snap.room.code !== P.code) return;
@@ -2210,7 +2210,7 @@ function wireWatchParty(ctx) {
     $('wp-members').innerHTML = members.map(m => `<li class="wp-member">
       <span class="wp-avatar"><img src="${avatarFor(m)}" alt="" loading="lazy"></span>
       <span class="wp-member-text"><b>${esc(m.name || 'Guest')}${m.host ? ' <em class="wp-host">HOST</em>' : ''}</b>
-      <small>${m.host ? 'Controls playback for everyone' : 'Watching with you'}</small></span>
+      </span>
       <span class="wp-sync"><i></i>${m.host ? 'Live' : m.id === snap.you ? myStatus : 'Watching'}</span></li>`).join(''); }
   }
   function syncStatus() {
@@ -2568,7 +2568,7 @@ function refreshProfileChrome() {
   const img = document.getElementById('nav-avatar');
   if (btn) { btn.classList.toggle('guest-empty', guest);
     btn.setAttribute('aria-label', guest ? 'Add account' : 'Profile and settings'); }
-  if (img) { if (guest) img.removeAttribute('src'); else img.src = avatarUrl(currentProfile().avatar); }
+  if (img) { img.hidden = guest; if (guest) img.removeAttribute('src'); else img.src = avatarUrl(currentProfile().avatar); }
 }
 const avatarUrl = a => (a && a.startsWith('avatars/') && !a.includes('?')) ? a + '?v=20270101cd' : a;
 /* Display-only fallback for empty / corrupt-encoding names (replacement or
@@ -2603,22 +2603,22 @@ function viewSettings() {
         <label>Profile name<input class="input" name="pname" maxlength="24" value="${esc(profile.name)}" autocomplete="nickname"></label>
         <button class="btn btn-glass" type="submit">Save Name</button>
       </form>
-    </section>` : `<section class="panel"><h2>No account</h2><p>Add an account with your name and profile picture to save My List and Continue Watching.</p></section>`}
+    </section>` : `<section class="panel"><h2>No account</h2></section>`}
     <section class="panel"><h2>Playback</h2>
-      <div class="row"><div><strong>Default server</strong><p>Used first when you press Watch. Switch anytime on the player.</p></div>
+      <div class="row"><div><strong>Default server</strong></div>
         <div class="seg" role="group" aria-label="Default server">
           ${SERVERS.map(([x,label]) => `<button class="chip-btn${x === server ? ' active' : ''}" data-defserver="${x}" aria-pressed="${x === server}">${label}</button>`).join('')}
         </div></div>
-      <div class="row"><div><strong>Subtitles</strong><p>Provided by the playback server — choose them in the player's own controls.</p></div><span class="notice">In player</span></div>
-      <div class="row"><div><strong>Catalogue language</strong><p>Titles &amp; descriptions from TMDB.</p></div>
+      <div class="row"><div><strong>Subtitles</strong></div><span class="notice">In player</span></div>
+      <div class="row"><div><strong>Catalogue language</strong></div>
         ${hoverSelect({ id: 'lang-select', btnCls: 'input', label: 'Catalogue language', value: lang, options: [['en-US', 'English'], ['ar-SA', 'العربية'], ['fr-FR', 'Français']] })}</div>
     </section>
     <section class="panel"><h2>Appearance</h2>
-      <div class="row"><div><strong>Light theme</strong><p>Bright violet, easy in daylight.</p></div>${sw('theme-switch', bright, 'Light theme')}</div>
-      <div class="row"><div><strong>Reduce motion</strong><p>Calms hero rotation and animations.</p></div>${sw('motion-switch', pf.reduceMotion, 'Reduce motion')}</div>
-      <div class="row"><div><strong>Hero auto-rotate</strong><p>The featured presentation changes every few seconds.</p></div>${sw('hero-switch', pf.heroRotate !== false, 'Hero auto-rotate')}</div>
-      <div class="row"><div><strong>Sound effects</strong><p>Subtle Lumora chimes, whooshes and cinema pulses.</p></div>${sw('sound-switch', LumoraSound.enabled(), 'Sound effects')}</div>
-      <div class="row sound-volume-row"><div><strong>Sound volume</strong><p>Kept soft and premium by default.</p></div>
+      <div class="row"><div><strong>Light theme</strong></div>${sw('theme-switch', bright, 'Light theme')}</div>
+      <div class="row"><div><strong>Reduce motion</strong></div>${sw('motion-switch', pf.reduceMotion, 'Reduce motion')}</div>
+      <div class="row"><div><strong>Hero auto-rotate</strong></div>${sw('hero-switch', pf.heroRotate !== false, 'Hero auto-rotate')}</div>
+      <div class="row"><div><strong>Sound effects</strong></div>${sw('sound-switch', LumoraSound.enabled(), 'Sound effects')}</div>
+      <div class="row sound-volume-row"><div><strong>Sound volume</strong></div>
         <label class="sound-volume"><input type="range" id="sound-volume" min="0" max="100" step="1" value="${LumoraSound.volume()}" aria-label="Sound volume" ${LumoraSound.enabled() ? '' : 'disabled'}><output id="sound-volume-value">${LumoraSound.volume()}%</output></label></div>
     </section>
     ${hasAccount() ? `<section class="panel"><h2>My Library</h2>
@@ -2638,13 +2638,13 @@ function viewSettings() {
           <p class="error" id="auth-error" hidden></p>
           <div style="display:flex;gap:12px;flex-wrap:wrap"><button class="btn btn-primary" type="submit">Sign In</button>
           <button class="btn btn-glass" type="button" id="sign-up">Create Account</button></div>
-          <p class="notice">Local account on this device — same storage as before.</p></form>`}
+          </form>`}
     </section>
     <section class="panel"><h2>Data &amp; Privacy</h2>
-      <div class="row"><div><strong>Stored on this device</strong><p>Profile, list, history and preferences never leave your browser.</p></div></div>
-      <div class="row"><div><strong>Catalogue cache</strong><p>Fresh titles load faster from a short local cache.</p></div>
+      <div class="row"><div><strong>Stored on this device</strong></div></div>
+      <div class="row"><div><strong>Catalogue cache</strong></div>
         <button class="btn btn-glass" id="clear-cache">Clear Cache</button></div>
-      <div class="row"><div><strong>About Lumora</strong><p>Cinematic movies &amp; series. Artwork &amp; metadata by TMDB; Lumora hosts no videos.</p></div></div>
+      <div class="row"><div><strong>About Lumora</strong></div></div>
     </section>
     </div></div>`;
   document.querySelectorAll('[data-avatar]').forEach(b => b.onclick = () => {
@@ -2863,7 +2863,7 @@ function paintSettings(view, section = '') {
   card.classList.toggle('center', view === 'welcome' || view === 'done' || view === 'profiles' || view === 'delete-profile');
   const sw = (id, on, label) => `<button class="switch" data-switch="${id}" role="switch" aria-checked="${!!on}" aria-label="${label}"></button>`;
   const row = (key, icon, title, sub) => `<button class="settings-row" data-section="${key}" aria-expanded="${section === key}">
-      <span class="settings-ric" aria-hidden="true">${icon}</span><span class="settings-row-text"><strong>${title}</strong><small>${sub}</small></span>
+      <span class="settings-ric" aria-hidden="true">${icon}</span><span class="settings-row-text"><strong>${title}</strong></span>
       <span class="settings-chev" aria-hidden="true">›</span></button>`;
   let body = '';
   if (view === 'settings') {
@@ -2872,7 +2872,7 @@ function paintSettings(view, section = '') {
     const backup = store.get('lumora_deleted_profile_backup', null)?.profile;
     body = `<div class="settings-head">${cardX}<div class="acct-eyebrow">⚙ Settings</div><h2>Your Lumora, <b>your way</b></h2>
     ${guest ? `<button class="settings-profhead guest" data-act="create"><span class="empty-avatar" aria-hidden="true">+</span><span><strong>No account</strong>
-      <small>Add account — name &amp; profile picture</small></span><span class="settings-chev">›</span></button>
+      </span><span class="settings-chev">›</span></button>
       ${backup ? `<button class="text-btn" data-act="restore-deleted">Restore deleted profile (${esc(displayName(backup.name))})</button>` : ''}`
     : `<button class="settings-profhead" data-act="profiles"><img decoding="async" src="${esc(avatarUrl(profile.avatar))}" alt=""><span><strong>${esc(displayName(profile.name))}</strong>
       <small>${user ? 'Local account' : 'Local profile'}${profiles.length ? ` · Profile ${idx + 1} of ${profiles.length}` : ''}</small></span><span class="settings-chev">›</span></button>`}</div>
@@ -2883,18 +2883,18 @@ function paintSettings(view, section = '') {
       ${store.get('lumora_deleted_profile_backup', null)?.profile ? `<button class="text-btn" data-act="restore-deleted">Restore deleted profile (${esc(displayName(store.get('lumora_deleted_profile_backup', null).profile.name))})</button>` : ''}</div></div>`}
     ${row('playback', '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>', 'Playback', 'Server, language, subtitles')}
     <div class="settings-sub${section === 'playback' ? ' open' : ''}" data-sub="playback"><div class="settings-sub-inner">
-      <div class="settings-line"><span><strong>Default server</strong><small>Used first when you press Watch.</small></span>
+      <div class="settings-line"><span><strong>Default server</strong></span>
         <span class="seg">${SERVERS.map(([x,label]) => `<button class="chip-btn${x === server ? ' active' : ''}" data-defserver="${x}" aria-pressed="${x === server}">${label}</button>`).join('')}</span></div>
-      <div class="settings-line"><span><strong>Catalogue language</strong><small>Titles &amp; descriptions from TMDB.</small></span>
+      <div class="settings-line"><span><strong>Catalogue language</strong></span>
         ${hoverSelect({ id: 'card-lang', btnCls: 'input', label: 'Catalogue language', value: lang, options: [['en-US', 'English'], ['ar-SA', 'العربية'], ['fr-FR', 'Français']] })}</div>
-      <div class="settings-line"><span><strong>Subtitles</strong><small>Choose them in the player's own controls.</small></span><span class="notice">In player</span></div></div></div>
+      <div class="settings-line"><span><strong>Subtitles</strong></span><span class="notice">In player</span></div></div></div>
     ${row('appearance', '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg>', 'Appearance', 'Theme, sound, motion, hero rotation')}
     <div class="settings-sub${section === 'appearance' ? ' open' : ''}" data-sub="appearance"><div class="settings-sub-inner">
-      <div class="settings-line"><span><strong>Light theme</strong><small>Bright violet, easy in daylight.</small></span>${sw('theme', bright, 'Light theme')}</div>
-      <div class="settings-line"><span><strong>Reduce motion</strong><small>Calms hero rotation and animations.</small></span>${sw('motion', pf.reduceMotion, 'Reduce motion')}</div>
-      <div class="settings-line"><span><strong>Hero auto-rotate</strong><small>The featured presentation changes every few seconds.</small></span>${sw('hero', pf.heroRotate !== false, 'Hero auto-rotate')}</div>
-      <div class="settings-line"><span><strong>Sound effects</strong><small>Subtle Lumora chimes, whooshes and cinema pulses.</small></span>${sw('sound', LumoraSound.enabled(), 'Sound effects')}</div>
-      <div class="settings-line sound-volume-row"><span><strong>Sound volume</strong><small>Kept soft and premium by default.</small></span>
+      <div class="settings-line"><span><strong>Light theme</strong></span>${sw('theme', bright, 'Light theme')}</div>
+      <div class="settings-line"><span><strong>Reduce motion</strong></span>${sw('motion', pf.reduceMotion, 'Reduce motion')}</div>
+      <div class="settings-line"><span><strong>Hero auto-rotate</strong></span>${sw('hero', pf.heroRotate !== false, 'Hero auto-rotate')}</div>
+      <div class="settings-line"><span><strong>Sound effects</strong></span>${sw('sound', LumoraSound.enabled(), 'Sound effects')}</div>
+      <div class="settings-line sound-volume-row"><span><strong>Sound volume</strong></span>
         <label class="sound-volume"><input type="range" data-sound-volume min="0" max="100" step="1" value="${LumoraSound.volume()}" aria-label="Sound volume" ${LumoraSound.enabled() ? '' : 'disabled'}><output data-sound-volume-value>${LumoraSound.volume()}%</output></label></div></div></div>
     ${guest ? '' : row('library', '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>', 'My Library', 'My List & Continue Watching') + `
     <div class="settings-sub${section === 'library' ? ' open' : ''}" data-sub="library"><div class="settings-sub-inner">
@@ -2906,21 +2906,20 @@ function paintSettings(view, section = '') {
     <div class="settings-sub${section === 'account' ? ' open' : ''}" data-sub="account"><div class="settings-sub-inner">
       ${user ? `<div class="settings-line"><span><strong>${esc(cleanName(user.name) || cleanName(user.email) || displayName(profile.name))}</strong><small>Signed in on this device${user.hasPassword ? ' · password set' : ' · no password'}.</small></span>
         <button class="btn btn-glass settings-small-btn" data-act="sign-out">Sign Out</button></div>`
-      : `<div class="settings-line"><span><strong>No local account yet</strong><small>Create one in under a minute — no email.</small></span>
+      : `<div class="settings-line"><span><strong>No local account yet</strong></span>
         <button class="btn btn-primary settings-small-btn" data-act="create">Create account</button></div>`}
-      <div class="settings-line"><span><strong>Stored on this device</strong><small>Profile, list, history and preferences never leave your browser.</small></span></div>
-      <div class="settings-line"><span><strong>Catalogue cache</strong><small>Fresh titles load faster from a short local cache.</small></span>
+      <div class="settings-line"><span><strong>Stored on this device</strong></span></div>
+      <div class="settings-line"><span><strong>Catalogue cache</strong></span>
         <button class="btn btn-glass settings-small-btn" data-act="clear-cache">Clear Cache</button></div>
-      <div class="settings-line"><span><strong>About Lumora</strong><small>Cinematic movies &amp; series. Artwork &amp; metadata by TMDB; Lumora hosts no videos.</small></span></div></div></div>`;
+      <div class="settings-line"><span><strong>About Lumora</strong></span></div></div></div>`;
   } else if (view === 'welcome') {
     body = `${cardX}<div class="acct-eyebrow">✦ Welcome to Lumora</div><h2>Make it <b>yours</b></h2>
-    <p class="acct-sub">Create your local account in under a minute.<br>No email. No sign-up. Just you and cinema.</p>
-    <div class="acct-feats"><div><span>👤</span><p>Your own profile &amp; avatar</p></div><div><span>♥</span><p>My List &amp; Continue Watching</p></div><div><span><svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg></span><p>Private — stays on this device</p></div></div>
+    
     ${progBar(1, 'Welcome')}<button class="acct-btn primary" data-act="to-name">Create my account →</button>
     <button class="acct-skip" data-act="guest">Continue as guest</button>`;
   } else if (view === 'name') {
     body = `${cardX}<div class="acct-eyebrow">✦ Create account</div><h2>What should we <b>call you?</b></h2>
-    <p class="acct-sub">This name appears on your profile, greetings and My List.</p>
+    
     <form id="acct-name-form"><label class="acct-label" for="acct-name">Your name</label>
     <input class="acct-input" id="acct-name" maxlength="24" autocomplete="nickname" value="${esc(acctDraft?.name || '')}" placeholder="Your name">
     <p class="error" id="acct-error" hidden></p>${progBar(2, 'Your name')}
@@ -2928,14 +2927,14 @@ function paintSettings(view, section = '') {
     <button class="acct-skip" data-act="to-welcome">← Back</button>`;
   } else if (view === 'avatar') {
     body = `${cardX}<div class="acct-eyebrow">✦ Create account</div><h2>Choose your <b>avatar</b></h2>
-    <p class="acct-sub">Pick a picture for ${esc(acctDraft?.name || 'your')} profile. You can change it anytime.</p>
+    
     <div class="acct-avatars">${[1,2,3,4,5,6,7,8].map(n => `<button data-acct-avatar="${n}" class="${acctDraft?.avatar === `avatars/avatar-${n}.svg` ? 'sel' : ''}" aria-pressed="${acctDraft?.avatar === `avatars/avatar-${n}.svg`}">
       <img src="avatars/avatar-${n}.svg?v=20270101cd" alt="Avatar ${n}"><span>${acctDraft?.avatar === `avatars/avatar-${n}.svg` ? 'Selected' : 'Avatar ' + n}</span></button>`).join('')}</div>
     ${progBar(3, 'Avatar')}<button class="acct-btn primary" data-act="to-password">Continue →</button>
     <button class="acct-skip" data-act="to-name">← Back</button>`;
   } else if (view === 'password') {
     body = `${cardX}<div class="acct-eyebrow">✦ Create account</div><h2>Add a password? <b>Your choice</b></h2>
-    <p class="acct-sub">Optional. A password locks your profile on this device — skip it and you're in instantly.</p>
+    
     <form id="acct-pw-form"><label class="acct-label" for="acct-pw">Password <span>· optional</span></label>
     <div class="acct-pw-wrap"><input class="acct-input" id="acct-pw" type="password" minlength="4" autocomplete="new-password" placeholder="••••••••">
     <button type="button" class="acct-show" data-act="show-pw">Show</button></div>
@@ -2947,7 +2946,7 @@ function paintSettings(view, section = '') {
   } else if (view === 'done') {
     const p = acctDraft || profile;
     body = `<div class="acct-check" aria-hidden="true">✓</div><div class="acct-eyebrow">✦ You're in</div><h2>Welcome, <b>${esc(displayName(p.name))}</b></h2>
-    <p class="acct-sub">Your local account is ready. My List, Continue Watching<br>and recommendations now belong to your profile.</p>
+    
     <div class="settings-profhead static"><img decoding="async" src="${esc(avatarUrl(p.avatar))}" alt=""><span><strong>${esc(displayName(p.name))}</strong>
       <small>Local account · ${p.hasPassword ? 'Password set' : 'No password'}</small></span><span class="settings-chev">✓</span></div>
     <button class="acct-btn primary" data-act="close">▶ Start watching</button>
@@ -2962,7 +2961,7 @@ function paintSettings(view, section = '') {
     body = p ? `${cardX}<div class="acct-eyebrow danger-eyebrow">${trashIc} Delete profile</div><h2>Delete <b>${esc(displayName(p.name))}?</b></h2>
     <div class="delete-profhead"><img decoding="async" src="${esc(avatarUrl(p.avatar))}" alt=""><span><strong>${esc(displayName(p.name))}</strong>
       <small>${p.passwordHash ? 'Locked profile · password required' : 'Local profile on this device'}</small></span></div>
-    <p class="acct-sub">This removes this profile from this device${p.name === profile.name && p.avatar === profile.avatar ? ', including its My List and Continue Watching' : ''}. This cannot be undone.</p>
+    
     <form id="acct-delete-form">${p.passwordHash ? `<label class="acct-label" for="acct-delete-pw">Profile password</label>
     <input class="acct-input" id="acct-delete-pw" type="password" autocomplete="current-password" placeholder="••••••••">` : ''}
     <p class="error" id="acct-error" hidden></p>
@@ -2972,7 +2971,7 @@ function paintSettings(view, section = '') {
   } else if (view === 'unlock') {
     const p = profiles[acctDraft?.unlockIndex];
     body = `${cardX}<div class="acct-eyebrow"><svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg> Locked profile</div><h2>Welcome back, <b>${esc(displayName(p?.name))}</b></h2>
-    <p class="acct-sub">Enter this profile's password to continue.</p>
+    
     <form id="acct-unlock-form"><label class="acct-label" for="acct-unlock-pw">Password</label>
     <input class="acct-input" id="acct-unlock-pw" type="password" autocomplete="current-password" placeholder="••••••••">
     <p class="error" id="acct-error" hidden></p>
@@ -3214,6 +3213,8 @@ function fillProfileMenu() {
     : (user ? 'Local account' : 'Local profile') + (profiles.length ? ' · Profile ' + (idx + 1) + ' of ' + profiles.length : '');
   const menuAvatar = document.getElementById('profile-menu-avatar');
   menuAvatar.classList.toggle('empty-avatar-img', guest);
+  profileMenu.classList.toggle('guest-menu', guest);
+  menuAvatar.hidden = guest;
   if (guest) menuAvatar.removeAttribute('src'); else menuAvatar.src = avatarUrl(p.avatar);
   const libLink = document.querySelector('[data-profile-act="library"]');
   if (libLink) libLink.hidden = guest;
@@ -3224,7 +3225,7 @@ function fillProfileMenu() {
   document.getElementById('profile-menu-profiles').innerHTML =
     profiles.map((x, i) => `<span class="profile-tile menu-tile"><button type="button" data-profile-switch="${i}" class="${x.name === p.name && x.avatar === p.avatar ? 'sel' : ''}" aria-label="Switch to ${esc(displayName(x.name))}">
       <img decoding="async" src="${esc(avatarUrl(x.avatar))}" alt=""><span>${esc(displayName(x.name))}${x.passwordHash ? ' <svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg>' : ''}</span></button><button type="button" class="profile-delete" data-profile-delete="${i}" aria-label="Delete profile ${esc(displayName(x.name))}" title="Delete profile">${trashIc}</button></span>`).join('') +
-    `<button type="button" data-profile-add aria-label="${guest ? 'Add account' : 'Add profile'}"><span class="profile-menu-add">+</span><span>${guest ? 'Add account' : 'Add'}</span></button>`;
+    `<button type="button" class="${guest ? 'guest-add-account' : ''}" data-profile-add aria-label="${guest ? 'Add account' : 'Add profile'}"><span class="profile-menu-add">${guest ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="8" r="3.4"/><path d="M4.6 19.2c.8-3 2.8-4.5 5.4-4.5 1.7 0 3.1.65 4.1 1.9"/><path d="M15.5 5.5H19a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 19 18.5h-3.5"/><path d="m14.5 9.5 2.5 2.5-2.5 2.5"/></svg>' : '+'}</span><span>${guest ? 'Add account' : 'Add'}</span></button>`;
 }
 function openProfileMenu() {
   if (!profileBtn || !profileMenu || profileSuppress || settingsOverlay) return;
