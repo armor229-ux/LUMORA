@@ -1581,36 +1581,45 @@ async function viewWatch(type, id, season0, episode0) {
       const vv = window.visualViewport;
       const vw = vv ? vv.width : innerWidth, vh = vv ? vv.height : innerHeight;
       const br = btn.getBoundingClientRect(), gap = 12, margin = 12;
+      /* Top limit clears the navbar (Mohamed 2027-01-01: panel opened
+         upward but too tall, top above screen/behind navbar, upper
+         season pills cut). Height is capped to the space above the
+         button minus this navbar zone — never forced taller. */
+      const topLimit = 76;
       const width = Math.min(640, vw - margin * 2);
-      const above = Math.max(120, br.top - gap - margin);
+      const above = Math.max(140, br.top - gap - topLimit);
       const cap = Math.min(vh * 0.7, above);
       const pills = panel.querySelector('.season-pills');
       const pillsH = pills ? pills.offsetHeight : 0;
       const epsNatural = epsBox.scrollHeight || epsBox.offsetHeight || 160;
       const desired = pillsH + Math.min(epsNatural, 460) + 36;
-      const height = Math.max(120, Math.min(cap, Math.max(desired, Math.min(400, cap))));
+      const height = Math.max(Math.min(160, cap), Math.min(cap, desired));
       panel.classList.add('up');
       panel.style.position = 'fixed';
       panel.style.width = width + 'px';
       panel.style.maxHeight = cap + 'px';
       panel.style.height = height + 'px';
       panel.style.left = Math.max(margin, Math.min(br.left, vw - width - margin)) + 'px';
-      panel.style.top = 'auto';
-      panel.style.bottom = Math.max(margin, innerHeight - br.top + gap) + 'px';
+      /* Explicit top anchoring: top >= 76 always, and because
+         height <= above, bottom stays above the button. */
+      panel.style.top = Math.max(topLimit, br.top - gap - height) + 'px';
+      panel.style.bottom = 'auto';
       panel.style.zIndex = '120';
       const epsMax = Math.max(60, height - pillsH - 36);
       epsBox.style.maxHeight = epsMax + 'px';
       if (parseFloat(epsBox.style.minHeight) > epsMax) epsBox.style.minHeight = epsMax + 'px';
-      /* Final guard: measured panel bottom must stay above the button
-         top and panel top inside the viewport, whatever rounding or
-         the scale transition did. */
+      /* Final guard: measured panel top below the navbar and bottom
+         above the button top, whatever rounding/scale did. */
       const r = panel.getBoundingClientRect();
-      if (r.bottom > br.top - 4)
-        panel.style.bottom = (parseFloat(panel.style.bottom) + (r.bottom - (br.top - gap))) + 'px';
-      const r2 = panel.getBoundingClientRect();
-      if (r2.top < margin) {
-        panel.style.height = Math.max(120, height - (margin - r2.top)) + 'px';
-        panel.style.maxHeight = panel.style.height;
+      if (r.top < topLimit || r.bottom > br.top - 4) {
+        const shrink = Math.max(topLimit - r.top, r.bottom - (br.top - gap), 0);
+        const h2 = Math.max(120, height - shrink);
+        panel.style.height = h2 + 'px';
+        panel.style.maxHeight = h2 + 'px';
+        panel.style.top = Math.max(topLimit, br.top - gap - h2) + 'px';
+        const epsMax2 = Math.max(60, h2 - pillsH - 36);
+        epsBox.style.maxHeight = epsMax2 + 'px';
+        if (parseFloat(epsBox.style.minHeight) > epsMax2) epsBox.style.minHeight = epsMax2 + 'px';
       }
     };
     let fitRaf = 0;

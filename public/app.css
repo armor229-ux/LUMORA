@@ -3701,3 +3701,13 @@ body:has(.settings-overlay) .brand-wrap::after{animation-play-state:paused}
   18%{transform:translate(-50%,-56%) scale(.96);opacity:.58}
   38%{transform:translate(-50%,-50%) scale(.78);opacity:.34}
   58%{transform:translate(-50%,-44%) scale(.88);opacity:.46}}
+
+/* Season panel height cap (Mohamed 2027-01-01): panel top stays below
+   navbar (JS caps height to space above button, top>=76px); season
+   pills sticky/visible at panel top, episodes scroll inside below. */
+.season-panel .season-pills{position:sticky;top:0;z-index:3;flex:none;
+  background:linear-gradient(180deg,rgba(24,10,48,.97),rgba(24,10,48,.92));
+  border-radius:14px}
+[data-theme="bright"] .season-panel .season-pills{
+  background:linear-gradient(180deg,rgba(255,255,255,.97),rgba(243,232,255,.94))}
+.season-panel .season-eps{flex:1 1 auto;min-height:0;overflow-y:auto}
