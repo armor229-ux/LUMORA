@@ -1706,10 +1706,11 @@ async function viewDetail(type, id, seasonParam) {
 }
 
 /* ---------- Watch servers 1-3 ---------- */
-const SERVERS=[['vidora','Aurora','Ready'],['vidy','Nebula','Ready'],['binge','Eclipse','Party sync'],['beamcube','Halo','Party · Most stable'],['cinesrc','Nova','Party sync']];
+const SERVERS=[['vidora','Aurora','Ready'],['vidy','Nebula','Ready'],['binge','Eclipse','Party sync'],['beamcube','Halo','Party · Most stable'],['cinesrc','Nova','Party sync'],['sahara','Sahara','Moroccan · Hindi']];
 /* Party-capable = documented postMessage play/pause/seek commands:
-   Eclipse, Halo, Nova. Aurora/Nebula expose events only (no commands),
-   so a party created there starts on Halo, the most stable party server. */
+   Eclipse, Halo, Nova. Aurora/Nebula/Sahara expose events only (no
+   commands), so a party created there starts on Halo, the most stable
+   party server. Sahara is the dedicated Moroccan/Hindi server. */
 const PARTY_SERVERS=['binge','beamcube','cinesrc'];
 const PARTY_NAMES={binge:'eclipse',beamcube:'halo',cinesrc:'nova'};
 const validServer=id=>SERVERS.some(x=>x[0]===id)?id:'vidora';
@@ -1729,6 +1730,15 @@ async function viewWatch(type, id, season0, episode0) {
   markContinue({ ...m, media_type: type });
   const seasons = type === 'tv' ? (m.seasons || []).filter(s => s.season_number > 0) : [];
   let season = Math.max(1, +season0 || 1), episode = Math.max(1, +episode0 || 1), server = validServer(store.get('lumora_watch_server', { id: 'vidora' }).id);
+  /* Sahara dedicated default: Moroccan titles (origin MA) and Hindi
+     titles (original language hi) open on Sahara with matching
+     subtitles; every other title keeps the saved default server, and
+     Sahara stays selectable there too. */
+  const titleCountries = [...(m.origin_country || []),
+    ...(m.production_countries || []).map(c => c.iso_3166_1)];
+  const saharaLang = titleCountries.includes('MA') ? 'ar'
+    : m.original_language === 'hi' ? 'hi' : null;
+  if (saharaLang) server = 'sahara';
   const embedUrl = (startAt, autoplay = true) => {
     const tv=type==='tv';
     if(server==='cinesrc') { const base=tv?`https://cinesrc.st/embed/tv/${id}?s=${season}&e=${episode}`:`https://cinesrc.st/embed/movie/${id}`;
@@ -1744,6 +1754,10 @@ async function viewWatch(type, id, season0, episode0) {
          embed restoring an old saved position and the seek command in
          follow() lands the guest on the host moment after load. */
       return startAt!=null?`${base}?autoplay=${autoplay?1:0}&resume=0`:base; }
+    if(server==='sahara') { const base=tv?`https://autoembed.me/tv/tmdb/${id}-${season}-${episode}`:`https://autoembed.me/movie/tmdb/${id}`;
+      const q=[]; if(saharaLang) q.push(`ds_lang=${saharaLang}`);
+      if(startAt!=null) q.push(`startAt=${Math.max(0,Math.floor(startAt))}`);
+      return q.length?`${base}?${q.join('&')}`:base; }
     if(server==='vidy') return tv?`https://www.viduki.net/1/tv/${id}/${season}/${episode}`:`https://www.viduki.net/1/movie/${id}`;
     const base=tv?`https://vidora.ac/tv/${id}/${season}/${episode}`:`https://vidora.ac/movie/${id}`;
     if (startAt==null && autoplay!==false) return base;
@@ -1852,6 +1866,9 @@ async function viewWatch(type, id, season0, episode0) {
        Manual play inside the player still works (user gesture). */
     frame.setAttribute('allow', autoplay === false ? 'fullscreen; encrypted-media; picture-in-picture'
       : server === 'vidy' ? 'encrypted-media; autoplay *; fullscreen *' : 'autoplay; fullscreen; encrypted-media; picture-in-picture');
+    /* Sahara note: a sandboxed iframe was tested and the player
+       explicitly blocks sandboxed frames ("Playback blocked"), so
+       Sahara keeps the exact existing unsandboxed attributes. */
     frame.src = embedUrl(startAt, autoplay);
     setHashSilently(type === 'tv' ? `#/watch/tv/${id}/${season}/${episode}` : `#/watch/movie/${id}`, false);
   };
@@ -1876,6 +1893,8 @@ async function viewWatch(type, id, season0, episode0) {
       evServer = 'cinesrc'; event = e.data.type.slice(8); time = e.data.currentTime; }
     else if (e.origin === 'https://vidora.ac' && e.data?.type === 'PLAYER_EVENT') {
       evServer = 'vidora'; event = e.data.data?.event; time = e.data.data?.currentTime; }
+    else if (/^https:\/\/([a-z0-9-]+\.)?autoembed\.me$/.test(e.origin) && e.data?.type === 'PLAYER_EVENT') {
+      evServer = 'sahara'; event = e.data.data?.event; time = e.data.data?.currentTime; }
     else return;
     if (evServer !== server) return;
     if (typeof time === 'number' && time >= 0) { switchPos = time; switchAt = Date.now(); }
