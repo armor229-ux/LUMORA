@@ -3632,3 +3632,72 @@ body:has(.settings-overlay) .logo-energy i{animation-play-state:paused}
     drop-shadow(0 1px 1px rgba(59,7,100,.8))
     drop-shadow(0 0 9px rgba(168,85,247,.65))!important}
 [data-theme="bright"] .brand-wrap::before{opacity:.42!important}
+
+/* Season panel ALWAYS upward (Mohamed 2027-01-01): fixed, bottom
+   anchored above the Season button by JS; CSS defaults already up
+   so even the first frame can never paint downward past the footer. */
+.season-panel{position:fixed;top:auto;bottom:12px;left:12px;
+  max-height:min(70vh,calc(100vh - 24px));transform-origin:bottom left}
+.season-panel.up{top:auto;transform-origin:bottom left}
+.season-hover::before{top:auto;bottom:100%;height:16px}
+.season-eps{overflow-y:auto;scrollbar-width:none;-ms-overflow-style:none}
+.season-eps::-webkit-scrollbar{display:none;width:0;height:0}
+.hsel-panel{overflow-y:auto;scrollbar-width:none}
+.hsel-panel::-webkit-scrollbar{display:none;width:0;height:0}
+
+/* White theme logo PREMIUM (Mohamed: dark perfect, white not good).
+   Bright-only asset: silver letters recolored luminous violet-pink-
+   silver gradient, saturated eclipse pixels untouched/identical,
+   no dark plate, no hard outline filters. Chakra energy stronger
+   on white, feathered aura, no edges. Dark logo untouched. */
+[data-theme="bright"] .brand,[data-theme="bright"] .footer .brand{
+  background:none!important;border:0!important;box-shadow:none!important}
+[data-theme="bright"] .brand-wrap .brand-logo{
+  content:url("logo-bright.svg?v=20270101cj");
+  filter:drop-shadow(0 0 6px rgba(192,38,211,.55))
+         drop-shadow(0 3px 12px rgba(124,58,237,.45))!important;
+  opacity:1!important}
+[data-theme="bright"] .logo-energy i{
+  filter:blur(6px) saturate(1.6)!important}
+[data-theme="bright"] .brand-wrap::before{opacity:.68!important}
+
+/* Logo CLEAN (Mohamed): NO static shadow/halo/outline behind logo,
+   either theme — dirty fixed shadow removed. Only moving chakra
+   energy in the letters + periodic eclipse shine pulse. */
+.brand-wrap::before{content:none!important;display:none!important}
+.brand,.footer .brand{box-shadow:none!important;text-shadow:none!important}
+.brand-wrap .brand-logo{filter:none!important}
+[data-theme="bright"] .brand,[data-theme="bright"] .footer .brand{
+  background:none!important;border:0!important;box-shadow:none!important}
+[data-theme="bright"] .brand-wrap .brand-logo{
+  content:url("logo-bright.svg?v=20270101cj");filter:none!important;opacity:1!important}
+/* Eclipse shine pulse: soft feathered light inside the O as the
+   chakra energy reaches it (synced to energy orb 4), full glow
+   moment then settles. No ring/extra circle, colour identical. */
+.brand-wrap::after{content:""!important;display:block!important;position:absolute;
+  left:60%;top:50%;width:19%;aspect-ratio:1;z-index:2;pointer-events:none;
+  transform:translate(-50%,-50%);border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.95) 0%,
+    rgba(249,168,212,.75) 26%,rgba(217,70,239,.38) 52%,transparent 72%);
+  -webkit-mask-image:radial-gradient(circle,#000 30%,transparent 70%);
+  mask-image:radial-gradient(circle,#000 30%,transparent 70%);
+  mix-blend-mode:screen;opacity:0;
+  animation:eclipse-shine 2.9s ease-in-out infinite!important;animation-delay:.96s!important}
+@keyframes eclipse-shine{
+  0%,100%{opacity:0;transform:translate(-50%,-50%) scale(.72)}
+  16%{opacity:.95;transform:translate(-50%,-50%) scale(1.18)}
+  34%{opacity:.28;transform:translate(-50%,-50%) scale(.94)}
+  52%{opacity:0;transform:translate(-50%,-50%) scale(.8)}}
+@media (prefers-reduced-motion:reduce){.brand-wrap::after{animation:none!important;opacity:.25}}
+html[data-motion="reduced"] .brand-wrap::after{animation:none!important;opacity:.25}
+body:has(.settings-overlay) .brand-wrap::after{animation-play-state:paused}
+
+/* White logo clean-tight: chakra stays inside letters, no dirty
+   blur cloud behind. Dark energy untouched. */
+[data-theme="bright"] .logo-energy i{width:23%;filter:blur(4px) saturate(1.35)!important;
+  animation-name:logo-energy-play-bright!important}
+@keyframes logo-energy-play-bright{
+  0%,100%{transform:translate(-50%,-47%) scale(.6);opacity:.14}
+  18%{transform:translate(-50%,-56%) scale(.96);opacity:.58}
+  38%{transform:translate(-50%,-50%) scale(.78);opacity:.34}
+  58%{transform:translate(-50%,-44%) scale(.88);opacity:.46}}

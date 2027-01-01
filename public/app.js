@@ -138,22 +138,41 @@ const hoverSelect = ({ id = '', attrs = '', cls = '', btnCls = '', label = '', o
 const hselHoverable = () => matchMedia('(hover:hover) and (pointer:fine)').matches;
 function hselPlace(el) {
   const btn = el.querySelector('.hsel-btn'), panel = el.querySelector('.hsel-panel');
-  const r = btn.getBoundingClientRect(), pw = panel.offsetWidth, ph = panel.offsetHeight;
-  const left = Math.max(12, Math.min(r.left, innerWidth - pw - 12));
-  const below = innerHeight - r.bottom - 10, above = r.top - 10;
+  const r = btn.getBoundingClientRect();
+  const margin = 12, gap = 10;
+  /* Cap first, then place: panel can never exceed the space on the
+     side it opens (detail Episodes season panel included) and
+     scrolls inside with no visible line. */
+  panel.style.maxHeight = Math.min(innerHeight * 0.7, 440) + 'px';
+  const pw = panel.offsetWidth;
+  let ph = panel.offsetHeight;
+  const below = innerHeight - r.bottom - gap - margin;
+  const above = r.top - gap - margin;
   const up = ph > below && above > below;
+  const avail = Math.max(120, up ? above : below);
+  if (ph > avail) { panel.style.maxHeight = avail + 'px'; ph = panel.offsetHeight; }
+  const left = Math.max(margin, Math.min(r.left, innerWidth - pw - margin));
   panel.style.left = left + 'px';
-  panel.style.top = (up ? Math.max(12, r.top - ph - 10) : r.bottom + 10) + 'px';
+  let top = up ? r.top - gap - ph : r.bottom + gap;
+  top = Math.max(margin, Math.min(top, innerHeight - margin - ph));
+  panel.style.top = top + 'px';
   panel.classList.toggle('up', up);
   /* A transformed/backdrop-filtered ancestor (settings card) becomes
      the containing block for fixed descendants and offsets the
      panel — correct by the measured overflow delta. */
   const pr = panel.getBoundingClientRect();
-  if (pr.right > innerWidth - 12) panel.style.left = (left - (pr.right - (innerWidth - 12))) + 'px';
-  if (pr.left < 12) panel.style.left = (parseFloat(panel.style.left) + (12 - pr.left)) + 'px';
-  const pr2 = panel.getBoundingClientRect();
-  if (pr2.bottom > innerHeight - 12) panel.style.top = (parseFloat(panel.style.top) - (pr2.bottom - (innerHeight - 12))) + 'px';
-  if (pr2.top < 12) panel.style.top = (parseFloat(panel.style.top) + (12 - pr2.top)) + 'px';
+  if (pr.right > innerWidth - margin) panel.style.left = (left - (pr.right - (innerWidth - margin))) + 'px';
+  if (pr.left < margin) panel.style.left = (parseFloat(panel.style.left) + (margin - pr.left)) + 'px';
+  /* Final guard, iterated: measured rect must end inside the
+     viewport even if an ancestor containing block offset it. */
+  for (let i = 0; i < 3; i++) {
+    const pr2 = panel.getBoundingClientRect();
+    let dy = 0;
+    if (pr2.bottom > innerHeight - margin) dy = (innerHeight - margin) - pr2.bottom;
+    if (pr2.top + dy < margin) dy = margin - pr2.top;
+    if (!dy) break;
+    panel.style.top = (parseFloat(panel.style.top) + dy) + 'px';
+  }
 }
 function hselOpen(el, by) {
   document.querySelectorAll('[data-hsel].open').forEach(o => { if (o !== el) hselClose(o, true); });
@@ -163,11 +182,25 @@ function hselOpen(el, by) {
     el.classList.add('open'); el.dataset.openBy = by; el._hselOpenedAt = Date.now();
     panel.hidden = false; hselPlace(el);
     requestAnimationFrame(() => panel.classList.add('show'));
+    /* Keep anchored while open: late layout (episodes/cast/images)
+       can move the button hundreds of px after placement, leaving a
+       fixed panel stranded off-screen (detail season flaw). */
+    cancelAnimationFrame(el._hselRaf);
+    let lastTop = null, lastLeft = null;
+    const anchor = () => {
+      if (!el.classList.contains('open') || !el.isConnected) return;
+      const r = el.querySelector('.hsel-btn').getBoundingClientRect();
+      if (lastTop === null || Math.abs(r.top - lastTop) > 1 || Math.abs(r.left - lastLeft) > 1) {
+        lastTop = r.top; lastLeft = r.left; hselPlace(el);
+      }
+      el._hselRaf = requestAnimationFrame(anchor);
+    };
+    el._hselRaf = requestAnimationFrame(anchor);
   }
   el.querySelector('.hsel-btn').setAttribute('aria-expanded', 'true');
 }
 function hselClose(el, instant = false) {
-  clearTimeout(el._hselTimer);
+  clearTimeout(el._hselTimer); cancelAnimationFrame(el._hselRaf);
   const panel = el.querySelector('.hsel-panel');
   el.classList.remove('open'); delete el.dataset.openBy;
   el.querySelector('.hsel-btn').setAttribute('aria-expanded', 'false');
@@ -1533,53 +1566,52 @@ async function viewWatch(type, id, season0, episode0) {
         if (started) play(); else setHashSilently(`#/watch/tv/${id}/${season}/${episode}`, false);
       });
     };
-    /* Fit panel fully inside viewport — ROBUST fixed positioning.
-       Root cause of repeat flaw: panel was position:absolute in page
-       flow; fit measured desired height before episodes painted (small
-       loading box) so it chose downward, then episodes painted taller
-       and the absolute panel ran past the viewport bottom/footer at
-       Mohamed's zoom. Now: position:fixed computed from the button's
-       viewport rect on every fit (open, paint, scroll, resize), side
-       chosen by real available space, height capped to that space,
-       top/left clamped inside viewport margins, episodes scroll
-       inside. Transform transition kept (scale only, no translate
-       that could push it out). */
+    /* Season panel ALWAYS opens upward (deterministic, Mohamed
+       2027-01-01). Previous direction-by-measured-height logic kept
+       failing in his Chrome: on first hover the episode box is still
+       the small loading state, so desired height measured small and
+       the panel chose downward; episodes then painted tall past the
+       viewport bottom/footer. No direction choice anymore: fixed
+       position, bottom anchored 12px above the Season button rect,
+       height capped to min(70vh, space above the button), episodes
+       scroll inside with no visible line, left clamped to viewport.
+       Refit on open/paint/scroll/resize only re-anchors the bottom. */
     const fitPanel = () => {
       if (panel.hidden || !wrap.isConnected) return;
       const vv = window.visualViewport;
       const vw = vv ? vv.width : innerWidth, vh = vv ? vv.height : innerHeight;
       const br = btn.getBoundingClientRect(), gap = 12, margin = 12;
       const width = Math.min(640, vw - margin * 2);
-      const below = vh - br.bottom - gap - margin;
-      const above = br.top - gap - margin;
+      const above = Math.max(120, br.top - gap - margin);
+      const cap = Math.min(vh * 0.7, above);
       const pills = panel.querySelector('.season-pills');
       const pillsH = pills ? pills.offsetHeight : 0;
-      /* Desired height from content, not the loading box: pills +
-         episode list natural height (capped) + panel padding. */
       const epsNatural = epsBox.scrollHeight || epsBox.offsetHeight || 160;
-      const desired = Math.min(vh - margin * 2, pillsH + Math.min(epsNatural, 460) + 36);
-      const up = desired > below && above > below;
-      const avail = Math.max(200, Math.min(vh - margin * 2, up ? above : below));
-      const height = Math.min(desired, avail);
-      panel.classList.toggle('up', up);
+      const desired = pillsH + Math.min(epsNatural, 460) + 36;
+      const height = Math.max(120, Math.min(cap, Math.max(desired, Math.min(400, cap))));
+      panel.classList.add('up');
       panel.style.position = 'fixed';
       panel.style.width = width + 'px';
-      panel.style.maxHeight = avail + 'px';
+      panel.style.maxHeight = cap + 'px';
       panel.style.height = height + 'px';
       panel.style.left = Math.max(margin, Math.min(br.left, vw - width - margin)) + 'px';
-      let top = up ? br.top - gap - height : br.bottom + gap;
-      top = Math.max(margin, Math.min(top, vh - margin - height));
-      panel.style.top = top + 'px';
-      panel.style.bottom = 'auto';
+      panel.style.top = 'auto';
+      panel.style.bottom = Math.max(margin, innerHeight - br.top + gap) + 'px';
       panel.style.zIndex = '120';
-      const epsMax = Math.max(100, height - pillsH - 36);
+      const epsMax = Math.max(60, height - pillsH - 36);
       epsBox.style.maxHeight = epsMax + 'px';
       if (parseFloat(epsBox.style.minHeight) > epsMax) epsBox.style.minHeight = epsMax + 'px';
-      /* Final guard: measured rect must sit inside viewport; nudge if
-         transition/rounding pushed it out. */
+      /* Final guard: measured panel bottom must stay above the button
+         top and panel top inside the viewport, whatever rounding or
+         the scale transition did. */
       const r = panel.getBoundingClientRect();
-      if (r.bottom > vh - margin) panel.style.top = Math.max(margin, vh - margin - r.height) + 'px';
-      if (r.top < margin) panel.style.top = margin + 'px';
+      if (r.bottom > br.top - 4)
+        panel.style.bottom = (parseFloat(panel.style.bottom) + (r.bottom - (br.top - gap))) + 'px';
+      const r2 = panel.getBoundingClientRect();
+      if (r2.top < margin) {
+        panel.style.height = Math.max(120, height - (margin - r2.top)) + 'px';
+        panel.style.maxHeight = panel.style.height;
+      }
     };
     let fitRaf = 0;
     const queueFit = () => { if (!fitRaf) fitRaf = requestAnimationFrame(() => { fitRaf = 0; fitPanel(); }); };
