@@ -117,6 +117,141 @@ const ratingText = m => (m.vote_average > 0) ? ` · ★ ${m.vote_average.toFixed
    ("2021 · 2021" seen in Mohamed's Chrome audit). */
 const metaLine = (m, facts) => rating(m) + [...new Set(facts.map(f => String(f || '').trim()).filter(Boolean))]
   .map(f => `<span>${esc(f)}</span>`).join('');
+/* Premium hover select (Mohamed 2027-01-01: the detail-page season
+   selector was still a cheap native dropdown with the blue browser
+   list — every button must hover-showcase its options like the
+   approved navbar/profile/season panels). Replaces every native
+   <select> in the app: detail season, browse Year/Rating/Sort,
+   settings catalogue language. Hover opens a frosted panel fast
+   (.18s), move away closes, move into the panel stays, tap toggles,
+   keyboard focus opens / Escape closes. Panel is fixed-positioned
+   from the button so overflow containers (browse bar, settings
+   card) can never clip it. Picking fires 'hsel-change' + _onPick. */
+const hoverSelect = ({ id = '', attrs = '', cls = '', btnCls = '', label = '', options, value }) => {
+  const cur = options.find(o => String(o[0]) === String(value)) || options[0];
+  return `<span class="hsel ${cls}"${id ? ` id="${id}"` : ''} ${attrs} data-hsel data-value="${esc(cur[0])}">`
+    + `<button type="button" class="hsel-btn ${btnCls}" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(label)}"><span class="hsel-label">${esc(cur[1])}</span></button>`
+    + `<span class="hsel-panel" role="listbox" aria-label="${esc(label)}" hidden>`
+    + options.map(([v, l]) => `<button type="button" role="option" aria-selected="${String(v) === String(cur[0])}" class="hsel-opt${String(v) === String(cur[0]) ? ' active' : ''}" data-hsel-opt="${esc(v)}"><span>${esc(l)}</span>${String(v) === String(cur[0]) ? '<span class="hsel-check" aria-hidden="true">✓</span>' : ''}</button>`).join('')
+    + `</span></span>`;
+};
+const hselHoverable = () => matchMedia('(hover:hover) and (pointer:fine)').matches;
+function hselPlace(el) {
+  const btn = el.querySelector('.hsel-btn'), panel = el.querySelector('.hsel-panel');
+  const r = btn.getBoundingClientRect(), pw = panel.offsetWidth, ph = panel.offsetHeight;
+  const left = Math.max(12, Math.min(r.left, innerWidth - pw - 12));
+  const below = innerHeight - r.bottom - 10, above = r.top - 10;
+  const up = ph > below && above > below;
+  panel.style.left = left + 'px';
+  panel.style.top = (up ? Math.max(12, r.top - ph - 10) : r.bottom + 10) + 'px';
+  panel.classList.toggle('up', up);
+  /* A transformed/backdrop-filtered ancestor (settings card) becomes
+     the containing block for fixed descendants and offsets the
+     panel — correct by the measured overflow delta. */
+  const pr = panel.getBoundingClientRect();
+  if (pr.right > innerWidth - 12) panel.style.left = (left - (pr.right - (innerWidth - 12))) + 'px';
+  if (pr.left < 12) panel.style.left = (parseFloat(panel.style.left) + (12 - pr.left)) + 'px';
+  const pr2 = panel.getBoundingClientRect();
+  if (pr2.bottom > innerHeight - 12) panel.style.top = (parseFloat(panel.style.top) - (pr2.bottom - (innerHeight - 12))) + 'px';
+  if (pr2.top < 12) panel.style.top = (parseFloat(panel.style.top) + (12 - pr2.top)) + 'px';
+}
+function hselOpen(el, by) {
+  document.querySelectorAll('[data-hsel].open').forEach(o => { if (o !== el) hselClose(o, true); });
+  clearTimeout(el._hselTimer);
+  const panel = el.querySelector('.hsel-panel');
+  if (!el.classList.contains('open')) {
+    el.classList.add('open'); el.dataset.openBy = by; el._hselOpenedAt = Date.now();
+    panel.hidden = false; hselPlace(el);
+    requestAnimationFrame(() => panel.classList.add('show'));
+  }
+  el.querySelector('.hsel-btn').setAttribute('aria-expanded', 'true');
+}
+function hselClose(el, instant = false) {
+  clearTimeout(el._hselTimer);
+  const panel = el.querySelector('.hsel-panel');
+  el.classList.remove('open'); delete el.dataset.openBy;
+  el.querySelector('.hsel-btn').setAttribute('aria-expanded', 'false');
+  panel.classList.remove('show');
+  if (instant) panel.hidden = true;
+  else el._hselTimer = setTimeout(() => { if (!el.classList.contains('open')) panel.hidden = true; }, 190);
+}
+function hselPick(el, opt) {
+  const value = opt.dataset.hselOpt;
+  el.dataset.value = value;
+  el.querySelector('.hsel-label').textContent = opt.querySelector('span').textContent;
+  el.querySelectorAll('.hsel-opt').forEach(o => {
+    const on = o === opt;
+    o.classList.toggle('active', on); o.setAttribute('aria-selected', String(on));
+    const chk = o.querySelector('.hsel-check');
+    if (on && !chk) o.insertAdjacentHTML('beforeend', '<span class="hsel-check" aria-hidden="true">✓</span>');
+    if (!on && chk) chk.remove();
+  });
+  hselClose(el);
+  el.dataset.hselSuppress = '1';
+  el.querySelector('.hsel-btn').focus({ preventScroll: true });
+  if (el._onPick) el._onPick(value);
+  el.dispatchEvent(new CustomEvent('hsel-change', { bubbles: true, detail: { value } }));
+}
+document.addEventListener('pointerover', e => {
+  if (!hselHoverable()) return;
+  const el = e.target.closest && e.target.closest('[data-hsel]');
+  if (el) hselOpen(el, 'hover');
+});
+document.addEventListener('pointerout', e => {
+  if (!hselHoverable()) return;
+  const el = e.target.closest && e.target.closest('[data-hsel]');
+  if (el && !(e.relatedTarget && el.contains(e.relatedTarget))) {
+    clearTimeout(el._hselTimer);
+    el._hselTimer = setTimeout(() => { if (!el.matches(':hover') && !(document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('hsel-opt') && el.contains(document.activeElement))) hselClose(el); }, 180);
+  }
+});
+document.addEventListener('click', e => {
+  const opt = e.target.closest && e.target.closest('[data-hsel-opt]');
+  if (opt) { hselPick(opt.closest('[data-hsel]'), opt); return; }
+  const btn = e.target.closest && e.target.closest('.hsel-btn');
+  if (btn) {
+    const el = btn.closest('[data-hsel]');
+    if (el.classList.contains('open') && (el.dataset.openBy === 'click' || (!hselHoverable() && Date.now() - (el._hselOpenedAt || 0) > 400))) hselClose(el);
+    else if (!el.classList.contains('open')) hselOpen(el, 'click');
+    return;
+  }
+  document.querySelectorAll('[data-hsel].open').forEach(o => hselClose(o));
+});
+document.addEventListener('focusin', e => {
+  const el = e.target.closest && e.target.closest('[data-hsel]');
+  if (el && !el.dataset.hselSuppress) hselOpen(el, 'focus');
+});
+document.addEventListener('focusout', e => {
+  const el = e.target.closest && e.target.closest('[data-hsel]');
+  if (el && !(e.relatedTarget && el.contains(e.relatedTarget))) {
+    delete el.dataset.hselSuppress;
+    if (!el.matches(':hover')) hselClose(el);
+  }
+});
+document.addEventListener('keydown', e => {
+  const el = e.target.closest && e.target.closest('[data-hsel]');
+  if (!el) return;
+  if (e.key === 'Escape' && el.classList.contains('open')) {
+    el.dataset.hselSuppress = '1'; hselClose(el);
+    el.querySelector('.hsel-btn').focus();
+  } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (!el.classList.contains('open')) { hselOpen(el, 'focus'); }
+    const opts = [...el.querySelectorAll('.hsel-opt')];
+    const i = opts.indexOf(document.activeElement);
+    const next = e.key === 'ArrowDown'
+      ? opts[Math.min(opts.length - 1, i + 1)] || opts[0]
+      : opts[Math.max(0, (i < 0 ? opts.length : i) - 1)];
+    if (next) next.focus();
+  }
+});
+addEventListener('scroll', e => {
+  if (e.target && e.target.closest && e.target.closest('.hsel-panel')) return;
+  document.querySelectorAll('[data-hsel].open').forEach(o => hselClose(o, true));
+}, { passive: true, capture: true });
+addEventListener('resize', () => {
+  document.querySelectorAll('[data-hsel].open').forEach(o => hselPlace(o));
+}, { passive: true });
 /* Image fade-in: one capture-phase listener covers every card/poster/hero. */
 document.addEventListener('load', e => {
   if (e.target && e.target.tagName === 'IMG') e.target.classList.add('loaded');
@@ -292,6 +427,26 @@ function wireShelves(root = document) {
     const prev = sec.querySelector('.shelf-arrow.prev'), next = sec.querySelector('.shelf-arrow.next');
     if (prev) prev.onclick = () => el.scrollBy({ left: -step(), behavior: reducedMotion() ? 'auto' : 'smooth' });
     if (next) next.onclick = () => el.scrollBy({ left: step(), behavior: reducedMotion() ? 'auto' : 'smooth' });
+    /* Shelf arrows centred on the poster/card IMAGE itself (Mohamed:
+       arrows sat 3/4 down the posters, near the title text, every
+       section). Measured from the first card's art so landscape,
+       poster and Top 10 shelves all centre exactly; re-measured on
+       resize because landscape art height follows viewport width. */
+    if ((prev || next) && !el.dataset.arrowCentred) {
+      el.dataset.arrowCentred = '1';
+      const centreArrows = () => {
+        const art = el.querySelector('.card-art,.poster-card .art,.top-art');
+        const wrap = sec.querySelector('.shelf-wrap');
+        if (!art || !wrap) return;
+        const a = art.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+        if (!a.height) return;
+        const top = (a.top + a.height / 2 - w.top) + 'px';
+        if (prev) prev.style.top = top;
+        if (next) next.style.top = top;
+      };
+      requestAnimationFrame(centreArrows);
+      if ('ResizeObserver' in window) new ResizeObserver(centreArrows).observe(el);
+    }
     /* Top 10 arrows disable at the ends (Mohamed): prev dead at the
        start, next dead once #10 is fully reached — no clicking into
        nothing, no stuck-at-the-end feeling. Scoped to Top 10 only. */
@@ -864,14 +1019,9 @@ function viewBrowse(type) {
   const toolbar = `<div class="browse-bar" role="group" aria-label="Filter and sort">
     <span class="browse-label">Genre</span>
     ${BROWSE_GENRES[type].map(([id,name]) => `<button class="chip-btn${id===0?' active':''}" data-bgenre="${id}" aria-pressed="${id===0}">${name}</button>`).join('')}
-    <select class="input browse-select" data-byear aria-label="Year"><option value="">Year</option>${[2026,2025,2024,2023,2022,2021,2020].map(y=>`<option value="${y}">${y}</option>`).join('')}</select>
-    <select class="input browse-select" data-brating aria-label="Minimum rating"><option value="">★ Any</option><option value="7">★ 7.0+</option><option value="7.5">★ 7.5+</option><option value="8">★ 8.0+</option></select>
-    <select class="input browse-select browse-sort" data-bsort aria-label="Sort by">
-      <option value="popularity.desc">Sort: Most popular</option>
-      <option value="vote_average.desc">Sort: Highest rated</option>
-      <option value="${isMovie?'primary_release_date':'first_air_date'}.desc">Sort: Newest</option>
-      <option value="${isMovie?'original_title':'name'}.asc">Sort: A–Z</option>
-    </select></div>`;
+    ${hoverSelect({ attrs: 'data-byear', btnCls: 'browse-select', label: 'Year', value: '', options: [['', 'Year'], ...[2026,2025,2024,2023,2022,2021,2020].map(y => [String(y), String(y)])] })}
+    ${hoverSelect({ attrs: 'data-brating', btnCls: 'browse-select', label: 'Minimum rating', value: '', options: [['', '★ Any'], ['7', '★ 7.0+'], ['7.5', '★ 7.5+'], ['8', '★ 8.0+']] })}
+    ${hoverSelect({ attrs: 'data-bsort', btnCls: 'browse-select browse-sort', label: 'Sort by', value: 'popularity.desc', options: [['popularity.desc', 'Sort: Most popular'], ['vote_average.desc', 'Sort: Highest rated'], [(isMovie ? 'primary_release_date' : 'first_air_date') + '.desc', 'Sort: Newest'], [(isMovie ? 'original_title' : 'name') + '.asc', 'Sort: A–Z']] })}</div>`;
   return gridPage({
     heading: isMovie ? 'Popular Movies' : 'Popular Series', eyebrow: isMovie ? 'Cinema Library' : 'Series Library',
     lede: 'Filter by genre, year and rating — sort the way you like.',
@@ -890,7 +1040,7 @@ function viewBrowse(type) {
         document.querySelectorAll('[data-bgenre]').forEach(x => { x.classList.toggle('active', x===b); x.setAttribute('aria-pressed', String(x===b)); });
         ctl.reload();
       });
-      const wire = (sel, key) => { const el = document.querySelector(sel); if (el) el.onchange = () => { state[key] = el.value; ctl.reload(); }; };
+      const wire = (sel, key) => { const el = document.querySelector(sel); if (el) el._onPick = v => { state[key] = v; ctl.reload(); }; };
       wire('[data-byear]','year'); wire('[data-brating]','rating'); wire('[data-bsort]','sort');
     }
   });
@@ -1087,9 +1237,7 @@ async function viewDetail(type, id, seasonParam) {
       <div class="cast">${m.credits.cast.filter(c=>c.profile_path).slice(0, 16).map((c,i) => `<figure><img ${i<8?'':'loading="lazy" '}decoding="async" src="${IMG}w185${c.profile_path}" alt="${esc(c.name)}"><figcaption>${esc(c.name)}<br><small>${esc(c.character || '')}</small></figcaption></figure>`).join('')}</div></section>` : ''}
     ${type === 'tv' && (m.seasons || []).some(x => x.season_number > 0) ? `
     <section class="section" id="episodes"><div class="section-head"><div><h2>Episodes</h2><p id="ep-count"></p></div>
-      <label class="season-pick">Season <select class="input" id="detail-season">
-        ${m.seasons.filter(x => x.season_number > 0).map(x => `<option value="${x.season_number}"${x.season_number === +seasonParam ? ' selected' : ''}>Season ${x.season_number}</option>`).join('')}
-      </select></label></div>
+      <span class="season-pick">Season ${hoverSelect({ id: 'detail-season', cls: 'hsel-pills', btnCls: 'detail-season-btn', label: 'Season', value: String(+seasonParam || m.seasons.find(x => x.season_number > 0).season_number), options: m.seasons.filter(x => x.season_number > 0).map(x => [String(x.season_number), 'Season ' + x.season_number]) })}</span></div>
       <div class="ep-list" id="ep-list"><p class="notice" style="padding:0 var(--pad)">Loading episodes…</p></div>
     </section>` : ''}
     ${shelf('More Like This', '', moreLikeThis(m, type))}`;
@@ -1097,7 +1245,7 @@ async function viewDetail(type, id, seasonParam) {
     const sel = document.getElementById('detail-season'), list = document.getElementById('ep-list');
     const paintEps = async () => {
       if (!sel || !list) return;
-      const sn = +sel.value;
+      const sn = +sel.dataset.value;
       list.innerHTML = '<p class="notice" style="padding:0 var(--pad)">Loading episodes…</p>';
       try {
         const season = await tmdb(`/tv/${id}/season/${sn}`);
@@ -1115,7 +1263,7 @@ async function viewDetail(type, id, seasonParam) {
         list.innerHTML = `<p class="notice" style="padding:0 var(--pad)">Episodes could not load — ${esc(e.message)}</p>`;
       }
     };
-    if (sel) { sel.onchange = () => { setHashSilently(`#/title/${type}/${id}/${sel.value}`); paintEps(); }; paintEps(); }
+    if (sel) { sel._onPick = v => { setHashSilently(`#/title/${type}/${id}/${v}`); paintEps(); }; paintEps(); }
   }
   const syncListBtns = on => { document.getElementById('detail-plus').textContent = on ? '✓ In My List' : '+ My List';
     const h = document.getElementById('detail-heart'); h.classList.toggle('on', on); h.setAttribute('aria-pressed', String(on)); };
@@ -2101,9 +2249,7 @@ function viewSettings() {
         </div></div>
       <div class="row"><div><strong>Subtitles</strong><p>Provided by the playback server — choose them in the player's own controls.</p></div><span class="notice">In player</span></div>
       <div class="row"><div><strong>Catalogue language</strong><p>Titles &amp; descriptions from TMDB.</p></div>
-        <select class="input" id="lang-select" aria-label="Catalogue language">
-          ${[['en-US', 'English'], ['ar-SA', 'العربية'], ['fr-FR', 'Français']].map(([v, l]) => `<option value="${v}"${v === lang ? ' selected' : ''}>${l}</option>`).join('')}
-        </select></div>
+        ${hoverSelect({ id: 'lang-select', btnCls: 'input', label: 'Catalogue language', value: lang, options: [['en-US', 'English'], ['ar-SA', 'العربية'], ['fr-FR', 'Français']] })}</div>
     </section>
     <section class="panel"><h2>Appearance</h2>
       <div class="row"><div><strong>Light theme</strong><p>Bright violet, easy in daylight.</p></div>${sw('theme-switch', bright, 'Light theme')}</div>
@@ -2153,8 +2299,8 @@ function viewSettings() {
   document.querySelectorAll('[data-defserver]').forEach(b => b.onclick = () => {
     store.set('lumora_watch_server', { id: b.dataset.defserver }); viewSettings();
   });
-  document.getElementById('lang-select').onchange = e => {
-    setPref('language', e.target.value);
+  document.getElementById('lang-select')._onPick = v => {
+    setPref('language', v);
     cache.clear();
     try { sessionStorage.removeItem('lumora_cache_v4'); } catch (err) {}
     viewSettings();
@@ -2292,7 +2438,7 @@ function paintSettings(view, section = '') {
       <div class="settings-line"><span><strong>Default server</strong><small>Used first when you press Watch.</small></span>
         <span class="seg">${SERVERS.map(([x,label]) => `<button class="chip-btn${x === server ? ' active' : ''}" data-defserver="${x}" aria-pressed="${x === server}">${label}</button>`).join('')}</span></div>
       <div class="settings-line"><span><strong>Catalogue language</strong><small>Titles &amp; descriptions from TMDB.</small></span>
-        <select class="input" id="card-lang" aria-label="Catalogue language">${[['en-US', 'English'], ['ar-SA', 'العربية'], ['fr-FR', 'Français']].map(([v, l]) => `<option value="${v}"${v === lang ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+        ${hoverSelect({ id: 'card-lang', btnCls: 'input', label: 'Catalogue language', value: lang, options: [['en-US', 'English'], ['ar-SA', 'العربية'], ['fr-FR', 'Français']] })}</div>
       <div class="settings-line"><span><strong>Subtitles</strong><small>Choose them in the player's own controls.</small></span><span class="notice">In player</span></div></div>` : ''}
     ${row('appearance', '✦', 'Appearance', 'Theme, motion, hero rotation')}
     ${section === 'appearance' ? `<div class="settings-sub">
@@ -2462,7 +2608,7 @@ function paintSettings(view, section = '') {
     paintSettings('settings', 'appearance');
   });
   const langSel = card.querySelector('#card-lang');
-  if (langSel) langSel.onchange = () => { setPref('language', langSel.value); cache.clear();
+  if (langSel) langSel._onPick = v => { setPref('language', v); cache.clear();
     try { sessionStorage.removeItem('lumora_cache_v4'); } catch (e) {} paintSettings('settings', 'playback'); };
   const nameForm = card.querySelector('#acct-name-form');
   if (nameForm) nameForm.onsubmit = e => { e.preventDefault();

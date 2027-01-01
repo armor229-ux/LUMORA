@@ -2704,3 +2704,118 @@ html[data-motion="reduced"] .season-panel{transition:none}
    The shelf is horizontal-only: lock its vertical axis so wheel
    and touch always chain to the page. Design unchanged. */
 .top10 .shelf{overflow-y:hidden;overscroll-behavior-y:auto}
+
+/* Premium hover select 2027-01-01 (Mohamed: detail season selector
+   was still a cheap native dropdown; every button hover-showcases
+   its options). Frosted panel like the approved season/profile
+   panels, .18s smooth, light + dark. Panel is fixed-positioned
+   from the button (JS) so no overflow container clips it. */
+.hsel{position:relative;display:inline-flex;flex:none}
+.hsel-btn{cursor:pointer;font:inherit;font-weight:700;display:inline-flex;align-items:center;gap:8px;
+  transition:transform .18s cubic-bezier(.22,1,.36,1),box-shadow .18s ease,border-color .18s ease,background .18s ease}
+.hsel-btn:hover{transform:translateY(-1px)}
+.hsel.open .hsel-btn{border-color:rgba(232,121,249,.85)}
+.hsel-panel{position:fixed;z-index:400;min-width:210px;max-width:min(340px,calc(100vw - 24px));
+  max-height:min(60vh,440px);overflow-y:auto;scrollbar-width:none;padding:8px;border-radius:20px;color:#fff;
+  background:linear-gradient(155deg,rgba(43,18,92,.95),rgba(18,6,42,.97));
+  border:1px solid rgba(196,181,253,.5);
+  box-shadow:0 34px 90px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.1);
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  opacity:0;transform:translateY(-6px) scale(.985);transform-origin:top left;pointer-events:none;
+  transition:opacity .18s ease,transform .18s cubic-bezier(.22,1,.36,1);will-change:opacity,transform}
+.hsel-panel::-webkit-scrollbar{display:none;width:0}
+.hsel-panel[hidden]{display:none}
+.hsel-panel.up{transform-origin:bottom left;transform:translateY(6px) scale(.985)}
+.hsel-panel.show{opacity:1;transform:translateY(0) scale(1);pointer-events:auto}
+.hsel-opt{display:flex;align-items:center;justify-content:space-between;gap:18px;width:100%;text-align:left;
+  padding:11px 14px;border-radius:13px;cursor:pointer;color:#e9d5ff;background:transparent;border:1px solid transparent;
+  font:700 15px var(--font,inherit);white-space:nowrap;
+  transition:background .16s ease,color .16s ease,border-color .16s ease}
+.hsel-opt:hover,.hsel-opt:focus-visible{background:rgba(139,92,246,.42);color:#fff;outline:none}
+.hsel-opt.active{background:linear-gradient(120deg,rgba(147,51,234,.5),rgba(217,70,239,.28));color:#fff;
+  border-color:rgba(240,171,252,.75)}
+.hsel-check{color:#f0abfc;font-weight:900}
+/* Detail season: gradient pill like the approved watch Season button,
+   options as wrapping season pills like the watch season panel. */
+.detail-season-btn{height:46px;padding:0 24px;border-radius:999px;color:#fff;
+  border:1px solid rgba(216,180,254,.75);font:800 15.5px var(--font,inherit);
+  background:linear-gradient(135deg,#7c3aed,#a855f7);
+  box-shadow:0 12px 32px rgba(124,58,237,.45)}
+.detail-season-btn:hover{box-shadow:0 16px 40px rgba(168,85,247,.55)}
+.hsel-pills .hsel-panel{width:min(430px,calc(100vw - 24px));padding:14px;
+  display:flex;flex-wrap:wrap;gap:10px}
+.hsel-pills .hsel-panel[hidden]{display:none}
+.hsel-pills .hsel-opt{width:auto;flex:none;height:38px;padding:0 17px;border-radius:999px;
+  border:1px solid rgba(196,181,253,.55);background:rgba(88,42,160,.42);font-size:14px;font-weight:800}
+.hsel-pills .hsel-opt:hover{background:rgba(139,92,246,.55)}
+.hsel-pills .hsel-opt.active{background:linear-gradient(135deg,#a855f7,#d946ef);border-color:rgba(240,171,252,.85)}
+.hsel-pills .hsel-check{display:none}
+/* Language picker button keeps the old input pill look. */
+.hsel-btn.input{border-radius:999px;padding:11px 20px;background:rgba(255,255,255,.05);
+  border:1px solid var(--line);color:var(--text)}
+[data-theme="bright"] .hsel-panel{background:linear-gradient(155deg,rgba(255,255,255,.97),rgba(243,232,255,.98));color:#1b0b38;
+  border-color:rgba(147,51,234,.35);box-shadow:0 30px 80px rgba(76,29,149,.28),inset 0 1px 0 #fff}
+[data-theme="bright"] .hsel-opt{color:#4c1d95}
+[data-theme="bright"] .hsel-opt:hover,[data-theme="bright"] .hsel-opt:focus-visible{background:#ede9fe;color:#1b0b38}
+[data-theme="bright"] .hsel-opt.active{background:linear-gradient(135deg,#7c3aed,#a855f7);color:#fff;border-color:transparent}
+[data-theme="bright"] .hsel-check{color:#fff}
+[data-theme="bright"] .hsel-pills .hsel-opt{background:#ede9fe;border-color:#c4b5fd}
+[data-theme="bright"] .hsel-pills .hsel-opt:hover{background:#ddd0f7}
+[data-theme="bright"] .hsel-pills .hsel-opt.active{background:linear-gradient(135deg,#7c3aed,#a855f7);color:#fff}
+[data-theme="bright"] .hsel-btn.input{background:#fff}
+@media (prefers-reduced-motion:reduce){.hsel-panel,.hsel-btn,.hsel-opt{transition:none}}
+html[data-motion="reduced"] .hsel-panel{transition:none}
+
+/* Top 10 shadow band fix 2027-01-01 (Mohamed light-theme screenshot:
+   grey shadow band behind/between/under the ranked cards). Root
+   causes: (1) the giant numeral's drop-shadow 0 10px 26px at .45
+   alpha cast a wide glow from every numeral that merged into one
+   band behind the row, worst on the bright background; (2) the
+   shelf bottom padding was only 8px, so each card's under-shadow
+   was clipped by the shelf edge into a straight horizontal band;
+   (3) bright card shadow side-spread reached across the 24px gap
+   and met the neighbour's. Fix: numeral glow contained + softer
+   in bright, shelf gets shadow room (layout height unchanged via
+   negative margin), Top 10 art shadow stays under its own card. */
+.top-num{filter:drop-shadow(0 6px 14px rgba(168,85,247,.32))}
+[data-theme="bright"] .top-num{filter:none}
+.top10 .shelf{padding-bottom:42px;margin-bottom:-34px}
+.top-art{box-shadow:0 4px 10px -4px rgba(0,0,0,.35),0 16px 28px -15px rgba(0,0,0,.5)}
+.top-card:hover .top-art{box-shadow:0 6px 14px -6px rgba(0,0,0,.35),0 18px 32px -15px rgba(124,58,237,.5)}
+[data-theme="bright"] .top-art{box-shadow:0 3px 8px -4px rgba(30,16,60,.1),0 12px 20px -12px rgba(30,16,60,.16)}
+[data-theme="bright"] .top-card:hover .top-art{box-shadow:0 5px 12px -6px rgba(30,16,60,.12),0 14px 24px -12px rgba(76,29,149,.24)}
+
+/* Page scrollbar premium fix 2027-01-01 (Mohamed screenshot: thick
+   purple vertical bar at the right edge in light theme). Root
+   cause: global ::-webkit-scrollbar 10px with a solid purple
+   gradient thumb. Same 10px gutter (zero layout shift), thumb now
+   a thin translucent pill via transparent border + background-clip,
+   stronger only on hover. Shelves/panels keep hidden scrollbars. */
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(139,92,246,.38);border-radius:99px;
+  border:3px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:rgba(139,92,246,.65);
+  border:2px solid transparent;background-clip:padding-box}
+[data-theme="bright"] ::-webkit-scrollbar-thumb{background:rgba(124,58,237,.26);
+  border:3px solid transparent;background-clip:padding-box}
+[data-theme="bright"] ::-webkit-scrollbar-thumb:hover{background:rgba(124,58,237,.5);
+  border:2px solid transparent;background-clip:padding-box}
+html{scrollbar-width:thin;scrollbar-color:rgba(139,92,246,.38) transparent}
+html[data-theme="bright"]{scrollbar-color:rgba(124,58,237,.3) transparent}
+
+/* Shelf arrow vertical centring 2027-01-01 (Mohamed: arrow sits DOWN
+   low, must be in the MIDDLE of the card image, every section).
+   JS sets top to the first card art's exact centre; translateY(-50%)
+   centres the button on that point. Hover keeps the centring. */
+.shelf-wrap>.shelf-arrow{top:50%;transform:translateY(-50%)}
+.shelf-wrap>.shelf-arrow:hover{transform:translateY(-50%) scale(1.07)}
+.top10 .shelf-arrow{top:50%}
+.top10 .shelf-arrow:disabled:hover{transform:translateY(-50%)}
+
+/* Remove ALL scroll lines site-wide 2027-01-01 (Mohamed override:
+   "Remove the scroll line in my whole website" — not subtle, gone).
+   Page + every inner panel/shelf. Scrolling itself unchanged:
+   wheel, touch, keyboard and shelf drag all still work. */
+html,body,*{scrollbar-width:none;-ms-overflow-style:none}
+*::-webkit-scrollbar{display:none;width:0;height:0}
