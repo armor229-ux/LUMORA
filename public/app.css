@@ -3434,3 +3434,54 @@ html[data-motion="reduced"] .logo-snake path{animation:none;stroke-dasharray:non
 .logo-snake path{stroke-dasharray:30 70}
 .logo-snake .snake-glow{stroke:rgba(232,67,200,.75);stroke-width:17}
 .logo-snake .snake-core{stroke-width:8}
+
+/* Eclipse O restore (Mohamed 2027-01-01): too many circles.
+   Remove ALL extra circle/halo/ring overlays around the logo.
+   Only ONE eclipse circle remains: the exact approved O itself,
+   very shiny as in the approved image. Snake light weaves between
+   letters BEHIND the wordmark and routes UNDER the eclipse, so it
+   never crosses/covers/messes the O. No rotating ring. */
+.brand-wrap::before,.brand-wrap::after{content:none!important;display:none!important;animation:none!important}
+.logo-snake{z-index:0;mix-blend-mode:normal;opacity:.9}
+.logo-snake .snake-glow{stroke:rgba(232,67,200,.5);stroke-width:14}
+.logo-snake .snake-core{stroke-width:6}
+.brand-wrap .brand-logo{position:relative;z-index:1}
+
+/* Audit fixes 2027-01-01: Top10 halo off, Settings silk, shadows soft,
+   season panel fit, theme lock icon. Both themes. */
+.top-num{filter:none!important}
+.lock-ic{width:1em;height:1em;fill:none;stroke:#e879f9;stroke-width:2;vertical-align:-.12em}
+.settings-ric .lock-ic{width:22px;height:22px}
+/* Settings performance root cause: blur(26px) on the scrolling card +
+   blur(3px) full-screen dim repainted every scroll/hover frame behind
+   animated aura/navbar. Card gradient is near-opaque, so dropping
+   backdrop blur keeps the exact look and removes the repaint. */
+.settings-dim{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(5,2,12,.62);animation-duration:.16s}
+.settings-card{backdrop-filter:none;-webkit-backdrop-filter:none;
+  background:linear-gradient(160deg,#3a1666,#160733);
+  box-shadow:0 28px 70px -18px rgba(10,2,26,.65),0 0 34px -6px rgba(192,38,211,.28);
+  animation-duration:.18s;transform:translateZ(0);backface-visibility:hidden}
+[data-theme="bright"] .settings-card{background:linear-gradient(160deg,#ffffff,#f1eafd);
+  box-shadow:0 28px 64px -18px rgba(76,29,149,.32),0 0 30px -8px rgba(240,171,252,.5)}
+.settings-sub{animation-duration:.14s}
+.settings-row,.settings-profhead{transition:background .12s ease}
+/* Shadow audit: panels/hero/player/navbar glows contained, no slab/band */
+.server-panel,.wp-panel,.hsel-panel,.season-panel,.profile-menu,.search-panel{
+  box-shadow:0 20px 48px -14px rgba(20,4,48,.55),0 0 26px -8px rgba(192,38,211,.22)}
+[data-theme="bright"] .server-panel,[data-theme="bright"] .hsel-panel,
+[data-theme="bright"] .season-panel,[data-theme="bright"] .profile-menu,
+[data-theme="bright"] .search-panel{
+  box-shadow:0 20px 44px -14px rgba(76,29,149,.26),0 0 24px -8px rgba(240,171,252,.45)}
+.nav{box-shadow:0 16px 42px -12px rgba(30,4,66,.55),0 0 30px -8px rgba(192,38,211,.34),inset 0 1px 0 rgba(255,255,255,.22)}
+[data-theme="bright"] .nav{box-shadow:0 16px 40px -12px rgba(124,58,237,.26),0 0 28px -8px rgba(240,171,252,.5),inset 0 1px 0 rgba(255,255,255,.95)}
+.hero{box-shadow:0 28px 64px -22px rgba(20,2,48,.55),0 0 36px -12px rgba(192,38,211,.2)}
+.player{box-shadow:0 36px 80px -28px rgba(0,0,0,.65)}
+/* Season panel: fits viewport, episode list fills panel width */
+.season-panel{width:min(640px,calc(100vw - 32px));backdrop-filter:none;-webkit-backdrop-filter:none;
+  background:linear-gradient(155deg,#2e145e,#12062e)}
+[data-theme="bright"] .season-panel{background:linear-gradient(155deg,#ffffff,#f3e8ff)}
+.season-eps{width:100%;box-sizing:border-box}
+.season-ep{box-sizing:border-box}
+/* While Settings is open, pause background animation repaint behind it */
+body:has(.settings-overlay) .nav::before,body:has(.settings-overlay) .nav::after,
+body:has(.settings-overlay) .logo-snake path,body:has(.settings-overlay) .brand-logo{animation-play-state:paused}

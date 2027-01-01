@@ -425,8 +425,8 @@ function wireShelves(root = document) {
     wireDrag(el);
     const step = () => el.clientWidth * 0.85;
     const prev = sec.querySelector('.shelf-arrow.prev'), next = sec.querySelector('.shelf-arrow.next');
-    if (prev) prev.onclick = () => el.scrollBy({ left: -step(), behavior: reducedMotion() ? 'auto' : 'smooth' });
-    if (next) next.onclick = () => el.scrollBy({ left: step(), behavior: reducedMotion() ? 'auto' : 'smooth' });
+    if (prev) prev.onclick = () => el.scrollBy({ left: -step(), behavior: 'auto' });
+    if (next) next.onclick = () => el.scrollBy({ left: step(), behavior: 'auto' });
     /* Shelf arrows centred on the poster/card IMAGE itself (Mohamed:
        arrows sat 3/4 down the posters, near the title text, every
        section). Measured from the first card's art so landscape,
@@ -933,7 +933,7 @@ async function gridPage({ heading, lede, fetcher, chips, minVotes = 0, headerHtm
   setTitle(heading);
   const headWords = heading.trim().split(/\s+/);
   const headHtml = headWords.length > 1 ? `${esc(headWords.slice(0,-1).join(' '))} <em>${esc(headWords.at(-1))}</em>` : esc(heading);
-  app.innerHTML = `<div class="page">${headerHtml || `${eyebrow ? `<p class="page-eyebrow">✦ ${esc(eyebrow)}</p>` : ''}<h1>${headHtml}</h1>`}<p class="lede">${esc(lede)}</p>
+  app.innerHTML = `<div class="page">${headerHtml || `${eyebrow ? `<p class="page-eyebrow">✦ ${esc(eyebrow)}</p>` : ''}<h1>${headHtml}</h1>`}
     ${chips || ''}<div class="grid" id="grid">${skelPosters(12)}</div>
     <p class="notice" id="grid-error" hidden style="margin-top:18px"></p>
     <button class="btn btn-glass load-more" id="more" hidden>Load More</button></div>`;
@@ -1540,9 +1540,9 @@ async function viewWatch(type, id, season0, episode0) {
            so open upward when there is not enough room below — the panel
            must never open below the fold where episodes are unreachable. */
         const br = btn.getBoundingClientRect(), below = innerHeight - br.bottom;
-        const up = below < 460 && br.top > below;
+        const up = below < 580 && br.top > below;
         panel.classList.toggle('up', up);
-        panel.style.maxHeight = Math.max(280, (up ? br.top : below) - 20) + 'px';
+        panel.style.maxHeight = Math.max(260, Math.min(innerHeight - 24, (up ? br.top : below) - 20)) + 'px';
         requestAnimationFrame(() => panel.classList.add('open')); }
       else panel.classList.add('open');
       btn.setAttribute('aria-expanded', 'true');
@@ -2231,7 +2231,6 @@ function viewSettings() {
       <a href="#/title/${m.media_type || 'movie'}/${m.id}"><strong>${esc(m.title || 'Untitled')}</strong><small>${(m.release_date || m.first_air_date || '').slice(0, 4)}${m.vote_average > 0 ? ' · ★ ' + m.vote_average.toFixed(1) : ''}</small></a>
       <button class="remove-btn" data-remove="${kind}:${m.id}" aria-label="Remove ${esc(m.title || '')}">✕</button></div>`;
   app.innerHTML = `<div class="page settings-page"><h1>Settings</h1>
-    <p class="lede">Your profile, playback and library — saved on this device.</p>
     <div class="settings-grid">
     <section class="panel"><h2>Who's Watching?</h2>
       <div class="profiles">${[1,2,3,4,5,6,7,8].map(n => `
@@ -2427,12 +2426,12 @@ function paintSettings(view, section = '') {
   if (view === 'settings') {
     const idx = Math.max(0, profiles.findIndex(p => p.name === profile.name && p.avatar === profile.avatar));
     body = `<div class="settings-head">${cardX}<div class="acct-eyebrow">⚙ Settings</div><h2>Your Lumora, <b>your way</b></h2>
-    <button class="settings-profhead" data-act="profiles"><img src="${esc(avatarUrl(profile.avatar))}" alt=""><span><strong>${esc(displayName(profile.name))}</strong>
+    <button class="settings-profhead" data-act="profiles"><img decoding="async" src="${esc(avatarUrl(profile.avatar))}" alt=""><span><strong>${esc(displayName(profile.name))}</strong>
       <small>${user ? 'Local account' : 'Guest profile'} · Profile ${idx + 1} of ${profiles.length}</small></span><span class="settings-chev">›</span></button></div>
     ${row('profiles', '👤', 'Profiles', "Who's watching, add & switch")}
     ${section === 'profiles' ? `<div class="settings-sub">
       <div class="settings-picker">${profiles.map((p, i) => `<button data-switch-profile="${i}" class="${p.name === profile.name && p.avatar === profile.avatar ? 'sel' : ''}">
-        <img src="${esc(avatarUrl(p.avatar))}" alt=""><span>${esc(displayName(p.name))}${p.passwordHash ? ' 🔒' : ''}</span></button>`).join('')}
+        <img decoding="async" src="${esc(avatarUrl(p.avatar))}" alt=""><span>${esc(displayName(p.name))}${p.passwordHash ? ' <svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg>' : ''}</span></button>`).join('')}
         <button data-act="create"><span class="settings-add">+</span><span>Add profile</span></button></div></div>` : ''}
     ${row('playback', '▶', 'Playback', 'Server, language, subtitles')}
     ${section === 'playback' ? `<div class="settings-sub">
@@ -2452,7 +2451,7 @@ function paintSettings(view, section = '') {
         ${myList.length ? '<button class="text-btn" data-act="clear-list">Clear all</button>' : '<button class="text-btn" data-act="browse">Browse</button>'}</div>
       <div class="settings-line"><span><strong>Continue Watching</strong><small>${cont.length} in progress</small></span>
         ${cont.length ? '<button class="text-btn" data-act="clear-cont">Clear all</button>' : ''}</div></div>` : ''}
-    ${row('account', '🔒', 'Account & Privacy', 'Local only, on this device')}
+    ${row('account', '<svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg>', 'Account & Privacy', 'Local only, on this device')}
     ${section === 'account' ? `<div class="settings-sub">
       ${user ? `<div class="settings-line"><span><strong>${esc(cleanName(user.name) || cleanName(user.email) || displayName(profile.name))}</strong><small>Signed in on this device${user.hasPassword ? ' · password set' : ' · no password'}.</small></span>
         <button class="btn btn-glass settings-small-btn" data-act="sign-out">Sign Out</button></div>`
@@ -2465,7 +2464,7 @@ function paintSettings(view, section = '') {
   } else if (view === 'welcome') {
     body = `${cardX}<div class="acct-eyebrow">✦ Welcome to Lumora</div><h2>Make it <b>yours</b></h2>
     <p class="acct-sub">Create your local account in under a minute.<br>No email. No sign-up. Just you and cinema.</p>
-    <div class="acct-feats"><div><span>👤</span><p>Your own profile &amp; avatar</p></div><div><span>♥</span><p>My List &amp; Continue Watching</p></div><div><span>🔒</span><p>Private — stays on this device</p></div></div>
+    <div class="acct-feats"><div><span>👤</span><p>Your own profile &amp; avatar</p></div><div><span>♥</span><p>My List &amp; Continue Watching</p></div><div><span><svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg></span><p>Private — stays on this device</p></div></div>
     ${progBar(1, 'Welcome')}<button class="acct-btn primary" data-act="to-name">Create my account →</button>
     <button class="acct-skip" data-act="guest">Continue as guest</button>`;
   } else if (view === 'name') {
@@ -2490,7 +2489,7 @@ function paintSettings(view, section = '') {
     <div class="acct-pw-wrap"><input class="acct-input" id="acct-pw" type="password" minlength="4" autocomplete="new-password" placeholder="••••••••">
     <button type="button" class="acct-show" data-act="show-pw">Show</button></div>
     <p class="error" id="acct-error" hidden></p>
-    <div class="acct-note">🔒 Stored only on this device, hashed. Lumora never sees it, and there's no account to recover — choose something you'll remember.</div>
+    <div class="acct-note"><svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg> Stored only on this device, hashed. Lumora never sees it, and there's no account to recover — choose something you'll remember.</div>
     ${progBar(4, 'Password (optional)')}<button class="acct-btn primary" type="submit">Create account ✓</button></form>
     <button class="acct-btn ghost" data-act="skip-password">Skip — no password</button>
     <button class="acct-skip" data-act="to-avatar">← Back</button>`;
@@ -2498,19 +2497,19 @@ function paintSettings(view, section = '') {
     const p = acctDraft || profile;
     body = `<div class="acct-check" aria-hidden="true">✓</div><div class="acct-eyebrow">✦ You're in</div><h2>Welcome, <b>${esc(displayName(p.name))}</b></h2>
     <p class="acct-sub">Your local account is ready. My List, Continue Watching<br>and recommendations now belong to your profile.</p>
-    <div class="settings-profhead static"><img src="${esc(avatarUrl(p.avatar))}" alt=""><span><strong>${esc(displayName(p.name))}</strong>
+    <div class="settings-profhead static"><img decoding="async" src="${esc(avatarUrl(p.avatar))}" alt=""><span><strong>${esc(displayName(p.name))}</strong>
       <small>Local account · ${p.hasPassword ? 'Password set' : 'No password'}</small></span><span class="settings-chev">✓</span></div>
     <button class="acct-btn primary" data-act="close">▶ Start watching</button>
     <button class="acct-skip" data-act="create">Add another profile</button>`;
   } else if (view === 'profiles') {
     body = `${cardX}<div class="acct-eyebrow">✦ Lumora</div><h2>Who's <b>watching?</b></h2>
     <div class="settings-picker big">${profiles.map((p, i) => `<button data-switch-profile="${i}" class="${p.name === profile.name && p.avatar === profile.avatar ? 'sel' : ''}">
-      <img src="${esc(avatarUrl(p.avatar))}" alt=""><span>${esc(displayName(p.name))}${p.passwordHash ? ' 🔒' : ''}</span></button>`).join('')}
+      <img decoding="async" src="${esc(avatarUrl(p.avatar))}" alt=""><span>${esc(displayName(p.name))}${p.passwordHash ? ' <svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg>' : ''}</span></button>`).join('')}
       <button data-act="create"><span class="settings-add">+</span><span>Add profile</span></button></div>
     <button class="acct-skip" data-act="to-settings">✎ Manage profiles</button>`;
   } else if (view === 'unlock') {
     const p = profiles[acctDraft?.unlockIndex];
-    body = `${cardX}<div class="acct-eyebrow">🔒 Locked profile</div><h2>Welcome back, <b>${esc(displayName(p?.name))}</b></h2>
+    body = `${cardX}<div class="acct-eyebrow"><svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg> Locked profile</div><h2>Welcome back, <b>${esc(displayName(p?.name))}</b></h2>
     <p class="acct-sub">Enter this profile's password to continue.</p>
     <form id="acct-unlock-form"><label class="acct-label" for="acct-unlock-pw">Password</label>
     <input class="acct-input" id="acct-unlock-pw" type="password" autocomplete="current-password" placeholder="••••••••">
@@ -2525,18 +2524,6 @@ function paintSettings(view, section = '') {
   card.innerHTML = body;
   settingsLastView = view;
   card.scrollTop = prevScroll;
-  /* Smooth height change instead of jump when a section expands */
-  if (sameView && prevH && !reducedMotion()) {
-    const targetH = Math.min(card.scrollHeight, innerHeight * 0.92);
-    if (Math.abs(targetH - prevH) > 4) {
-      card.style.height = prevH + 'px'; card.style.overflowY = 'hidden';
-      requestAnimationFrame(() => {
-        card.style.transition = 'height .16s cubic-bezier(.22,1,.36,1)';
-        card.style.height = targetH + 'px';
-        setTimeout(() => { card.style.height = ''; card.style.transition = ''; card.style.overflowY = ''; }, 180);
-      });
-    }
-  }
   if (sameView && section) {
     /* Bring the opened section into view inside the card, gently */
     const rowEl = card.querySelector(`[data-section="${section}"]`);
@@ -2551,10 +2538,10 @@ function paintSettings(view, section = '') {
         const headBottom = head ? head.getBoundingClientRect().bottom : cr.top;
         const maxScroll = Math.max(0, rr.top - Math.max(cr.top + 12, headBottom + 12));
         const delta = Math.min(want, maxScroll);
-        if (delta > 0) card.scrollBy({ top: delta, behavior: reducedMotion() ? 'auto' : 'smooth' });
-        else if (rr.top < Math.max(cr.top + 12, headBottom + 12)) card.scrollBy({ top: rr.top - Math.max(cr.top + 12, headBottom + 12), behavior: reducedMotion() ? 'auto' : 'smooth' });
+        if (delta > 0) card.scrollBy({ top: delta, behavior: 'auto' });
+        else if (rr.top < Math.max(cr.top + 12, headBottom + 12)) card.scrollBy({ top: rr.top - Math.max(cr.top + 12, headBottom + 12), behavior: 'auto' });
       }
-    }, 380);
+    }, 0);
   }
   if (prevFocusKey) {
     const [kind, val] = prevFocusKey.split(/:(.*)/s).filter(Boolean);
@@ -2698,7 +2685,7 @@ function fillProfileMenu() {
     document.documentElement.dataset.theme === 'bright' ? 'Dark theme' : 'Light theme';
   document.getElementById('profile-menu-profiles').innerHTML =
     profiles.map((x, i) => `<button type="button" data-profile-switch="${i}" class="${x.name === p.name && x.avatar === p.avatar ? 'sel' : ''}" aria-label="Switch to ${esc(displayName(x.name))}">
-      <img src="${esc(avatarUrl(x.avatar))}" alt=""><span>${esc(displayName(x.name))}${x.passwordHash ? ' 🔒' : ''}</span></button>`).join('') +
+      <img decoding="async" src="${esc(avatarUrl(x.avatar))}" alt=""><span>${esc(displayName(x.name))}${x.passwordHash ? ' <svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg>' : ''}</span></button>`).join('') +
     `<button type="button" data-profile-add aria-label="Add profile"><span class="profile-menu-add">+</span><span>Add</span></button>`;
 }
 function openProfileMenu() {
@@ -2960,6 +2947,19 @@ document.addEventListener('click', e => {
   pendingClickHash = href;
   setTimeout(() => { if (pendingClickHash === href) pendingClickHash = null; }, 1500);
   if (href === currentHash) window.scrollTo({ top: 0, behavior: 'instant' }); /* same-page Home click */
+}, true);
+/* Nav clicks must never be lost: the pill scales on hover, so the link
+   moves between mousedown/mouseup and the click can vanish (Home from
+   Search, Series from Watch). Navigate on pointerdown instead. */
+document.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  const a = e.target.closest && e.target.closest('#nav a[href^="#/"]');
+  if (!a) return;
+  const href = a.getAttribute('href');
+  scrollPos.set(currentHash, window.scrollY);
+  pendingClickHash = href;
+  if (href === currentHash) window.scrollTo({ top: 0, behavior: 'instant' });
+  else location.hash = href;
 }, true);
 window.addEventListener('hashchange', router);
 /* Pointer left the navbar once after a navigation: hover-expand re-arms. */
