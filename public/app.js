@@ -2208,7 +2208,7 @@ function wireWatchParty(ctx) {
 
 /* ---------- Settings / profiles / account ---------- */
 function currentProfile() { return store.get('lumora_profile', { name: 'Mohamed', avatar: 'avatars/avatar-1.svg' }); }
-const avatarUrl = a => (a && a.startsWith('avatars/') && !a.includes('?')) ? a + '?v=20270101cc' : a;
+const avatarUrl = a => (a && a.startsWith('avatars/') && !a.includes('?')) ? a + '?v=20270101cd' : a;
 /* Display-only fallback for empty / corrupt-encoding names (replacement or
    control chars). A name the user typed themselves is shown exactly as-is;
    stored account data is never changed by this. */
@@ -2236,7 +2236,7 @@ function viewSettings() {
     <section class="panel"><h2>Who's Watching?</h2>
       <div class="profiles">${[1,2,3,4,5,6,7,8].map(n => `
         <button class="profile${profile.avatar === `avatars/avatar-${n}.svg` ? ' active' : ''}" data-avatar="${n}" aria-pressed="${profile.avatar === `avatars/avatar-${n}.svg`}">
-          <img src="avatars/avatar-${n}.svg?v=20270101cc" alt="Profile ${n}"><span>${profile.avatar === `avatars/avatar-${n}.svg` ? esc(profile.name) : 'Profile ' + n}</span></button>`).join('')}
+          <img src="avatars/avatar-${n}.svg?v=20270101cd" alt="Profile ${n}"><span>${profile.avatar === `avatars/avatar-${n}.svg` ? esc(profile.name) : 'Profile ' + n}</span></button>`).join('')}
       </div>
       <form class="form profile-name" id="profile-form">
         <label>Profile name<input class="input" name="pname" maxlength="24" value="${esc(profile.name)}" autocomplete="nickname"></label>
@@ -2480,7 +2480,7 @@ function paintSettings(view, section = '') {
     body = `${cardX}<div class="acct-eyebrow">✦ Create account</div><h2>Choose your <b>avatar</b></h2>
     <p class="acct-sub">Pick a picture for ${esc(acctDraft?.name || 'your')} profile. You can change it anytime.</p>
     <div class="acct-avatars">${[1,2,3,4,5,6,7,8].map(n => `<button data-acct-avatar="${n}" class="${acctDraft?.avatar === `avatars/avatar-${n}.svg` ? 'sel' : ''}" aria-pressed="${acctDraft?.avatar === `avatars/avatar-${n}.svg`}">
-      <img src="avatars/avatar-${n}.svg?v=20270101cc" alt="Avatar ${n}"><span>${acctDraft?.avatar === `avatars/avatar-${n}.svg` ? 'Selected' : 'Avatar ' + n}</span></button>`).join('')}</div>
+      <img src="avatars/avatar-${n}.svg?v=20270101cd" alt="Avatar ${n}"><span>${acctDraft?.avatar === `avatars/avatar-${n}.svg` ? 'Selected' : 'Avatar ' + n}</span></button>`).join('')}</div>
     ${progBar(3, 'Avatar')}<button class="acct-btn primary" data-act="to-password">Continue →</button>
     <button class="acct-skip" data-act="to-name">← Back</button>`;
   } else if (view === 'password') {

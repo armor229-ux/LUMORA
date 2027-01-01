@@ -3223,4 +3223,86 @@ html[data-motion="reduced"] .brand-wrap .brand-logo{animation:none}
  .studio-logos button[data-name="HBO Max"] img{transform:scale(1.12)}
  .studio-logos button[data-name="Prime Video"] img{transform:scale(1.08)}}
 .avatar-btn img,.profile-menu-head img,.settings-profhead img,
-.settings-picker img,.profile img,.acct-avatars img{object-position:center 38%}
+.settings-picker img,.profile img,.acct-avatars img{object-position:center}
+
+/* Studio Network sleek single section (Mohamed 2027-01-01):
+   no double box — heading on page bg, tiles directly, equal row. */
+.studio,[data-theme="bright"] .studio{display:block;background:none;border:0;
+  box-shadow:none;padding:0;margin:34px var(--pad) 0}
+.studio-copy{display:flex;justify-content:space-between;align-items:flex-end;
+  gap:24px;margin:0 4px 16px;padding:0}
+.studio-panel,[data-theme="bright"] .studio-panel{background:none;border:0;
+  box-shadow:none;padding:0;border-radius:0;backdrop-filter:none;-webkit-backdrop-filter:none}
+.studio-logos{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));
+  gap:10px;margin:0;padding:0;overflow:visible;max-width:none}
+.studio-logos button.studio-tile{height:92px;min-width:0;width:auto;
+  border-radius:18px;display:flex;align-items:center;justify-content:center;
+  padding:12px 8px;opacity:1;
+  background:linear-gradient(160deg,rgba(255,255,255,.085),rgba(124,58,237,.10) 55%,rgba(217,70,239,.07));
+  border:1px solid rgba(216,180,254,.22);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 14px 34px -18px rgba(76,29,149,.65);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  transition:transform .18s,border-color .18s,box-shadow .18s,background .18s}
+.studio-logos button.studio-tile:hover,.studio-logos button.studio-tile:focus-visible,
+.studio-logos button.studio-tile[aria-expanded="true"]{transform:translateY(-3px);
+  border-color:rgba(232,121,249,.85);
+  box-shadow:0 0 0 1px rgba(232,121,249,.35),0 18px 42px -14px rgba(217,70,239,.65),inset 0 1px 0 rgba(255,255,255,.2);outline:none}
+[data-theme="bright"] .studio-logos button.studio-tile{
+  background:linear-gradient(160deg,rgba(255,255,255,.92),rgba(237,233,254,.75));
+  border-color:rgba(167,139,250,.35);box-shadow:0 14px 30px -18px rgba(88,28,135,.35)}
+[data-theme="bright"] .studio-logos button.studio-tile:hover,
+[data-theme="bright"] .studio-logos button.studio-tile:focus-visible,
+[data-theme="bright"] .studio-logos button.studio-tile[aria-expanded="true"]{
+  border-color:#d946ef;box-shadow:0 0 0 1px rgba(217,70,239,.3),0 18px 38px -16px rgba(192,38,211,.5)}
+.studio-logos button.studio-tile img{transform:none;object-fit:contain}
+.studio-logos button[data-name="Netflix"] img{max-width:min(118px,92%);max-height:32px}
+.studio-logos button[data-name="Disney+"] img{max-width:min(96px,88%);max-height:50px}
+.studio-logos button[data-name="Warner Bros."] img{max-width:min(84px,82%);max-height:68px}
+.studio-logos button[data-name="Universal"] img{max-width:min(104px,90%);max-height:54px}
+.studio-logos button[data-name="Paramount"] img{max-width:min(76px,80%);max-height:58px}
+.studio-logos button[data-name="Sony Pictures"] img{max-width:min(138px,96%);max-height:36px}
+.studio-logos button[data-name="HBO Max"] img{max-width:min(118px,92%);max-height:34px}
+.studio-logos button[data-name="Prime Video"] img{max-width:min(104px,90%);max-height:42px}
+.studio-logos button[data-name="Apple TV+"] img{max-width:min(88px,86%);max-height:54px}
+@media (min-width:761px) and (max-width:1100px){
+  .studio-logos{grid-template-columns:repeat(9,minmax(0,1fr));gap:7px}
+  .studio-logos button.studio-tile{height:78px;border-radius:15px;padding:9px 5px}}
+@media (max-width:760px){
+  .studio{margin-top:24px}
+  .studio-copy{margin-bottom:12px}
+  .studio-logos{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+  .studio-logos button.studio-tile{height:84px;border-radius:16px;padding:10px 8px}}
+
+/* Background aura everywhere + alignment (Mohamed 2027-01-01):
+   subtle logo-colour glow down every page; hero/navbar/sections
+   share the same left/right edge (--pad). */
+body{background:
+  radial-gradient(46% 30% at 88% 2%,rgba(217,70,239,.17),transparent 70%),
+  radial-gradient(42% 28% at 4% 18%,rgba(124,58,237,.20),transparent 70%),
+  radial-gradient(38% 24% at 96% 46%,rgba(192,38,211,.12),transparent 70%),
+  radial-gradient(40% 26% at 2% 72%,rgba(168,85,247,.14),transparent 70%),
+  radial-gradient(44% 28% at 84% 96%,rgba(236,72,153,.11),transparent 70%),
+  linear-gradient(180deg,var(--bg2),var(--bg) 420px,var(--bg));
+  background-size:100% 1500px,100% 1500px,100% 1500px,100% 1500px,100% 1500px,100% 100%;
+  background-repeat:repeat-y,repeat-y,repeat-y,repeat-y,repeat-y,no-repeat;
+  background-attachment:scroll}
+[data-theme="bright"] body{background:
+  radial-gradient(46% 30% at 88% 2%,rgba(240,171,252,.38),transparent 70%),
+  radial-gradient(42% 28% at 4% 18%,rgba(196,181,253,.45),transparent 70%),
+  radial-gradient(38% 24% at 96% 46%,rgba(249,168,212,.30),transparent 70%),
+  radial-gradient(40% 26% at 2% 72%,rgba(221,214,254,.5),transparent 70%),
+  radial-gradient(44% 28% at 84% 96%,rgba(251,207,232,.36),transparent 70%),
+  linear-gradient(180deg,#fbf8ff,var(--bg) 420px,var(--bg));
+  background-size:100% 1500px,100% 1500px,100% 1500px,100% 1500px,100% 1500px,100% 100%;
+  background-repeat:repeat-y,repeat-y,repeat-y,repeat-y,repeat-y,no-repeat;
+  background-attachment:scroll}
+.hero{margin-left:var(--pad);margin-right:var(--pad)}
+.nav{width:calc(100% - 2*var(--pad))}
+@media (min-width:761px) and (max-width:1100px){
+  .nav{width:calc(100% - 2*var(--pad))}}
+@media (max-width:760px){
+  .hero{margin-left:var(--pad);margin-right:var(--pad)}
+  .nav{width:calc(100% - 2*var(--pad))}}
+/* Old-theme leftovers -> logo colours */
+.wp-host{background:linear-gradient(135deg,#d946ef,#a855f7);color:#fff}
+.studio-pop-movie small .star{color:#f9a8d4}
