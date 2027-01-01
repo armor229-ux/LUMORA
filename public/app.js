@@ -826,7 +826,7 @@ function wireHero(heroes, eyebrow) {
     heroTimer = setInterval(() => {
       if (pauseReasons.size || Date.now() < manualHoldUntil) return;
       if (window.scrollY > 80 || document.hidden) return;
-      if (!['', '#/', '#/anime', '#/kdrama'].includes(location.hash)) return;
+      if (!['', '#/', '#/anime', '#/kdrama', '#/moroccan', '#/hindi'].includes(location.hash)) return;
       if (!heroEl.isConnected) { clearInterval(heroTimer); return; }
       go(i + 1);
     }, 6500); };
@@ -1023,7 +1023,7 @@ async function viewHome() {
   app.innerHTML = loading;
   const cont0 = getContinue();
   const watch0 = getWatchlist();
-  const [trending, popular, series, top, anime, cartoon, family, newMovies, newSeries, kdrama, gems, because] = await Promise.all([
+  const [trending, popular, series, top, anime, cartoon, family, newMovies, newSeries, kdrama, moroccanM, moroccanS, hindiM, hindiS, gems, because] = await Promise.all([
     tmdbPages('/trending/all/week', {}, 3),
     tmdbPages('/discover/movie', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'primary_release_date.gte': '2018-01-01', 'primary_release_date.lte': today, without_genres: '99' }),
     tmdb('/discover/tv', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'first_air_date.gte': '2015-01-01', 'first_air_date.lte': today, without_genres: '10762,10763,10764,10766,10767' }),
@@ -1034,6 +1034,10 @@ async function viewHome() {
     tmdb('/discover/movie', { sort_by: 'popularity.desc', 'primary_release_date.gte': weekAgo, 'primary_release_date.lte': today, 'vote_count.gte': 10 }),
     tmdb('/discover/tv', { sort_by: 'popularity.desc', 'air_date.gte': weekAgo, 'air_date.lte': today, 'vote_count.gte': 50, without_genres: '10762,10763,10764,10766,10767' }),
     tmdb('/discover/tv', { sort_by: 'popularity.desc', with_original_language: 'ko', with_origin_country: 'KR', 'vote_count.gte': 100, without_genres: '10762,10763,10764,10766,10767' }),
+    regionPool('moroccan', 'movie', {}, 2),
+    regionPool('moroccan', 'tv', {}, 2),
+    regionPool('hindi', 'movie', {}, 2),
+    regionPool('hindi', 'tv', {}, 2),
     tmdbPages('/discover/movie', { sort_by: 'vote_average.desc', 'vote_count.gte': 800, 'vote_average.gte': 7.8, 'primary_release_date.lte': today }),
     cont0.length ? tmdb(`/${cont0[0].media_type === 'tv' ? 'tv' : 'movie'}/${cont0[0].id}/recommendations`).catch(() => ({ results: [] })) : Promise.resolve({ results: [] })
   ]);
@@ -1052,6 +1056,8 @@ async function viewHome() {
   const seriesRail = claim(curate(series.results, 300, true));
   const newRail = claim(curate([...newMovies.results, ...newSeries.results.map(m => ({ ...m, media_type: 'tv' }))], 10));
   const kdramaRail = claim(curate(kdrama.results, 100, true));
+  const moroccanRail = claim(regionCurate([...moroccanM.results, ...moroccanS.results], 'moroccan'));
+  const hindiRail = claim(regionCurate([...hindiM.results, ...hindiS.results], 'hindi'));
   const becauseRail = claim(curate((because.results || []).map(m => ({ ...m, media_type: cont0[0]?.media_type })), 20));
   const topRail = claim(curate(top.results, 5000, true, false, true));
   const gemsRail = claim(curate(gems.results, 800, true, false, true));
@@ -1068,6 +1074,8 @@ async function viewHome() {
     ${shelf('Popular Series', 'Binge-worthy shows', seriesRail, '#/series/popular')}
     ${shelf('New This Week', 'Fresh releases and new episodes', newRail, '#/trending')}
     ${shelf('K-Drama & International', 'Korean dramas the world is watching', kdramaRail, '#/kdrama')}
+    ${shelf('Moroccan Films & Series', '', moroccanRail, '#/moroccan')}
+    ${shelf('Hindi Films & Series', '', hindiRail, '#/hindi')}
     ${becauseRail.length && cont.length ? shelf(`Because You Watched ${displayTitle(cont[0])}`, 'More like your last watch', becauseRail) : ''}
     ${moodSection()}
     ${watch.length ? shelf('My List', 'Saved by you', watch) : ''}
@@ -1213,6 +1221,135 @@ const viewKdramaGrid = (kind = 'trending') => {
   }[kind] || null;
   if (!conf) return viewKdrama();
   return gridPage({ heading: conf[0], lede: conf[1], minVotes: 0, fetcher: conf[2] });
+};
+
+
+/* ---------- Moroccan / Hindi pages (whole pages, like Anime/K-Drama) ----------
+   Moroccan = origin MA in Arabic/French (origin alone leaks foreign
+   shoots filmed in Morocco; vote counts are sparse, so curation keeps
+   real posters + established titles without a vote floor).
+   Hindi = original language hi + origin IN, with a vote floor so
+   soap filler never leads. No descriptions, title-only headings. */
+const REGIONS = {
+  moroccan: { label: 'Moroccan', langs: ['ar', 'fr'], country: 'MA', movieVotes: 0, tvVotes: 0, greatVotes: 20 },
+  hindi: { label: 'Hindi', langs: ['hi'], country: 'IN', movieVotes: 50, tvVotes: 20, greatVotes: 100 }
+};
+function regionCurate(items, kind, byRating = false) {
+  const cfg = REGIONS[kind];
+  const seen = new Set();
+  return (items || []).filter(m => {
+    if (!m || m.adult || !m.poster_path || !established(m)) return false;
+    const k = keyOf(m); if (seen.has(k)) return false; seen.add(k);
+    const min = typeOf(m) === 'tv' ? cfg.tvVotes : cfg.movieVotes;
+    if ((m.vote_count || 0) < min) return false;
+    if ((m.genre_ids || []).some(g => JUNK_GENRES.has(g))) return false;
+    return true;
+  }).sort((x, y) => byRating
+    ? (y.vote_average || 0) - (x.vote_average || 0) || (y.vote_count || 0) - (x.vote_count || 0)
+    /* TMDB popularity alone crowns 2-vote Moroccan series over real
+       films — weight by audience size so known titles lead. */
+    : (y.popularity || 0) * Math.log10((y.vote_count || 0) + 2)
+      - (x.popularity || 0) * Math.log10((x.vote_count || 0) + 2));
+}
+async function regionPool(kind, type, params = {}, pages = 3) {
+  const cfg = REGIONS[kind];
+  const min = type === 'tv' ? cfg.tvVotes : cfg.movieVotes;
+  const sets = await Promise.all(cfg.langs.map(lang =>
+    tmdbPages(`/discover/${type}`, {
+      sort_by: 'popularity.desc', with_origin_country: cfg.country,
+      with_original_language: lang,
+      ...(min ? { 'vote_count.gte': min } : {}),
+      ...(type === 'tv' ? { without_genres: '10762,10763,10764,10766,10767' } : {}),
+      ...params
+    }, pages).catch(() => ({ results: [] }))));
+  return { results: sets.flatMap(s => (s.results || []).map(m => ({ ...m, media_type: type }))) };
+}
+async function regionPageFetch(kind, type, page, params = {}) {
+  const cfg = REGIONS[kind];
+  const min = type === 'tv' ? cfg.tvVotes : cfg.movieVotes;
+  const sets = await Promise.all(cfg.langs.map(lang =>
+    tmdb(`/discover/${type}`, {
+      page, sort_by: 'popularity.desc', with_origin_country: cfg.country,
+      with_original_language: lang,
+      ...(min ? { 'vote_count.gte': min } : {}),
+      ...(type === 'tv' ? { without_genres: '10762,10763,10764,10766,10767' } : {}),
+      ...params
+    }).catch(() => ({ results: [], total_pages: 1 }))));
+  return {
+    results: regionCurate(sets.flatMap(s => (s.results || []).map(m => ({ ...m, media_type: type }))), kind),
+    total_pages: Math.max(...sets.map(s => s.total_pages || 1))
+  };
+}
+async function viewRegion(kind) {
+  const cfg = REGIONS[kind];
+  setTitle(cfg.label);
+  app.innerHTML = loading;
+  const [movies, series] = await Promise.all([
+    regionPool(kind, 'movie', {}, 3),
+    regionPool(kind, 'tv', {}, 3)
+  ]);
+  const moviePool = regionCurate(movies.results, kind);
+  const seriesPool = regionCurate(series.results, kind);
+  const mixed = regionCurate([...movies.results, ...series.results], kind);
+  const cont = getContinue().filter(m => cfg.langs.includes(m.original_language));
+  const contKeys = new Set(cont.map(keyOf));
+  const watch = getWatchlist()
+    .filter(m => cfg.langs.includes(m.original_language) && !contKeys.has(keyOf(m)));
+  const contShown = cont.length >= 3 ? cont : [];
+  const claim = railClaimer([...contShown, ...watch]);
+  const top10Rail = claim(mixed.filter(m => m.poster_path), 10);
+  const filmRail = claim(moviePool);
+  const seriesRail = claim(seriesPool);
+  const dramaRail = claim(mixed.filter(m => (m.genre_ids || []).includes(18)));
+  const comedyRail = claim(mixed.filter(m => (m.genre_ids || []).includes(35)));
+  const greatRail = claim(regionCurate(mixed, kind, true)
+    .filter(m => (m.vote_count || 0) >= cfg.greatVotes && (m.vote_average || 0) > 0));
+  const heroPool = mixed.filter(m => m.backdrop_path && m.overview
+      && (m.vote_average || 0) >= 6 && (m.vote_count || 0) >= 20)
+    .sort((x, y) => (y.vote_count || 0) - (x.vote_count || 0));
+  const heroes = (heroPool.length ? heroPool
+    : mixed.filter(m => m.backdrop_path && m.overview)).slice(0, 4);
+  app.innerHTML = `
+    <section class="hero" id="hero"></section>
+    ${contShown.length ? shelf('Continue Watching', 'Pick up where you left off', contShown) : ''}
+    ${top10Shelf(top10Rail, [], `#/${kind}/trending`)}
+    ${shelf(`${cfg.label} Films`, '', filmRail, `#/${kind}/films`)}
+    ${shelf(`${cfg.label} Series`, '', seriesRail, `#/${kind}/series`)}
+    ${shelf('Drama', '', dramaRail)}
+    ${shelf('Comedy', '', comedyRail)}
+    ${watch.length ? shelf('My List', 'Saved by you', watch) : ''}
+    ${shelf('All-Time Greats', '', greatRail, `#/${kind}/greats`)}
+    <section class="section mood"><div class="section-head"><div><h2>Browse</h2></div></div>
+      <div class="mood-chips">
+        <a class="mood-chip" href="#/${kind}/films">Films</a>
+        <a class="mood-chip" href="#/${kind}/series">Series</a>
+        <a class="mood-chip" href="#/${kind}/trending">Trending</a>
+        <a class="mood-chip" href="#/${kind}/greats">All-Time Greats</a>
+      </div></section>`;
+  wireShelves();
+  wireHero(heroes, cfg.label);
+}
+const viewRegionGrid = (kind, grid = 'trending') => {
+  const cfg = REGIONS[kind];
+  const conf = {
+    films: [`${cfg.label} Films`, p => regionPageFetch(kind, 'movie', p)],
+    series: [`${cfg.label} Series`, p => regionPageFetch(kind, 'tv', p)],
+    trending: [`Trending ${cfg.label}`, async p => {
+      const [m, s] = await Promise.all([regionPageFetch(kind, 'movie', p), regionPageFetch(kind, 'tv', p)]);
+      return { results: regionCurate([...m.results, ...s.results], kind),
+               total_pages: Math.max(m.total_pages, s.total_pages) };
+    }],
+    greats: [`All-Time Great ${cfg.label}`, async p => {
+      const [m, s] = await Promise.all([
+        regionPageFetch(kind, 'movie', p, { sort_by: 'vote_average.desc', 'vote_count.gte': cfg.greatVotes }),
+        regionPageFetch(kind, 'tv', p, { sort_by: 'vote_average.desc', 'vote_count.gte': cfg.greatVotes })]);
+      return { results: regionCurate([...m.results, ...s.results], kind, true)
+                 .filter(x => (x.vote_average || 0) > 0),
+               total_pages: Math.max(m.total_pages, s.total_pages) };
+    }]
+  }[grid] || null;
+  if (!conf) return viewRegion(kind);
+  return gridPage({ heading: conf[0], lede: '', minVotes: 0, fetcher: conf[1] });
 };
 
 /* ---------- Browse grids (movies / series / categories / studio / search) ---------- */
@@ -3390,7 +3527,9 @@ const PREFETCH = {
   '#/trending': () => tmdb('/trending/all/week'),
   '#/categories': () => tmdb('/discover/movie', { page: 1, with_genres: 28, sort_by: 'popularity.desc', 'vote_count.gte': 100 }),
   '#/anime': () => tmdb('/discover/tv', { page: 1, sort_by: 'popularity.desc', with_genres: 16, with_original_language: 'ja', 'vote_count.gte': 100 }),
-  '#/kdrama': () => tmdb('/discover/tv', { page: 1, sort_by: 'popularity.desc', with_original_language: 'ko', with_origin_country: 'KR', 'vote_count.gte': 100 })
+  '#/kdrama': () => tmdb('/discover/tv', { page: 1, sort_by: 'popularity.desc', with_original_language: 'ko', with_origin_country: 'KR', 'vote_count.gte': 100 }),
+  '#/moroccan': () => regionPool('moroccan', 'movie', {}, 1),
+  '#/hindi': () => regionPool('hindi', 'movie', {}, 1)
 };
 const prefetched = new Set();
 document.addEventListener('pointerover', e => {
@@ -3463,6 +3602,7 @@ async function router() {
     else if (head === 'trending') { setActive(''); await viewTrending(); }
     else if (head === 'anime') { setActive('anime'); if (a) await viewAnimeGrid(a); else await viewAnime(); }
     else if (head === 'kdrama') { setActive('kdrama'); if (a) await viewKdramaGrid(a); else await viewKdrama(); }
+    else if (head === 'moroccan' || head === 'hindi') { setActive(head); if (a) await viewRegionGrid(head, a); else await viewRegion(head); }
     else if (head === 'categories') { setActive('categories'); await viewCategories(a, b); }
     else if (head === 'search') { setActive('search'); await viewSearch(a ? decodeURIComponent(a) : ''); }
     else if (head === 'title') { setActive(a === 'tv' ? 'series' : 'movies'); await viewDetail(a, b, c); }
