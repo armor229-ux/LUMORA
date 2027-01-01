@@ -1522,6 +1522,7 @@ async function viewWatch(type, id, season0, episode0) {
           <small>${[ep.runtime ? ep.runtime + ' min' : '', ep.air_date ? new Date(ep.air_date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '', ep.vote_average ? '★ ' + ep.vote_average.toFixed(1) : ''].filter(Boolean).join(' · ')}</small></span>
           ${active ? '<span class="season-ep-now">Now playing</span>' : ''}</button>`;
       }).join('') : '<p class="season-note">No episodes listed for this season yet.</p>';
+      requestAnimationFrame(() => { if (typeof fitPanel === 'function') fitPanel(); });
       epsBox.querySelectorAll('[data-ep-row]').forEach(row => row.onclick = () => {
         season = +row.dataset.epSeason; episode = +row.dataset.epRow;
         document.getElementById('season-btn-label').textContent = 'Season ' + season;
@@ -1532,19 +1533,37 @@ async function viewWatch(type, id, season0, episode0) {
         if (started) play(); else setHashSilently(`#/watch/tv/${id}/${season}/${episode}`, false);
       });
     };
+    /* Fit panel fully inside viewport (Mohamed zoom flaw: panel extended
+       below visible area, lower episodes cut off). Choose side with more
+       room, cap height to available space, episode list scrolls inside. */
+    const fitPanel = () => {
+      if (panel.hidden || !wrap.isConnected) return;
+      const br = btn.getBoundingClientRect(), gap = 12, margin = 12;
+      const below = innerHeight - br.bottom - gap - margin;
+      const above = br.top - gap - margin;
+      panel.style.maxHeight = (innerHeight - 24) + 'px';
+      epsBox.style.maxHeight = '';
+      const desired = panel.offsetHeight;
+      const up = desired > below && above > below;
+      panel.classList.toggle('up', up);
+      const avail = Math.max(220, Math.min(innerHeight - 24, up ? above : below));
+      panel.style.maxHeight = avail + 'px';
+      const pills = panel.querySelector('.season-pills');
+      const epsMax = Math.max(120, avail - (pills ? pills.offsetHeight : 0) - 34);
+      epsBox.style.maxHeight = epsMax + 'px';
+      if (parseFloat(epsBox.style.minHeight) > epsMax) epsBox.style.minHeight = epsMax + 'px';
+    };
+    let fitRaf = 0;
+    const queueFit = () => { if (!fitRaf) fitRaf = requestAnimationFrame(() => { fitRaf = 0; fitPanel(); }); };
+    addEventListener('resize', queueFit);
+    addEventListener('scroll', queueFit, { passive: true });
     const openPanel = () => {
       clearTimeout(closeTimer); clearTimeout(hideTimer);
       const wasHidden = panel.hidden;
       if (wasHidden) { panel.hidden = false; previewSeason = season;
-        /* Smart direction: the Season button sits low on the Watch page,
-           so open upward when there is not enough room below — the panel
-           must never open below the fold where episodes are unreachable. */
-        const br = btn.getBoundingClientRect(), below = innerHeight - br.bottom;
-        const up = below < 580 && br.top > below;
-        panel.classList.toggle('up', up);
-        panel.style.maxHeight = Math.max(260, Math.min(innerHeight - 24, (up ? br.top : below) - 20)) + 'px';
-        requestAnimationFrame(() => panel.classList.add('open')); }
-      else panel.classList.add('open');
+        fitPanel();
+        requestAnimationFrame(() => { fitPanel(); panel.classList.add('open'); }); }
+      else { fitPanel(); panel.classList.add('open'); }
       btn.setAttribute('aria-expanded', 'true');
       /* Paint only on actual open: repainting on every focusin/mouseenter
          destroyed the episode row mid-click, so the click never landed. */

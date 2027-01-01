@@ -3485,3 +3485,70 @@ html[data-motion="reduced"] .logo-snake path{animation:none;stroke-dasharray:non
 /* While Settings is open, pause background animation repaint behind it */
 body:has(.settings-overlay) .nav::before,body:has(.settings-overlay) .nav::after,
 body:has(.settings-overlay) .logo-snake path,body:has(.settings-overlay) .brand-logo{animation-play-state:paused}
+
+/* Season panel viewport fit: internal episode scroll, no scroll line */
+.season-panel{box-sizing:border-box;max-height:calc(100vh - 24px)}
+.season-pills{flex:none}
+.season-eps{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.season-eps::-webkit-scrollbar{display:none;width:0;height:0}
+
+/* Eclipse colour identical (Mohamed): exact asset unfiltered.
+   No brightness/saturate/drop-shadow animation on logo, no plate tint:
+   plate = approved image background colour. Snake stays behind, softer. */
+.brand-wrap .brand-logo{animation:none!important;filter:none!important;opacity:1;
+  height:48px;width:auto}
+.footer .brand-logo{height:58px}
+@media (max-width:760px){.brand-logo{height:40px}.footer .brand-logo{height:50px}}
+[data-theme="bright"] .brand{background:#05000e;border-color:rgba(216,180,254,.45)}
+.logo-snake{opacity:.55}
+.logo-snake .snake-glow{stroke:rgba(232,67,200,.32);stroke-width:10}
+.logo-snake .snake-core{stroke-width:4;filter:none}
+/* Double-shadow hunt: one soft outer shadow only, no stacked sub-shadows */
+.card-art,.poster-art,.top-art,.season-ep-art{box-shadow:0 14px 28px -18px rgba(20,4,48,.55)!important}
+[data-theme="bright"] .card-art,[data-theme="bright"] .poster-art,
+[data-theme="bright"] .top-art,[data-theme="bright"] .season-ep-art{box-shadow:0 12px 24px -16px rgba(76,29,149,.28)!important}
+.btn-primary,.season-hover-btn,.detail-season-btn,.wp-pill,.wp-send,.wp-resync{
+  box-shadow:0 12px 30px -10px rgba(192,38,211,.5)!important}
+.btn-glass,.season-pill:not(.active),.server-btn:not(.active),.chip-btn:not(.active){
+  box-shadow:0 8px 22px -12px rgba(20,4,48,.45)!important}
+.nav{box-shadow:0 16px 40px -18px rgba(30,4,66,.55)!important}
+[data-theme="bright"] .nav{box-shadow:0 14px 36px -18px rgba(124,58,237,.3)!important}
+.hero,.player{box-shadow:0 26px 60px -28px rgba(20,2,48,.6)!important}
+.server-panel,.wp-panel,.hsel-panel,.season-panel,.profile-menu,.search-panel,
+.settings-card,.studio-logos button,.dock{
+  box-shadow:0 20px 46px -20px rgba(20,4,48,.55)!important}
+[data-theme="bright"] .server-panel,[data-theme="bright"] .wp-panel,
+[data-theme="bright"] .hsel-panel,[data-theme="bright"] .season-panel,
+[data-theme="bright"] .profile-menu,[data-theme="bright"] .search-panel,
+[data-theme="bright"] .settings-card,[data-theme="bright"] .studio-logos button{
+  box-shadow:0 18px 42px -20px rgba(76,29,149,.3)!important}
+.avatar-btn img,.profile-menu-head img,.settings-profhead img,
+.settings-picker img,.profile img,.acct-avatars img{
+  box-shadow:0 0 16px -2px rgba(217,70,239,.65)!important}
+.season-ep.active{box-shadow:inset 3px 0 0 #e879f9!important}
+.top-num{filter:none!important;text-shadow:none!important}
+.poster-card .art,.card:hover .card-art,.poster-card:hover .art,.top-card:hover .top-art{
+  box-shadow:0 16px 30px -18px rgba(76,29,149,.6)!important}
+[data-theme="bright"] .poster-card .art,[data-theme="bright"] .card:hover .card-art,
+[data-theme="bright"] .poster-card:hover .art,[data-theme="bright"] .top-card:hover .top-art{
+  box-shadow:0 14px 26px -16px rgba(76,29,149,.34)!important}
+/* Logo aura FINAL (Mohamed override): snake REMOVED completely.
+   Soft purple-pink aura cloud around brand name, travelling/flow
+   between every letter. No snake line, no extra circles, eclipse
+   exact asset unfiltered on top. */
+.logo-snake{display:none!important}
+.brand-wrap::after{content:none!important;display:none!important}
+.brand-wrap::before{content:""!important;display:block!important;position:absolute;
+  inset:-34% -9%;z-index:0;pointer-events:none;border-radius:50%;
+  background:
+    radial-gradient(34% 78% at 22% 50%,rgba(217,70,239,.5),transparent 72%),
+    radial-gradient(36% 82% at 55% 50%,rgba(168,85,247,.46),transparent 72%),
+    radial-gradient(34% 78% at 84% 50%,rgba(232,67,200,.42),transparent 72%);
+  background-size:230% 100%;filter:blur(12px);opacity:.85;
+  animation:logo-aura-cloud 4.2s ease-in-out infinite alternate!important}
+@keyframes logo-aura-cloud{
+  from{background-position:0% 50%,0% 50%,0% 50%;opacity:.62;transform:scale(.98)}
+  to{background-position:100% 50%,100% 50%,100% 50%;opacity:.95;transform:scale(1.04)}}
+.brand-wrap .brand-logo{position:relative;z-index:1;animation:none!important;filter:none!important}
+@media (prefers-reduced-motion:reduce){.brand-wrap::before{animation:none!important}}
+html[data-motion="reduced"] .brand-wrap::before{animation:none!important}
