@@ -1231,14 +1231,17 @@ const viewKdramaGrid = (kind = 'trending') => {
    Hindi = original language hi + origin IN, with a vote floor so
    soap filler never leads. No descriptions, title-only headings. */
 const REGIONS = {
-  moroccan: { label: 'Moroccan', langs: ['ar', 'fr'], country: 'MA', movieVotes: 0, tvVotes: 0, greatVotes: 20 },
-  hindi: { label: 'Hindi', langs: ['hi'], country: 'IN', movieVotes: 50, tvVotes: 20, greatVotes: 100 }
+  moroccan: { label: 'Moroccan', langs: ['ar', 'fr'], country: 'MA', movieVotes: 0, tvVotes: 0, greatVotes: 20, heroVotes: 35, heroAvg: 6.5 },
+  hindi: { label: 'Hindi', langs: ['hi'], country: 'IN', movieVotes: 50, tvVotes: 20, greatVotes: 100, heroVotes: 100, heroAvg: 7.2 }
 };
 function regionCurate(items, kind, byRating = false) {
   const cfg = REGIONS[kind];
   const seen = new Set();
   return (items || []).filter(m => {
-    if (!m || m.adult || !m.poster_path || !established(m)) return false;
+    /* Dated + established only: a missing/future date must never lead
+       a Moroccan/Hindi rail or hero (Survive 2026 in Mohamed's test). */
+    const date = m && (m.release_date || m.first_air_date || '');
+    if (!m || m.adult || !m.poster_path || !date || date > ESTABLISHED) return false;
     const k = keyOf(m); if (seen.has(k)) return false; seen.add(k);
     const min = typeOf(m) === 'tv' ? cfg.tvVotes : cfg.movieVotes;
     if ((m.vote_count || 0) < min) return false;
@@ -1304,11 +1307,19 @@ async function viewRegion(kind) {
   const comedyRail = claim(mixed.filter(m => (m.genre_ids || []).includes(35)));
   const greatRail = claim(regionCurate(mixed, kind, true)
     .filter(m => (m.vote_count || 0) >= cfg.greatVotes && (m.vote_average || 0) > 0));
+  /* Hero = known quality only, never raw-vote leaders: Survive
+     (5.8, foreign co-production) and C.I.D. (1998 soap, 5.4) led by
+     votes/popularity in Mohamed's Chrome test. Rating + audience
+     floors per region, quality score, films slightly favoured. */
+  const heroScore = m => Math.log10((m.vote_count || 0) + 2)
+    * Math.pow(m.vote_average || 0, 2) * (typeOf(m) === 'movie' ? 1.15 : 1);
   const heroPool = mixed.filter(m => m.backdrop_path && m.overview
-      && (m.vote_average || 0) >= 6 && (m.vote_count || 0) >= 20)
-    .sort((x, y) => (y.vote_count || 0) - (x.vote_count || 0));
+      && (m.vote_average || 0) >= cfg.heroAvg && (m.vote_count || 0) >= cfg.heroVotes)
+    .sort((x, y) => heroScore(y) - heroScore(x));
   const heroes = (heroPool.length ? heroPool
-    : mixed.filter(m => m.backdrop_path && m.overview)).slice(0, 4);
+    : mixed.filter(m => m.backdrop_path && m.overview
+        && (m.vote_average || 0) >= 6.5)
+        .sort((x, y) => heroScore(y) - heroScore(x))).slice(0, 4);
   app.innerHTML = `
     <section class="hero" id="hero"></section>
     ${contShown.length ? shelf('Continue Watching', 'Pick up where you left off', contShown) : ''}

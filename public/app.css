@@ -4063,3 +4063,50 @@ html[data-motion="reduced"] .settings-sub-inner{transition:none}
 }
 @media (min-width:761px) and (max-width:950px){.search-pill{width:78px;padding:0 9px}}
 @media (min-width:761px) and (max-width:950px){.search-pill input{font-size:11.5px}}
+
+/* Nav fit final (Mohamed Chrome 2027-01-01): theme/account spilled
+   beyond the pill's right edge at ~1100-1650 (his ~1480 CSS width) —
+   that range had no compact step. Content now fits inside the pill
+   minimized and hover-expanded at every desktop width. */
+@media (min-width:951px) and (max-width:1100px){
+  .nav{gap:4px;padding:8px 10px}
+  .nav-links a{padding:8px 4px;font-size:11px;gap:3px}
+  .search-pill{width:88px}
+  .search-pill:focus-within{width:112px}
+}
+@media (min-width:1101px) and (max-width:1650px){
+  .nav{gap:10px;padding:10px 16px}
+  .brand-logo{height:40px}
+  .nav-links{gap:0}
+  .nav-links a{padding:9px 8px;font-size:13px;gap:5px}
+  .nav-links a .ic,.nav-links a .ic svg{width:15px;height:15px}
+  .search-pill{width:132px;padding:0 14px}
+  .search-pill:focus-within{width:160px}
+  .icon-btn{width:38px;height:38px}
+  .avatar-btn img{width:38px;height:38px}
+}
+@media (min-width:1101px) and (max-width:1320px){
+  .nav{gap:6px;padding:8px 12px}
+  .brand-logo{height:34px}
+  .nav-links a{padding:8px 6px;font-size:12px;gap:4px}
+  .nav-links a .ic,.nav-links a .ic svg{width:14px;height:14px}
+  .search-pill{width:104px;padding:0 12px}
+  .search-pill:focus-within{width:130px}
+  .icon-btn{width:36px;height:36px}
+  .avatar-btn img{width:36px;height:36px}
+}
+@media (min-width:761px) and (max-width:860px){
+  .nav{gap:3px;padding:8px 8px}
+  .nav .brand-logo{height:28px}
+  .nav-links a{padding:8px 3px;font-size:10.5px;gap:3px}
+  .search-pill{width:66px;padding:0 8px}
+  .search-pill:focus-within{width:92px}
+  .icon-btn{width:34px;height:34px}
+  .avatar-btn img{width:34px;height:34px}
+}
+@media (min-width:1101px) and (max-width:1320px){
+  .nav .brand-logo{height:32px}
+  .nav-links a{padding:8px 5px}
+  .search-pill{width:96px}
+}
+@media (min-width:1321px) and (max-width:1650px){.nav .brand-logo{height:38px}}
