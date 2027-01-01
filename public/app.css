@@ -3826,3 +3826,19 @@ html[data-motion="reduced"] .settings-sub-inner{transition:none}
 .settings-sub-inner>.settings-line:last-child{margin-bottom:6px}
 .settings-ric svg{width:22px;height:22px}
 .cat-status{display:none!important}
+
+/* Lumora sound identity controls: premium violet-pink volume slider,
+   clean in dark + bright Settings. */
+.sound-volume{display:inline-flex;align-items:center;gap:12px;flex:none}
+.sound-volume output{min-width:42px;text-align:right;font:700 13px Inter,-apple-system,"Segoe UI",sans-serif;color:#f0abfc}
+.sound-volume input[type="range"]{-webkit-appearance:none;appearance:none;width:150px;height:6px;border-radius:999px;
+  background:linear-gradient(90deg,#7c3aed,#c026d3 62%,#e843c8);outline:none;cursor:pointer}
+.sound-volume input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:20px;height:20px;border-radius:50%;
+  background:#fff;border:2px solid #d946ef;box-shadow:0 4px 14px -4px rgba(217,70,239,.8);cursor:pointer}
+.sound-volume input[type="range"]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;
+  background:#fff;border:2px solid #d946ef;box-shadow:0 4px 14px -4px rgba(217,70,239,.8);cursor:pointer}
+.sound-volume input[type="range"]:focus-visible{box-shadow:0 0 0 3px rgba(217,70,239,.35)}
+.sound-volume input[type="range"]:disabled{opacity:.38;cursor:not-allowed}
+.sound-volume input[type="range"]:disabled::-webkit-slider-thumb{cursor:not-allowed}
+[data-theme="bright"] .sound-volume output{color:#a21caf}
+@media(max-width:640px){.sound-volume input[type="range"]{width:124px}.sound-volume-row{align-items:flex-start}}

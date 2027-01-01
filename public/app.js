@@ -71,6 +71,213 @@ const yearOf = m => (m.release_date || m.first_air_date || '').slice(0, 4);
 const typeOf = m => m.media_type || (m.first_air_date ? 'tv' : 'movie');
 const prefs = () => { try { return JSON.parse(localStorage.getItem('lumora_prefs') || '{}'); } catch (e) { return {}; } };
 const setPref = (k, v) => { const p = prefs(); p[k] = v; try { localStorage.setItem('lumora_prefs', JSON.stringify(p)); } catch (e) {} };
+/* Lumora sound identity (Mohamed approved subtle premium): generated
+   WebAudio only — no audio files, no autoplay, low master level.
+   Light / aurora / cinema: silk whoosh + sparkle for navigation,
+   glass notes for Studio Network, a deep pulse for Watch Now, warm
+   bells for Watch Party, eclipse shimmer for theme. The context is
+   created/resumed only from a real pointer/key interaction; hover
+   sounds stay silent until that unlock. Settings owns on/off +
+   volume, saved in lumora_prefs (default on, 35%). */
+const LumoraSound = (() => {
+  let ctx = null, master = null, unlocked = false;
+  const last = Object.create(null), counts = Object.create(null);
+  const enabled = () => prefs().soundEnabled !== false;
+  const volume = () => {
+    const v = Number(prefs().soundVolume);
+    return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 35;
+  };
+  const applyVolume = () => {
+    if (master && ctx) master.gain.setTargetAtTime((volume() / 100) * 0.22, ctx.currentTime, 0.015);
+  };
+  function ensure(fromGesture = false) {
+    if (!enabled()) return null;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!ctx) {
+      if (!fromGesture) return null; /* never create on hover/scroll/load */
+      try {
+        ctx = new AC();
+        master = ctx.createGain();
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -24; comp.knee.value = 18;
+        comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.18;
+        master.connect(comp); comp.connect(ctx.destination);
+        applyVolume();
+      } catch (e) { ctx = null; master = null; return null; }
+    }
+    if (ctx.state === 'suspended' && fromGesture) ctx.resume().catch(() => {});
+    if (ctx.state === 'running') unlocked = true;
+    return ctx.state === 'running' ? ctx : null;
+  }
+  const unlock = () => { if (ensure(true)) unlocked = true; };
+  addEventListener('pointerdown', unlock, { capture: true, passive: true });
+  addEventListener('keydown', unlock, { capture: true });
+  addEventListener('touchstart', unlock, { capture: true, passive: true });
+  function tone(freq, { type = 'sine', dur = 0.3, gain = 0.03, delay = 0, glide = 0, pan = 0 } = {}) {
+    const ac = ensure(false); if (!ac || !master) return false;
+    const t = ac.currentTime + delay;
+    const osc = ac.createOscillator(), g = ac.createGain();
+    const filter = ac.createBiquadFilter();
+    osc.type = type; osc.frequency.setValueAtTime(freq, t);
+    if (glide) osc.frequency.exponentialRampToValueAtTime(Math.max(30, glide), t + dur);
+    filter.type = 'lowpass'; filter.frequency.value = 5200; filter.Q.value = 0.4;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + Math.min(0.025, dur * 0.25));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let out = g;
+    if (pan && ac.createStereoPanner) {
+      const p = ac.createStereoPanner(); p.pan.value = Math.max(-0.6, Math.min(0.6, pan));
+      g.connect(p); out = p;
+    }
+    osc.connect(filter); filter.connect(g); out.connect(master);
+    osc.start(t); osc.stop(t + dur + 0.03);
+    return true;
+  }
+  function whoosh() {
+    const ac = ensure(false); if (!ac || !master) return false;
+    const dur = 0.34, t = ac.currentTime;
+    const buffer = ac.createBuffer(1, Math.ceil(ac.sampleRate * dur), ac.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+    const src = ac.createBufferSource(); src.buffer = buffer;
+    const filter = ac.createBiquadFilter(), g = ac.createGain();
+    filter.type = 'bandpass'; filter.Q.value = 1.1;
+    filter.frequency.setValueAtTime(520, t);
+    filter.frequency.exponentialRampToValueAtTime(2600, t + dur * 0.72);
+    filter.frequency.exponentialRampToValueAtTime(900, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.045, t + 0.09);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(filter); filter.connect(g); g.connect(master);
+    src.start(t); src.stop(t + dur + 0.02);
+    return true;
+  }
+  const STUDIO_NOTES = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51, 1567.98];
+  function play(name, opts = {}) {
+    if (!enabled() || !ensure(false)) return false;
+    const now = performance.now();
+    const wait = { tick: 190, studio: 420, nav: 260, select: 150, theme: 300, watch: 500, party: 450, message: 500 }[name] ?? 180;
+    if (now - (last[name] || 0) < wait) return false;
+    last[name] = now;
+    let ok = false;
+    if (name === 'nav') {
+      ok = whoosh();
+      tone(1318.51, { dur: 0.34, gain: 0.018, delay: 0.055, pan: -0.18 });
+      tone(1760, { dur: 0.4, gain: 0.014, delay: 0.11, pan: 0.18 });
+    } else if (name === 'studio') {
+      const note = STUDIO_NOTES[Math.abs(opts.index || 0) % STUDIO_NOTES.length];
+      ok = tone(note, { dur: 0.58, gain: 0.032 });
+      tone(note * 2, { dur: 0.42, gain: 0.011, delay: 0.015 });
+      tone(note * 1.5, { dur: 0.5, gain: 0.008, delay: 0.045 });
+    } else if (name === 'watch') {
+      ok = tone(82.41, { dur: 0.72, gain: 0.16, glide: 55 });
+      tone(164.81, { type: 'triangle', dur: 0.58, gain: 0.055, glide: 110 });
+      tone(659.25, { dur: 0.5, gain: 0.02, delay: 0.1 });
+      tone(987.77, { dur: 0.62, gain: 0.016, delay: 0.18 });
+    } else if (name === 'tick') {
+      ok = tone(1567.98, { dur: 0.055, gain: 0.0075 });
+    } else if (name === 'select') {
+      ok = tone(880, { dur: 0.28, gain: 0.024 });
+      tone(1174.66, { dur: 0.36, gain: 0.018, delay: 0.055 });
+    } else if (name === 'theme') {
+      const notes = opts.up ? [659.25, 987.77, 1318.51] : [1318.51, 987.77, 659.25];
+      ok = tone(notes[0], { dur: 0.46, gain: 0.024, pan: -0.22 });
+      tone(notes[1], { dur: 0.5, gain: 0.02, delay: 0.07 });
+      tone(notes[2], { dur: 0.62, gain: 0.017, delay: 0.14, pan: 0.22 });
+    } else if (name === 'party' || name === 'message') {
+      const soft = name === 'message' ? 0.68 : 1;
+      ok = tone(659.25, { dur: 0.62, gain: 0.034 * soft });
+      tone(987.77, { dur: 0.72, gain: 0.027 * soft, delay: 0.09 });
+      tone(1318.51, { dur: 0.82, gain: 0.02 * soft, delay: 0.18 });
+    }
+    if (ok) counts[name] = (counts[name] || 0) + 1;
+    return ok;
+  }
+  function setEnabled(on, preview = true) {
+    setPref('soundEnabled', !!on);
+    if (on) { unlock(); if (preview) setTimeout(() => play('select'), 30); }
+    return !!on;
+  }
+  function setVolume(v, preview = false) {
+    const value = Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+    setPref('soundVolume', value); applyVolume();
+    if (preview && value > 0) play('select');
+    return value;
+  }
+  /* Delegated interaction sounds. Hover is intent-delayed and heavily
+     throttled; scroll never plays anything. */
+  const hoverable = () => matchMedia('(hover:hover) and (pointer:fine)').matches;
+  const hoverTimers = new WeakMap();
+  let lastTickEl = null, lastTickAt = 0, lastStudioEl = null;
+  document.addEventListener('pointerover', e => {
+    if (!hoverable() || e.pointerType === 'touch') return;
+    const studio = e.target.closest && e.target.closest('.studio-tile');
+    const el = studio || (e.target.closest && e.target.closest(
+      '.card,.poster-card,.top-card,.studio-pop-movie,button,.btn,.chip-btn,.tab-btn,.mood-chip,.shelf-arrow'));
+    if (!el || el.disabled || el.closest('[data-sound="off"]')) return;
+    if (studio && el === lastStudioEl) return;
+    if (!studio && el === lastTickEl && performance.now() - lastTickAt < 1100) return;
+    if (hoverTimers.has(el)) return;
+    const timer = setTimeout(() => {
+      hoverTimers.delete(el);
+      if (!el.isConnected || !el.matches(':hover')) return;
+      if (studio) {
+        lastStudioEl = el;
+        const tiles = [...document.querySelectorAll('.studio-tile')];
+        play('studio', { index: Math.max(0, tiles.indexOf(el)) });
+      } else {
+        lastTickEl = el; lastTickAt = performance.now();
+        play('tick');
+      }
+    }, studio ? 150 : 95);
+    hoverTimers.set(el, timer);
+  }, { passive: true });
+  document.addEventListener('pointerout', e => {
+    const el = e.target.closest && e.target.closest(
+      '.studio-tile,.card,.poster-card,.top-card,.studio-pop-movie,button,.btn,.chip-btn,.tab-btn,.mood-chip,.shelf-arrow');
+    if (!el) return;
+    if (e.relatedTarget && el.contains(e.relatedTarget)) return;
+    clearTimeout(hoverTimers.get(el)); hoverTimers.delete(el);
+    if (el === lastStudioEl) lastStudioEl = null;
+  }, { passive: true });
+  document.addEventListener('pointerdown', e => {
+    if (e.button !== undefined && e.button !== 0) return;
+    const t = e.target;
+    const closest = sel => t.closest && t.closest(sel);
+    const watch = closest('a.btn-primary[href^="#/watch/"],button.btn-primary');
+    if (watch && /watch now/i.test(watch.textContent || '')) { play('watch'); return; }
+    if (closest('#theme-btn,#profile-menu-theme')) {
+      play('theme', { up: document.documentElement.dataset.theme !== 'bright' }); return;
+    }
+    const themeSwitch = closest('[data-switch="theme"],#theme-switch');
+    if (themeSwitch) {
+      play('theme', { up: themeSwitch.getAttribute('aria-checked') !== 'true' }); return;
+    }
+    const studio = closest('.studio-tile');
+    if (studio && !hoverable()) {
+      const tiles = [...document.querySelectorAll('.studio-tile')];
+      play('studio', { index: Math.max(0, tiles.indexOf(studio)) }); return;
+    }
+    if (closest('[data-server],[data-season-pill],[data-ep-row],.hsel-opt,.chip-btn,.tab-btn,.mood-chip,[data-section],[data-defserver],[data-switch]:not([data-switch="sound"])')) {
+      play('select'); return;
+    }
+    const nav = closest('#nav a[href^="#/"],.dock a[href^="#/"],.footer nav a[href^="#/"],.brand[href^="#/"]');
+    if (nav && nav.getAttribute('href') !== '#/settings') { play('nav'); return; }
+  }, { capture: true, passive: true });
+  document.addEventListener('submit', e => {
+    if (e.target && e.target.id === 'wp-send-form') {
+      const input = document.getElementById('wp-chat-input');
+      if (input && input.value.trim()) play('message');
+    }
+  }, { capture: true });
+  const api = { play, unlock, setEnabled, setVolume, enabled, volume,
+    state: () => ({ enabled: enabled(), volume: volume(), unlocked,
+      contextState: ctx ? ctx.state : 'none', masterGain: master ? master.gain.value : 0,
+      counts: { ...counts } }) };
+  window.LumoraSound = api;
+  return api;
+})();
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches || !!prefs().reduceMotion;
 /* Curation: real streaming rows never show unrated / obscure filler.
    Require a meaningful vote count + a real rating, rank by popularity. */
@@ -1704,7 +1911,7 @@ function wireWatchParty(ctx) {
   const pill = $('wp-pill'), panel = $('wp-panel'), count = $('wp-pill-count');
   if (!pill || !panel) return;
   const P = { client: null, channel: null, code: '', snap: null, host: false, busy: false,
-    timers: [], offset: 0, partyServer: 'beamcube', lastRoomPlaying: null, lastResync: 0, localTime: null, localPaused: null, localAt: 0, resyncPending: false, lastSync: 0, lastSeek: 0, lastCmd: 0, ignoreUntil: 0, pausedFixes: 0, pausedLoadT: null, pausedLoadAt: 0, msgKey: '', pending: [],
+    timers: [], offset: 0, partyServer: 'beamcube', lastRoomPlaying: null, lastResync: 0, localTime: null, localPaused: null, localAt: 0, resyncPending: false, lastSync: 0, lastSeek: 0, lastCmd: 0, ignoreUntil: 0, pausedFixes: 0, pausedLoadT: null, pausedLoadAt: 0, msgKey: '', chatPrimed: false, pending: [],
     advanceAt: 0, prevTime: null, lastTarget: null, lastTargetAt: 0, memberKey: '', pendingSeek: null, seekTries: 0, lastFollowEv: 0 };
   const alive = () => document.body.contains(panel);
   const every = (ms, fn) => P.timers.push(setInterval(() => { if (!alive()) return cleanup(); fn(); }, ms));
@@ -1857,6 +2064,7 @@ function wireWatchParty(ctx) {
       P.host ? (ctx.getServer() === P.partyServer ? undefined : (P.localTime ?? target())) : target() + (snap.room.playing ? 3 : 0), !!snap.room.playing);
     markPartySync(true);
     apply(snap);
+    LumoraSound.play('party'); /* successful create/join only */
     subscribe();
     if (P.host) sendMarker();
     if (!P.host) setTimeout(() => { if (alive() && P.code) refresh(); }, 700);
@@ -1906,7 +2114,13 @@ function wireWatchParty(ctx) {
   function renderChat(msgs) {
     const all = [...(msgs || P.snap?.messages || []), ...P.pending].filter(m => !String(m.body||'').startsWith(MARKER));
     const key = all.map(m => m.id || m.tmp).join(',');
-    if (key === P.msgKey) return; P.msgKey = key;
+    if (key === P.msgKey) return;
+    const oldKeys = new Set(P.msgKey ? P.msgKey.split(',') : []);
+    const incoming = P.chatPrimed && msgs && all.some(m =>
+      m.id && !oldKeys.has(String(m.id)) && !m.tmp && (m.name || '') !== myName());
+    P.msgKey = key;
+    if (msgs) P.chatPrimed = true;
+    if (incoming) LumoraSound.play('message');
     const box = $('wp-chat'); if (!box) return;
     box.innerHTML = all.length ? all.map(m =>
       `<p${m.tmp ? ' class="wp-pending"' : ''}><b>${esc(m.name || 'Guest')}</b> ${esc(m.body || '')}${m.tmp ? ' <span class="wp-tick">✓</span>' : ''}</p>`).join('')
@@ -2288,7 +2502,7 @@ function wireWatchParty(ctx) {
     try { await rpc(P.host ? 'zeus_party_end' : 'zeus_party_leave', { p_code: P.code }); } catch (e) {}
     finish(''); };
   function finish(msg) {
-    cleanup(); P.code = ''; P.snap = null;
+    cleanup(); P.code = ''; P.snap = null; P.msgKey = ''; P.chatPrimed = false;
     $('wp-room').hidden = true; $('wp-entry').hidden = false;
     count.hidden = true; markPartySync(false); showError(msg); setOpen(!!msg);
   }
@@ -2345,6 +2559,9 @@ function viewSettings() {
       <div class="row"><div><strong>Light theme</strong><p>Bright violet, easy in daylight.</p></div>${sw('theme-switch', bright, 'Light theme')}</div>
       <div class="row"><div><strong>Reduce motion</strong><p>Calms hero rotation and animations.</p></div>${sw('motion-switch', pf.reduceMotion, 'Reduce motion')}</div>
       <div class="row"><div><strong>Hero auto-rotate</strong><p>The featured presentation changes every few seconds.</p></div>${sw('hero-switch', pf.heroRotate !== false, 'Hero auto-rotate')}</div>
+      <div class="row"><div><strong>Sound effects</strong><p>Subtle Lumora chimes, whooshes and cinema pulses.</p></div>${sw('sound-switch', LumoraSound.enabled(), 'Sound effects')}</div>
+      <div class="row sound-volume-row"><div><strong>Sound volume</strong><p>Kept soft and premium by default.</p></div>
+        <label class="sound-volume"><input type="range" id="sound-volume" min="0" max="100" step="1" value="${LumoraSound.volume()}" aria-label="Sound volume" ${LumoraSound.enabled() ? '' : 'disabled'}><output id="sound-volume-value">${LumoraSound.volume()}%</output></label></div>
     </section>
     <section class="panel"><h2>My Library</h2>
       <div class="row"><div><strong>My List</strong><p>${myList.length} saved title${myList.length === 1 ? '' : 's'}</p></div>
@@ -2404,6 +2621,16 @@ function viewSettings() {
     viewSettings();
   });
   wireSwitch('hero-switch', on => { setPref('heroRotate', on); viewSettings(); });
+  wireSwitch('sound-switch', on => { LumoraSound.setEnabled(on); viewSettings(); });
+  const soundVolume = document.getElementById('sound-volume');
+  if (soundVolume) {
+    soundVolume.oninput = () => {
+      const value = LumoraSound.setVolume(soundVolume.value);
+      const out = document.getElementById('sound-volume-value');
+      if (out) out.textContent = value + '%';
+    };
+    soundVolume.onchange = () => LumoraSound.setVolume(soundVolume.value, true);
+  }
   document.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => {
     const [kind, id] = b.dataset.remove.split(':');
     const key = kind === 'list' ? 'lumora_watchlist' : 'lumora_continue_watching_v1';
@@ -2530,11 +2757,14 @@ function paintSettings(view, section = '') {
       <div class="settings-line"><span><strong>Catalogue language</strong><small>Titles &amp; descriptions from TMDB.</small></span>
         ${hoverSelect({ id: 'card-lang', btnCls: 'input', label: 'Catalogue language', value: lang, options: [['en-US', 'English'], ['ar-SA', 'العربية'], ['fr-FR', 'Français']] })}</div>
       <div class="settings-line"><span><strong>Subtitles</strong><small>Choose them in the player's own controls.</small></span><span class="notice">In player</span></div></div></div>
-    ${row('appearance', '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg>', 'Appearance', 'Theme, motion, hero rotation')}
+    ${row('appearance', '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg>', 'Appearance', 'Theme, sound, motion, hero rotation')}
     <div class="settings-sub${section === 'appearance' ? ' open' : ''}" data-sub="appearance"><div class="settings-sub-inner">
       <div class="settings-line"><span><strong>Light theme</strong><small>Bright violet, easy in daylight.</small></span>${sw('theme', bright, 'Light theme')}</div>
       <div class="settings-line"><span><strong>Reduce motion</strong><small>Calms hero rotation and animations.</small></span>${sw('motion', pf.reduceMotion, 'Reduce motion')}</div>
-      <div class="settings-line"><span><strong>Hero auto-rotate</strong><small>The featured presentation changes every few seconds.</small></span>${sw('hero', pf.heroRotate !== false, 'Hero auto-rotate')}</div></div></div>
+      <div class="settings-line"><span><strong>Hero auto-rotate</strong><small>The featured presentation changes every few seconds.</small></span>${sw('hero', pf.heroRotate !== false, 'Hero auto-rotate')}</div>
+      <div class="settings-line"><span><strong>Sound effects</strong><small>Subtle Lumora chimes, whooshes and cinema pulses.</small></span>${sw('sound', LumoraSound.enabled(), 'Sound effects')}</div>
+      <div class="settings-line sound-volume-row"><span><strong>Sound volume</strong><small>Kept soft and premium by default.</small></span>
+        <label class="sound-volume"><input type="range" data-sound-volume min="0" max="100" step="1" value="${LumoraSound.volume()}" aria-label="Sound volume" ${LumoraSound.enabled() ? '' : 'disabled'}><output data-sound-volume-value>${LumoraSound.volume()}%</output></label></div></div></div>
     ${row('library', '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>', 'My Library', 'My List & Continue Watching')}
     <div class="settings-sub${section === 'library' ? ' open' : ''}" data-sub="library"><div class="settings-sub-inner">
       <div class="settings-line"><span><strong>My List</strong><small>${myList.length} saved title${myList.length === 1 ? '' : 's'}</small></span>
@@ -2701,8 +2931,18 @@ function paintSettings(view, section = '') {
     else if (k === 'motion') { setPref('reduceMotion', on);
       if (on) document.documentElement.dataset.motion = 'reduced'; else delete document.documentElement.dataset.motion; }
     else if (k === 'hero') setPref('heroRotate', on);
+    else if (k === 'sound') LumoraSound.setEnabled(on);
     paintSettings('settings', 'appearance');
   });
+  const cardSoundVolume = card.querySelector('[data-sound-volume]');
+  if (cardSoundVolume) {
+    cardSoundVolume.oninput = () => {
+      const value = LumoraSound.setVolume(cardSoundVolume.value);
+      const out = card.querySelector('[data-sound-volume-value]');
+      if (out) out.textContent = value + '%';
+    };
+    cardSoundVolume.onchange = () => LumoraSound.setVolume(cardSoundVolume.value, true);
+  }
   const langSel = card.querySelector('#card-lang');
   if (langSel) langSel._onPick = v => { setPref('language', v); cache.clear();
     try { sessionStorage.removeItem('lumora_cache_v4'); } catch (e) {} paintSettings('settings', 'playback'); };
