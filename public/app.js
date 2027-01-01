@@ -558,19 +558,66 @@ try {
     if (oldV !== null && localStorage.getItem(newK) !== null) localStorage.removeItem(oldK);
   }
 } catch (e) {}
-const inWatchlist = id => store.get('lumora_watchlist', []).some(m => m.id === id);
+/* Guest rule (Mohamed): no account = empty profile, Add account on
+   hover, and NO My List/Library anywhere. Each created account owns
+   ONLY its own My List + Continue Watching (per-profile keys);
+   switching profiles switches the data, guest has none. */
+function hasAccount() {
+  try {
+    const list = JSON.parse(localStorage.getItem('lumora_profiles') || 'null');
+    if (Array.isArray(list)) return list.length > 0;
+    if (JSON.parse(localStorage.getItem('lumora_current_user') || 'null')) return true;
+    const prof = JSON.parse(localStorage.getItem('lumora_profile') || 'null');
+    return !!(prof && String(prof.name || '').trim() && prof.name !== 'Guest');
+  } catch (e) { return false; }
+}
+function profileKeyFor(prof) {
+  if (!prof) return '';
+  try {
+    const list = JSON.parse(localStorage.getItem('lumora_profiles') || '[]');
+    const hit = Array.isArray(list) && list.find(x => x.name === prof.name && x.avatar === prof.avatar);
+    if (hit && hit.id) return String(hit.id);
+  } catch (e) {}
+  return 'name:' + String(prof.name || '').toLowerCase();
+}
+const currentProfileKey = () => hasAccount() ? profileKeyFor(store.get('lumora_profile', null)) : '';
+const watchlistKeyFor = key => 'lumora_watchlist::' + key;
+const continueKeyFor = key => 'lumora_continue::' + key;
+function getWatchlist() { const k = currentProfileKey(); return k ? store.get(watchlistKeyFor(k), []) : []; }
+function setWatchlist(v) { const k = currentProfileKey(); if (k) store.set(watchlistKeyFor(k), v); }
+function getContinue() { const k = currentProfileKey(); return k ? store.get(continueKeyFor(k), []) : []; }
+function setContinue(v) { const k = currentProfileKey(); if (k) store.set(continueKeyFor(k), v); }
+/* One-time legacy migration: the old global list/history belongs to the
+   account that was current when per-profile keys arrived — copy it to
+   THAT profile only, then remove the globals so no other profile (or
+   guest) can ever see it. */
+try {
+  if (hasAccount() && !localStorage.getItem('lumora_library_migrated')) {
+    const k = currentProfileKey();
+    if (k) {
+      if (localStorage.getItem(watchlistKeyFor(k)) === null && localStorage.getItem('lumora_watchlist') !== null)
+        localStorage.setItem(watchlistKeyFor(k), localStorage.getItem('lumora_watchlist'));
+      if (localStorage.getItem(continueKeyFor(k)) === null && localStorage.getItem('lumora_continue_watching_v1') !== null)
+        localStorage.setItem(continueKeyFor(k), localStorage.getItem('lumora_continue_watching_v1'));
+      localStorage.removeItem('lumora_watchlist');
+      localStorage.removeItem('lumora_continue_watching_v1');
+      localStorage.setItem('lumora_library_migrated', k);
+    }
+  }
+} catch (e) {}
+const inWatchlist = id => getWatchlist().some(m => m.id === id);
 function toggleWatchlist(m) {
-  let list = store.get('lumora_watchlist', []);
+  let list = getWatchlist();
   if (list.some(x => x.id === m.id)) list = list.filter(x => x.id !== m.id);
   else list.unshift({ id: m.id, title: titleOf(m), poster_path: m.poster_path, backdrop_path: m.backdrop_path, vote_average: m.vote_average, media_type: typeOf(m), release_date: m.release_date, first_air_date: m.first_air_date });
-  store.set('lumora_watchlist', list);
+  setWatchlist(list);
   return inWatchlist(m.id);
 }
 function markContinue(m) {
-  let list = store.get('lumora_continue_watching_v1', []);
+  let list = getContinue();
   list = list.filter(x => x.id !== m.id);
   list.unshift({ id: m.id, title: titleOf(m), poster_path: m.poster_path, backdrop_path: m.backdrop_path, vote_average: m.vote_average, media_type: typeOf(m), genre_ids: m.genre_ids || (m.genres || []).map(g => g.id), original_language: m.original_language, release_date: m.release_date, first_air_date: m.first_air_date, runtime: m.runtime || m.episode_run_time?.[0] || null, at: Date.now() });
-  store.set('lumora_continue_watching_v1', list.slice(0, 20));
+  setContinue(list.slice(0, 20));
 }
 
 /* ---------- Cards ---------- */
@@ -756,14 +803,14 @@ function wireHero(heroes, eyebrow) {
         <div class="hero-actions">
           <a class="btn btn-primary" href="#/watch/${typeOf(m)}/${m.id}">${playSvg} Watch Now</a>
           <a class="btn btn-glass" href="#/title/${typeOf(m)}/${m.id}">More Info</a>
-          <button class="btn btn-glass btn-round" id="hero-plus" aria-label="Add to My List">${inWatchlist(m.id) ? '✓' : '+'}</button>
+          ${hasAccount() ? `<button class="btn btn-glass btn-round" id="hero-plus" aria-label="Add to My List">${inWatchlist(m.id) ? '✓' : '+'}</button>` : ''}
         </div>
       </div>
       <div class="hero-dots" role="group" aria-label="Featured titles">${heroes.map((h, d) => `<button type="button" class="hero-dot${d === i ? ' on' : ''}" data-hero-dot="${d}" aria-label="Show featured title ${d + 1}: ${esc(displayTitle(h))}"${d === i ? ' aria-current="true"' : ''}></button>`).join('')}</div>`;
     fitHeroTag(heroEl.querySelector('.hero-tag'));
     wireHeroTagRefit();
     heroEl.querySelectorAll('[data-hero-dot]').forEach(b => b.onclick = () => go(+b.dataset.heroDot, true));
-    heroEl.querySelector('#hero-plus').onclick = e => { e.currentTarget.textContent = toggleWatchlist(m) ? '✓' : '+'; };
+    const hp = heroEl.querySelector('#hero-plus'); if (hp) hp.onclick = e => { e.currentTarget.textContent = toggleWatchlist(m) ? '✓' : '+'; };
   };
   /* Pause reasons are a SET: pointer leaving must not clear focus pause
      (and vice versa) — one shared boolean was why hover pause failed in
@@ -974,8 +1021,8 @@ async function viewHome() {
   const today = new Date().toISOString().slice(0, 10);
   const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   app.innerHTML = loading;
-  const cont0 = store.get('lumora_continue_watching_v1', []);
-  const watch0 = store.get('lumora_watchlist', []);
+  const cont0 = getContinue();
+  const watch0 = getWatchlist();
   const [trending, popular, series, top, anime, cartoon, family, newMovies, newSeries, kdrama, gems, because] = await Promise.all([
     tmdbPages('/trending/all/week', {}, 3),
     tmdbPages('/discover/movie', { sort_by: 'popularity.desc', 'vote_count.gte': 300, 'primary_release_date.gte': '2018-01-01', 'primary_release_date.lte': today, without_genres: '99' }),
@@ -1048,10 +1095,10 @@ async function viewAnime() {
     tmdb('/discover/movie', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 100 }),
     tmdb('/discover/tv', { ...base, sort_by: 'vote_average.desc', 'vote_count.gte': 500 })
   ]);
-  const cont = store.get('lumora_continue_watching_v1', [])
+  const cont = getContinue()
     .filter(m => (m.genre_ids || []).includes(16) || m.original_language === 'ja');
   const contKeys = new Set(cont.map(keyOf));
-  const watch = store.get('lumora_watchlist', [])
+  const watch = getWatchlist()
     .filter(m => ((m.genre_ids || []).includes(16) || m.original_language === 'ja') && !contKeys.has(keyOf(m)));
   /* Top 10, Trending and the Anime tab were the identical 10 titles shown
      3 times — each now claims a different set from the deeper pool. */
@@ -1118,9 +1165,9 @@ async function viewKdrama() {
     tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', with_genres: 35, 'vote_count.gte': 50 }),
     tmdb('/discover/tv', { ...base, sort_by: 'vote_average.desc', 'vote_count.gte': 300 })
   ]);
-  const cont = store.get('lumora_continue_watching_v1', []).filter(m => m.original_language === 'ko');
+  const cont = getContinue().filter(m => m.original_language === 'ko');
   const contKeys = new Set(cont.map(keyOf));
-  const watch = store.get('lumora_watchlist', [])
+  const watch = getWatchlist()
     .filter(m => m.original_language === 'ko' && !contKeys.has(keyOf(m)));
   const contShown = cont.length >= 3 ? cont : []; /* 1-2 cards = vast empty row; hide honestly */
   const claim = railClaimer([...contShown, ...watch]);
@@ -1466,8 +1513,8 @@ async function viewDetail(type, id, seasonParam) {
         <p class="overview">${esc(cleanSynopsis(m.overview || ''))}</p>
         <div class="hero-actions" style="margin-top:26px">
           <a class="btn btn-primary" href="#/watch/${type}/${id}">${playSvg} Watch Now</a>
-          <button class="btn btn-glass" id="detail-plus">${inWatchlist(m.id) ? '✓ In My List' : '+ My List'}</button>
-          <button class="btn btn-glass btn-round detail-heart${inWatchlist(m.id) ? ' on' : ''}" id="detail-heart" aria-label="Add to My List" aria-pressed="${inWatchlist(m.id)}">♥</button>
+          ${hasAccount() ? `<button class="btn btn-glass" id="detail-plus">${inWatchlist(m.id) ? '✓ In My List' : '+ My List'}</button>
+          <button class="btn btn-glass btn-round detail-heart${inWatchlist(m.id) ? ' on' : ''}" id="detail-heart" aria-label="Add to My List" aria-pressed="${inWatchlist(m.id)}">♥</button>` : ''}
         </div>
       </div>
     </section>
@@ -1503,10 +1550,10 @@ async function viewDetail(type, id, seasonParam) {
     };
     if (sel) { sel._onPick = v => { setHashSilently(`#/title/${type}/${id}/${v}`); paintEps(); }; paintEps(); }
   }
-  const syncListBtns = on => { document.getElementById('detail-plus').textContent = on ? '✓ In My List' : '+ My List';
-    const h = document.getElementById('detail-heart'); h.classList.toggle('on', on); h.setAttribute('aria-pressed', String(on)); };
-  document.getElementById('detail-plus').onclick = () => syncListBtns(toggleWatchlist({ ...m, media_type: type }));
-  document.getElementById('detail-heart').onclick = () => syncListBtns(toggleWatchlist({ ...m, media_type: type }));
+  const syncListBtns = on => { const dp = document.getElementById('detail-plus'); if (dp) dp.textContent = on ? '✓ In My List' : '+ My List';
+    const h = document.getElementById('detail-heart'); if (h) { h.classList.toggle('on', on); h.setAttribute('aria-pressed', String(on)); } };
+  const dpBtn = document.getElementById('detail-plus'); if (dpBtn) dpBtn.onclick = () => syncListBtns(toggleWatchlist({ ...m, media_type: type }));
+  const dhBtn = document.getElementById('detail-heart'); if (dhBtn) dhBtn.onclick = () => syncListBtns(toggleWatchlist({ ...m, media_type: type }));
   wireShelves();
 }
 
@@ -2511,7 +2558,18 @@ function wireWatchParty(ctx) {
 }
 
 /* ---------- Settings / profiles / account ---------- */
-function currentProfile() { return store.get('lumora_profile', { name: 'Mohamed', avatar: 'avatars/avatar-1.svg' }); }
+function currentProfile() {
+  if (!hasAccount()) return { name: '', avatar: '' };
+  return store.get('lumora_profile', { name: 'Mohamed', avatar: 'avatars/avatar-1.svg' });
+}
+function refreshProfileChrome() {
+  const guest = !hasAccount();
+  const btn = document.getElementById('profile-btn');
+  const img = document.getElementById('nav-avatar');
+  if (btn) { btn.classList.toggle('guest-empty', guest);
+    btn.setAttribute('aria-label', guest ? 'Add account' : 'Profile and settings'); }
+  if (img) { if (guest) img.removeAttribute('src'); else img.src = avatarUrl(currentProfile().avatar); }
+}
 const avatarUrl = a => (a && a.startsWith('avatars/') && !a.includes('?')) ? a + '?v=20270101cd' : a;
 /* Display-only fallback for empty / corrupt-encoding names (replacement or
    control chars). A name the user typed themselves is shown exactly as-is;
@@ -2526,8 +2584,8 @@ function viewSettings() {
   const profile = currentProfile();
   const pf = prefs();
   const server = validServer(store.get('lumora_watch_server', { id: 'vidora' }).id);
-  const myList = store.get('lumora_watchlist', []);
-  const cont = store.get('lumora_continue_watching_v1', []);
+  const myList = getWatchlist();
+  const cont = getContinue();
   const lang = pf.language || 'en-US';
   const sw = (id, on, label) => `<button class="switch" id="${id}" role="switch" aria-checked="${!!on}" aria-label="${label}"></button>`;
   const savedRow = (m, kind) => `<div class="saved-row">
@@ -2536,7 +2594,7 @@ function viewSettings() {
       <button class="remove-btn" data-remove="${kind}:${m.id}" aria-label="Remove ${esc(m.title || '')}">✕</button></div>`;
   app.innerHTML = `<div class="page settings-page"><h1>Settings</h1>
     <div class="settings-grid">
-    <section class="panel"><h2>Who's Watching?</h2>
+    ${hasAccount() ? `<section class="panel"><h2>Who's Watching?</h2>
       <div class="profiles">${[1,2,3,4,5,6,7,8].map(n => `
         <button class="profile${profile.avatar === `avatars/avatar-${n}.svg` ? ' active' : ''}" data-avatar="${n}" aria-pressed="${profile.avatar === `avatars/avatar-${n}.svg`}">
           <img src="avatars/avatar-${n}.svg?v=20270101cd" alt="Profile ${n}"><span>${profile.avatar === `avatars/avatar-${n}.svg` ? esc(profile.name) : 'Profile ' + n}</span></button>`).join('')}
@@ -2545,7 +2603,7 @@ function viewSettings() {
         <label>Profile name<input class="input" name="pname" maxlength="24" value="${esc(profile.name)}" autocomplete="nickname"></label>
         <button class="btn btn-glass" type="submit">Save Name</button>
       </form>
-    </section>
+    </section>` : `<section class="panel"><h2>No account</h2><p>Add an account with your name and profile picture to save My List and Continue Watching.</p></section>`}
     <section class="panel"><h2>Playback</h2>
       <div class="row"><div><strong>Default server</strong><p>Used first when you press Watch. Switch anytime on the player.</p></div>
         <div class="seg" role="group" aria-label="Default server">
@@ -2563,14 +2621,14 @@ function viewSettings() {
       <div class="row sound-volume-row"><div><strong>Sound volume</strong><p>Kept soft and premium by default.</p></div>
         <label class="sound-volume"><input type="range" id="sound-volume" min="0" max="100" step="1" value="${LumoraSound.volume()}" aria-label="Sound volume" ${LumoraSound.enabled() ? '' : 'disabled'}><output id="sound-volume-value">${LumoraSound.volume()}%</output></label></div>
     </section>
-    <section class="panel"><h2>My Library</h2>
+    ${hasAccount() ? `<section class="panel"><h2>My Library</h2>
       <div class="row"><div><strong>My List</strong><p>${myList.length} saved title${myList.length === 1 ? '' : 's'}</p></div>
         ${myList.length ? '<button class="text-btn" id="clear-list">Clear all</button>' : '<a class="see-all" href="#/">Browse</a>'}</div>
       ${myList.slice(0, 6).map(m => savedRow(m, 'list')).join('')}
       <div class="row"><div><strong>Continue Watching</strong><p>${cont.length} in progress</p></div>
         ${cont.length ? '<button class="text-btn" id="clear-cont">Clear all</button>' : ''}</div>
       ${cont.slice(0, 6).map(m => savedRow(m, 'cont')).join('')}
-    </section>
+    </section>` : ''}
     <section class="panel"><h2>Account</h2>
       ${user ? `<div class="row"><div><strong>${esc(user.email)}</strong><p>Signed in on this device.</p></div>
         <button class="btn btn-glass" id="sign-out">Sign Out</button></div>`
@@ -2593,10 +2651,10 @@ function viewSettings() {
     const keep = profile.name && !/^Profile \d+$/.test(profile.name);
     const p = { name: keep ? profile.name : 'Profile ' + b.dataset.avatar, avatar: `avatars/avatar-${b.dataset.avatar}.svg` };
     store.set('lumora_profile', p);
-    document.getElementById('nav-avatar').src = avatarUrl(p.avatar);
+    refreshProfileChrome();
     viewSettings();
   });
-  document.getElementById('profile-form').onsubmit = e => {
+  const pfForm = document.getElementById('profile-form'); if (pfForm) pfForm.onsubmit = e => {
     e.preventDefault();
     const name = e.target.pname.value.trim();
     if (!name) return;
@@ -2633,14 +2691,14 @@ function viewSettings() {
   }
   document.querySelectorAll('[data-remove]').forEach(b => b.onclick = () => {
     const [kind, id] = b.dataset.remove.split(':');
-    const key = kind === 'list' ? 'lumora_watchlist' : 'lumora_continue_watching_v1';
-    store.set(key, store.get(key, []).filter(m => String(m.id) !== id));
+    if (kind === 'list') setWatchlist(getWatchlist().filter(m => String(m.id) !== id));
+    else setContinue(getContinue().filter(m => String(m.id) !== id));
     viewSettings();
   });
   const cl = document.getElementById('clear-list');
-  if (cl) cl.onclick = () => { store.set('lumora_watchlist', []); viewSettings(); };
+  if (cl) cl.onclick = () => { setWatchlist([]); viewSettings(); };
   const cc = document.getElementById('clear-cont');
-  if (cc) cc.onclick = () => { store.set('lumora_continue_watching_v1', []); viewSettings(); };
+  if (cc) cc.onclick = () => { setContinue([]); viewSettings(); };
   document.getElementById('clear-cache').onclick = e => {
     cache.clear();
     try { sessionStorage.removeItem('lumora_cache_v4'); } catch (err) {}
@@ -2677,13 +2735,15 @@ const sha256 = async s => { const d = await crypto.subtle.digest('SHA-256', new 
   return Array.from(new Uint8Array(d)).map(b => b.toString(16).padStart(2, '0')).join(''); };
 function allProfiles() {
   let list = store.get('lumora_profiles', null);
-  if (!Array.isArray(list)) { list = [{ ...currentProfile(), id: 'p1' }]; store.set('lumora_profiles', list); }
+  if (Array.isArray(list)) return list;
+  if (!hasAccount()) return [];
+  list = [{ ...currentProfile(), id: 'p1' }]; store.set('lumora_profiles', list);
   return list;
 }
 function saveProfiles(list) { store.set('lumora_profiles', list); }
 function activateProfile(p) {
   store.set('lumora_profile', { name: p.name, avatar: p.avatar });
-  const nav = document.getElementById('nav-avatar'); if (nav) nav.src = avatarUrl(p.avatar);
+  refreshProfileChrome();
 }
 const trashIc = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
 const profileTile = (p, i, profile, cls = '') => `<span class="profile-tile ${cls}"><button data-switch-profile="${i}" class="${p.name === profile.name && p.avatar === profile.avatar ? 'sel' : ''}" aria-label="Switch to ${esc(displayName(p.name))}">
@@ -2694,7 +2754,16 @@ async function deleteProfileAt(i, pw) {
   if (p.passwordHash && await sha256(p.name.toLowerCase() + ':' + (pw || '')) !== p.passwordHash)
     return { ok: false, error: 'Wrong password — this profile is locked.' };
   const cur = currentProfile();
+  const delKey = profileKeyFor(p); /* capture before profile leaves the list */
   const wasCurrent = p.name === cur.name && p.avatar === cur.avatar;
+  /* Safety net: snapshot BEFORE anything is removed so a deleted
+     profile can be restored from Settings > Profiles. */
+  store.set('lumora_deleted_profile_backup', {
+    profile: p, wasCurrent, deletedAt: Date.now(),
+    watchlist: store.get(watchlistKeyFor(delKey), []),
+    continueWatching: store.get(continueKeyFor(delKey), []),
+    user: store.get('lumora_users', []).find(u => (u.name || '').toLowerCase() === p.name.toLowerCase()) || null
+  });
   const remaining = profiles.filter((_, x) => x !== i);
   saveProfiles(remaining);
   const users = store.get('lumora_users', []).filter(u => (u.name || '').toLowerCase() !== p.name.toLowerCase());
@@ -2702,17 +2771,45 @@ async function deleteProfileAt(i, pw) {
   const user = store.get('lumora_current_user', null);
   if (user && (user.name || '').toLowerCase() === p.name.toLowerCase())
     try { localStorage.removeItem('lumora_current_user'); } catch (e) {}
+  /* Only THIS profile's library is removed — other accounts untouched. */
+  try {
+    localStorage.removeItem(watchlistKeyFor(delKey));
+    localStorage.removeItem(continueKeyFor(delKey));
+  } catch (e) {}
   if (wasCurrent) {
-    /* List/history belonged to the deleted profile — remove with it. */
-    store.set('lumora_watchlist', []); store.set('lumora_continue_watching_v1', []);
     const next = remaining.find(x => !x.passwordHash) || remaining[0];
     if (next) activateProfile(next);
     else {
-      activateProfile({ name: 'Guest', avatar: 'avatars/avatar-1.svg' });
+      store.set('lumora_profile', { name: '', avatar: '' });
       try { localStorage.setItem('lumora_guest', '1'); } catch (e) {}
+      refreshProfileChrome();
     }
   }
+  refreshProfileChrome();
   return { ok: true, wasCurrent, remaining: remaining.length };
+}
+function restoreDeletedProfile() {
+  const b = store.get('lumora_deleted_profile_backup', null);
+  if (!b || !b.profile) return false;
+  const profiles = allProfiles();
+  if (!profiles.some(x => x.name === b.profile.name && x.avatar === b.profile.avatar)) {
+    profiles.push(b.profile); saveProfiles(profiles);
+  }
+  if (b.user) {
+    const users = store.get('lumora_users', []);
+    if (!users.some(u => (u.name || '').toLowerCase() === b.profile.name.toLowerCase())) {
+      users.push(b.user); store.set('lumora_users', users);
+    }
+  }
+  store.set(watchlistKeyFor(profileKeyFor(b.profile)), b.watchlist || []);
+  store.set(continueKeyFor(profileKeyFor(b.profile)), b.continueWatching || []);
+  if (b.wasCurrent) {
+    activateProfile(b.profile);
+    try { localStorage.removeItem('lumora_guest'); } catch (e) {}
+  }
+  try { localStorage.removeItem('lumora_deleted_profile_backup'); } catch (e) {}
+  refreshProfileChrome();
+  return true;
 }
 let settingsOverlay = null, settingsReturnFocus = null, acctDraft = null, settingsLastView = '';
 const settingsFocusKey = el => el ? (el.dataset.section ? 'section:' + el.dataset.section : el.dataset.switch ? 'switch:' + el.dataset.switch : el.dataset.defserver ? 'server:' + el.dataset.defserver : el.dataset.act ? 'act:' + el.dataset.act : el.id ? 'id:' + el.id : '') : '';
@@ -2759,8 +2856,8 @@ function paintSettings(view, section = '') {
   const pf = prefs();
   const bright = document.documentElement.dataset.theme === 'bright';
   const server = validServer(store.get('lumora_watch_server', { id: 'vidora' }).id);
-  const myList = store.get('lumora_watchlist', []);
-  const cont = store.get('lumora_continue_watching_v1', []);
+  const myList = getWatchlist();
+  const cont = getContinue();
   const lang = pf.language || 'en-US';
   card.classList.toggle('wide', view === 'avatar' || view === 'profiles');
   card.classList.toggle('center', view === 'welcome' || view === 'done' || view === 'profiles' || view === 'delete-profile');
@@ -2771,13 +2868,19 @@ function paintSettings(view, section = '') {
   let body = '';
   if (view === 'settings') {
     const idx = Math.max(0, profiles.findIndex(p => p.name === profile.name && p.avatar === profile.avatar));
+    const guest = !hasAccount();
+    const backup = store.get('lumora_deleted_profile_backup', null)?.profile;
     body = `<div class="settings-head">${cardX}<div class="acct-eyebrow">⚙ Settings</div><h2>Your Lumora, <b>your way</b></h2>
-    <button class="settings-profhead" data-act="profiles"><img decoding="async" src="${esc(avatarUrl(profile.avatar))}" alt=""><span><strong>${esc(displayName(profile.name))}</strong>
-      <small>${user ? 'Local account' : 'Guest profile'}${profiles.length ? ` · Profile ${idx + 1} of ${profiles.length}` : ''}</small></span><span class="settings-chev">›</span></button></div>
-    ${row('profiles', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>', 'Profiles', "Who's watching, add & switch")}
+    ${guest ? `<button class="settings-profhead guest" data-act="create"><span class="empty-avatar" aria-hidden="true">+</span><span><strong>No account</strong>
+      <small>Add account — name &amp; profile picture</small></span><span class="settings-chev">›</span></button>
+      ${backup ? `<button class="text-btn" data-act="restore-deleted">Restore deleted profile (${esc(displayName(backup.name))})</button>` : ''}`
+    : `<button class="settings-profhead" data-act="profiles"><img decoding="async" src="${esc(avatarUrl(profile.avatar))}" alt=""><span><strong>${esc(displayName(profile.name))}</strong>
+      <small>${user ? 'Local account' : 'Local profile'}${profiles.length ? ` · Profile ${idx + 1} of ${profiles.length}` : ''}</small></span><span class="settings-chev">›</span></button>`}</div>
+    ${guest ? '' : row('profiles', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>', 'Profiles', "Who's watching, add & switch") + `
     <div class="settings-sub${section === 'profiles' ? ' open' : ''}" data-sub="profiles"><div class="settings-sub-inner">
       <div class="settings-picker">${profiles.map((p, i) => profileTile(p, i, profile)).join('')}
-        <button data-act="create"><span class="settings-add">+</span><span>Add profile</span></button></div></div></div>
+        <button data-act="create"><span class="settings-add">+</span><span>Add profile</span></button></div>
+      ${store.get('lumora_deleted_profile_backup', null)?.profile ? `<button class="text-btn" data-act="restore-deleted">Restore deleted profile (${esc(displayName(store.get('lumora_deleted_profile_backup', null).profile.name))})</button>` : ''}</div></div>`}
     ${row('playback', '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>', 'Playback', 'Server, language, subtitles')}
     <div class="settings-sub${section === 'playback' ? ' open' : ''}" data-sub="playback"><div class="settings-sub-inner">
       <div class="settings-line"><span><strong>Default server</strong><small>Used first when you press Watch.</small></span>
@@ -2793,12 +2896,12 @@ function paintSettings(view, section = '') {
       <div class="settings-line"><span><strong>Sound effects</strong><small>Subtle Lumora chimes, whooshes and cinema pulses.</small></span>${sw('sound', LumoraSound.enabled(), 'Sound effects')}</div>
       <div class="settings-line sound-volume-row"><span><strong>Sound volume</strong><small>Kept soft and premium by default.</small></span>
         <label class="sound-volume"><input type="range" data-sound-volume min="0" max="100" step="1" value="${LumoraSound.volume()}" aria-label="Sound volume" ${LumoraSound.enabled() ? '' : 'disabled'}><output data-sound-volume-value>${LumoraSound.volume()}%</output></label></div></div></div>
-    ${row('library', '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>', 'My Library', 'My List & Continue Watching')}
+    ${guest ? '' : row('library', '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>', 'My Library', 'My List & Continue Watching') + `
     <div class="settings-sub${section === 'library' ? ' open' : ''}" data-sub="library"><div class="settings-sub-inner">
       <div class="settings-line"><span><strong>My List</strong><small>${myList.length} saved title${myList.length === 1 ? '' : 's'}</small></span>
         ${myList.length ? '<button class="text-btn" data-act="clear-list">Clear all</button>' : '<button class="text-btn" data-act="browse">Browse</button>'}</div>
       <div class="settings-line"><span><strong>Continue Watching</strong><small>${cont.length} in progress</small></span>
-        ${cont.length ? '<button class="text-btn" data-act="clear-cont">Clear all</button>' : ''}</div></div></div>
+        ${cont.length ? '<button class="text-btn" data-act="clear-cont">Clear all</button>' : ''}</div></div></div>`}
     ${row('account', '<svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg>', 'Account & Privacy', 'Local only, on this device')}
     <div class="settings-sub${section === 'account' ? ' open' : ''}" data-sub="account"><div class="settings-sub-inner">
       ${user ? `<div class="settings-line"><span><strong>${esc(cleanName(user.name) || cleanName(user.email) || displayName(profile.name))}</strong><small>Signed in on this device${user.hasPassword ? ' · password set' : ' · no password'}.</small></span>
@@ -2864,7 +2967,7 @@ function paintSettings(view, section = '') {
     <input class="acct-input" id="acct-delete-pw" type="password" autocomplete="current-password" placeholder="••••••••">` : ''}
     <p class="error" id="acct-error" hidden></p>
     <button class="acct-btn ghost" type="button" data-act="delete-cancel">Keep profile</button>
-    <button class="acct-btn danger" type="submit">${trashIc} Delete profile</button></form>`
+    <button class="acct-btn danger" type="button" id="acct-delete-confirm" disabled aria-disabled="true">${trashIc} Delete profile</button></form>`
     : `${cardX}<h2>Profile <b>not found</b></h2><button class="acct-btn primary" data-act="to-settings">Back to Settings</button>`;
   } else if (view === 'unlock') {
     const p = profiles[acctDraft?.unlockIndex];
@@ -2927,12 +3030,13 @@ function paintSettings(view, section = '') {
     else if (act === 'profiles') paintSettings('profiles');
     else if (act === 'delete-cancel') { const back = acctDraft?.returnView || 'settings'; acctDraft = null;
       if (back === 'profiles') paintSettings('profiles'); else paintSettings('settings', 'profiles'); }
+    else if (act === 'restore-deleted') { restoreDeletedProfile(); paintSettings('settings', 'profiles'); rerenderPage(); }
     else if (act === 'browse') closeSettingsCard();
     else if (act === 'show-pw') { const i = card.querySelector('#acct-pw'); i.type = i.type === 'password' ? 'text' : 'password'; el.textContent = i.type === 'password' ? 'Show' : 'Hide'; i.focus(); }
     else if (act === 'skip-password') finishAccount('');
     else if (act === 'sign-out') { localStorage.removeItem('lumora_current_user'); paintSettings('settings', 'account'); }
-    else if (act === 'clear-list') { store.set('lumora_watchlist', []); paintSettings('settings', 'library'); }
-    else if (act === 'clear-cont') { store.set('lumora_continue_watching_v1', []); paintSettings('settings', 'library'); }
+    else if (act === 'clear-list') { setWatchlist([]); paintSettings('settings', 'library'); }
+    else if (act === 'clear-cont') { setContinue([]); paintSettings('settings', 'library'); }
     else if (act === 'clear-cache') { cache.clear(); try { sessionStorage.removeItem('lumora_cache_v4'); } catch (e) {} el.textContent = 'Cleared ✓'; }
   });
   card.querySelectorAll('[data-section]').forEach(el => el.onclick = () => {
@@ -2959,22 +3063,43 @@ function paintSettings(view, section = '') {
     const i = +el.dataset.switchProfile, p = allProfiles()[i];
     if (!p) return;
     if (p.passwordHash && !(p.name === profile.name && p.avatar === profile.avatar)) { acctDraft = { unlockIndex: i }; paintSettings('unlock'); return; }
-    activateProfile(p); paintSettings('settings', 'profiles');
+    activateProfile(p); paintSettings('settings', 'profiles'); rerenderPage();
   });
   card.querySelectorAll('[data-delete-profile]').forEach(el => el.onclick = e => {
-    e.stopPropagation();
-    acctDraft = { deleteIndex: +el.dataset.deleteProfile, returnView: view };
+    e.preventDefault(); e.stopPropagation();
+    acctDraft = { deleteIndex: +el.dataset.deleteProfile, returnView: view, deleteOpenedAt: Date.now() };
     paintSettings('delete-profile');
   });
   const deleteForm = card.querySelector('#acct-delete-form');
-  if (deleteForm) deleteForm.onsubmit = async e => { e.preventDefault();
-    const pw = card.querySelector('#acct-delete-pw')?.value || '';
-    const res = await deleteProfileAt(acctDraft?.deleteIndex, pw);
-    if (!res.ok) { const err = card.querySelector('#acct-error'); err.textContent = res.error; err.hidden = false; return; }
-    acctDraft = null;
-    if (!res.remaining) paintSettings('welcome');
-    else paintSettings('settings', 'profiles');
-  };
+  if (deleteForm) {
+    /* Root-cause guard: Delete used to be type=submit, so Enter /
+       implicit submission / a same-gesture second click could submit
+       the form the instant the dialog painted — one trash click looked
+       like it deleted with no confirm. Now: form submit never deletes,
+       Delete is type=button, disabled for 700ms after opening, and the
+       handler re-checks the arm delay. Keep profile stays default. */
+    deleteForm.onsubmit = e => { e.preventDefault(); };
+    const confirmBtn = card.querySelector('#acct-delete-confirm');
+    const openedAt = acctDraft?.deleteOpenedAt || Date.now();
+    const armIn = Math.max(0, 700 - (Date.now() - openedAt));
+    setTimeout(() => {
+      if (confirmBtn.isConnected && acctDraft?.deleteOpenedAt === openedAt) {
+        confirmBtn.disabled = false; confirmBtn.setAttribute('aria-disabled', 'false');
+      }
+    }, armIn);
+    confirmBtn.onclick = async e => {
+      e.preventDefault(); e.stopPropagation();
+      if (!acctDraft || Date.now() - (acctDraft.deleteOpenedAt || 0) < 700) return;
+      confirmBtn.disabled = true;
+      const pw = card.querySelector('#acct-delete-pw')?.value || '';
+      const res = await deleteProfileAt(acctDraft.deleteIndex, pw);
+      if (!res.ok) { const err = card.querySelector('#acct-error'); err.textContent = res.error; err.hidden = false; confirmBtn.disabled = false; return; }
+      acctDraft = null;
+      if (!res.remaining) paintSettings('welcome');
+      else paintSettings('settings', 'profiles');
+      rerenderPage();
+    };
+  }
   card.querySelectorAll('[data-acct-avatar]').forEach(el => el.onclick = () => {
     acctDraft.avatar = `avatars/avatar-${el.dataset.acctAvatar}.svg`; paintSettings('avatar');
   });
@@ -3037,8 +3162,9 @@ async function finishAccount(pw) {
   store.set('lumora_users', users);
   store.set('lumora_current_user', { id: userRec.id, name, avatar, hasPassword: !!pw, loginAt: Date.now() });
   try { localStorage.removeItem('lumora_guest'); } catch (e) {}
-  activateProfile(rec);
+  activateProfile(rec); refreshProfileChrome();
   acctDraft = { name, avatar, hasPassword: !!pw };
+  rerenderPage();
   paintSettings('done');
 }
 /* Settings links anywhere open the card in place — route never changes. */
@@ -3080,17 +3206,25 @@ function fillProfileMenu() {
   const p = currentProfile();
   const profiles = allProfiles();
   const user = store.get('lumora_current_user', null);
+  const guest = !hasAccount();
   const idx = Math.max(0, profiles.findIndex(x => x.name === p.name && x.avatar === p.avatar));
-  document.getElementById('profile-menu-name').textContent = displayName(p.name);
-  document.getElementById('profile-menu-sub').textContent =
-    (user ? 'Local account' : 'Guest profile') + (profiles.length ? ' · Profile ' + (idx + 1) + ' of ' + profiles.length : '');
-  document.getElementById('profile-menu-avatar').src = avatarUrl(p.avatar);
+  document.getElementById('profile-menu-name').textContent = guest ? 'No account' : displayName(p.name);
+  document.getElementById('profile-menu-sub').textContent = guest
+    ? 'Add account — name & profile picture'
+    : (user ? 'Local account' : 'Local profile') + (profiles.length ? ' · Profile ' + (idx + 1) + ' of ' + profiles.length : '');
+  const menuAvatar = document.getElementById('profile-menu-avatar');
+  menuAvatar.classList.toggle('empty-avatar-img', guest);
+  if (guest) menuAvatar.removeAttribute('src'); else menuAvatar.src = avatarUrl(p.avatar);
+  const libLink = document.querySelector('[data-profile-act="library"]');
+  if (libLink) libLink.hidden = guest;
+  const setLink = document.querySelector('[data-profile-act="settings"]');
+  if (setLink) setLink.textContent = guest ? 'Settings' : 'Profile & Settings';
   document.getElementById('profile-menu-theme').textContent =
     document.documentElement.dataset.theme === 'bright' ? 'Dark theme' : 'Light theme';
   document.getElementById('profile-menu-profiles').innerHTML =
     profiles.map((x, i) => `<span class="profile-tile menu-tile"><button type="button" data-profile-switch="${i}" class="${x.name === p.name && x.avatar === p.avatar ? 'sel' : ''}" aria-label="Switch to ${esc(displayName(x.name))}">
       <img decoding="async" src="${esc(avatarUrl(x.avatar))}" alt=""><span>${esc(displayName(x.name))}${x.passwordHash ? ' <svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg>' : ''}</span></button><button type="button" class="profile-delete" data-profile-delete="${i}" aria-label="Delete profile ${esc(displayName(x.name))}" title="Delete profile">${trashIc}</button></span>`).join('') +
-    `<button type="button" data-profile-add aria-label="Add profile"><span class="profile-menu-add">+</span><span>Add</span></button>`;
+    `<button type="button" data-profile-add aria-label="${guest ? 'Add account' : 'Add profile'}"><span class="profile-menu-add">+</span><span>${guest ? 'Add account' : 'Add'}</span></button>`;
 }
 function openProfileMenu() {
   if (!profileBtn || !profileMenu || profileSuppress || settingsOverlay) return;
@@ -3176,7 +3310,8 @@ if (profileBtn && profileMenu) {
   profileMenu.addEventListener('click', e => {
     const del = e.target.closest('[data-profile-delete]');
     if (del) {
-      acctDraft = { deleteIndex: +del.dataset.profileDelete, returnView: 'settings' };
+      e.preventDefault(); e.stopPropagation();
+      acctDraft = { deleteIndex: +del.dataset.profileDelete, returnView: 'settings', deleteOpenedAt: Date.now() };
       closeProfileMenu(); openSettingsCard('delete-profile'); return;
     }
     const sw = e.target.closest('[data-profile-switch]');
@@ -3188,7 +3323,7 @@ if (profileBtn && profileMenu) {
         acctDraft = { unlockIndex: +sw.dataset.profileSwitch };
         closeProfileMenu(); openSettingsCard('unlock'); return;
       }
-      activateProfile(p); fillProfileMenu(); positionProfileMenu(); return;
+      activateProfile(p); fillProfileMenu(); positionProfileMenu(); rerenderPage(); return;
     }
     if (e.target.closest('[data-profile-add]')) {
       acctDraft = { name: '', avatar: 'avatars/avatar-1.svg' };
@@ -3217,7 +3352,7 @@ if (profileBtn && profileMenu) {
   window.addEventListener('hashchange', closeProfileMenu);
   window.addEventListener('resize', positionProfileMenu);
 }
-document.getElementById('nav-avatar').src = avatarUrl(currentProfile().avatar);
+refreshProfileChrome();
 let searchTimer;
 document.getElementById('nav-search').addEventListener('input', e => {
   clearTimeout(searchTimer);
@@ -3284,6 +3419,8 @@ window.addEventListener('scroll', () => {
     document.getElementById('nav').classList.toggle('scrolled', window.scrollY > 24);
     if (!rendering) scrollPos.set(currentHash, window.scrollY); });
 }, { passive: true });
+let keepSettingsOnce = false;
+function rerenderPage() { keepSettingsOnce = true; router(); }
 async function router() {
   clearInterval(heroTimer);
   const hash = location.hash || '#/';
@@ -3306,7 +3443,8 @@ async function router() {
   /* A route change always closes the Settings dialog (it persisted over
      the new page, body scroll locked) — except the settings route itself,
      which opens it. */
-  if (head !== 'settings') closeSettingsCard();
+  if (head !== 'settings' && !keepSettingsOnce) closeSettingsCard();
+  keepSettingsOnce = false;
   closeProfileMenu();
   /* Navbar hover-expand must never stick: a clicked nav link keeps focus
      across the route change and held the pill expanded on the new page.
