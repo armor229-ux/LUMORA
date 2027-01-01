@@ -1533,30 +1533,59 @@ async function viewWatch(type, id, season0, episode0) {
         if (started) play(); else setHashSilently(`#/watch/tv/${id}/${season}/${episode}`, false);
       });
     };
-    /* Fit panel fully inside viewport (Mohamed zoom flaw: panel extended
-       below visible area, lower episodes cut off). Choose side with more
-       room, cap height to available space, episode list scrolls inside. */
+    /* Fit panel fully inside viewport — ROBUST fixed positioning.
+       Root cause of repeat flaw: panel was position:absolute in page
+       flow; fit measured desired height before episodes painted (small
+       loading box) so it chose downward, then episodes painted taller
+       and the absolute panel ran past the viewport bottom/footer at
+       Mohamed's zoom. Now: position:fixed computed from the button's
+       viewport rect on every fit (open, paint, scroll, resize), side
+       chosen by real available space, height capped to that space,
+       top/left clamped inside viewport margins, episodes scroll
+       inside. Transform transition kept (scale only, no translate
+       that could push it out). */
     const fitPanel = () => {
       if (panel.hidden || !wrap.isConnected) return;
+      const vv = window.visualViewport;
+      const vw = vv ? vv.width : innerWidth, vh = vv ? vv.height : innerHeight;
       const br = btn.getBoundingClientRect(), gap = 12, margin = 12;
-      const below = innerHeight - br.bottom - gap - margin;
+      const width = Math.min(640, vw - margin * 2);
+      const below = vh - br.bottom - gap - margin;
       const above = br.top - gap - margin;
-      panel.style.maxHeight = (innerHeight - 24) + 'px';
-      epsBox.style.maxHeight = '';
-      const desired = panel.offsetHeight;
-      const up = desired > below && above > below;
-      panel.classList.toggle('up', up);
-      const avail = Math.max(220, Math.min(innerHeight - 24, up ? above : below));
-      panel.style.maxHeight = avail + 'px';
       const pills = panel.querySelector('.season-pills');
-      const epsMax = Math.max(120, avail - (pills ? pills.offsetHeight : 0) - 34);
+      const pillsH = pills ? pills.offsetHeight : 0;
+      /* Desired height from content, not the loading box: pills +
+         episode list natural height (capped) + panel padding. */
+      const epsNatural = epsBox.scrollHeight || epsBox.offsetHeight || 160;
+      const desired = Math.min(vh - margin * 2, pillsH + Math.min(epsNatural, 460) + 36);
+      const up = desired > below && above > below;
+      const avail = Math.max(200, Math.min(vh - margin * 2, up ? above : below));
+      const height = Math.min(desired, avail);
+      panel.classList.toggle('up', up);
+      panel.style.position = 'fixed';
+      panel.style.width = width + 'px';
+      panel.style.maxHeight = avail + 'px';
+      panel.style.height = height + 'px';
+      panel.style.left = Math.max(margin, Math.min(br.left, vw - width - margin)) + 'px';
+      let top = up ? br.top - gap - height : br.bottom + gap;
+      top = Math.max(margin, Math.min(top, vh - margin - height));
+      panel.style.top = top + 'px';
+      panel.style.bottom = 'auto';
+      panel.style.zIndex = '120';
+      const epsMax = Math.max(100, height - pillsH - 36);
       epsBox.style.maxHeight = epsMax + 'px';
       if (parseFloat(epsBox.style.minHeight) > epsMax) epsBox.style.minHeight = epsMax + 'px';
+      /* Final guard: measured rect must sit inside viewport; nudge if
+         transition/rounding pushed it out. */
+      const r = panel.getBoundingClientRect();
+      if (r.bottom > vh - margin) panel.style.top = Math.max(margin, vh - margin - r.height) + 'px';
+      if (r.top < margin) panel.style.top = margin + 'px';
     };
     let fitRaf = 0;
     const queueFit = () => { if (!fitRaf) fitRaf = requestAnimationFrame(() => { fitRaf = 0; fitPanel(); }); };
     addEventListener('resize', queueFit);
-    addEventListener('scroll', queueFit, { passive: true });
+    addEventListener('scroll', queueFit, { passive: true, capture: true });
+    if (window.visualViewport) visualViewport.addEventListener('resize', queueFit);
     const openPanel = () => {
       clearTimeout(closeTimer); clearTimeout(hideTimer);
       const wasHidden = panel.hidden;
@@ -1568,6 +1597,9 @@ async function viewWatch(type, id, season0, episode0) {
       /* Paint only on actual open: repainting on every focusin/mouseenter
          destroyed the episode row mid-click, so the click never landed. */
       if (wasHidden || !epsBox.querySelector('[data-ep-row]')) paintSeason(previewSeason);
+      /* Refit after episodes paint / images settle so the fixed panel
+         can never end up below the viewport (repeat-flaw guard). */
+      [60, 300, 700].forEach(ms => setTimeout(queueFit, ms));
     };
     const closePanel = () => {
       clearTimeout(closeTimer);

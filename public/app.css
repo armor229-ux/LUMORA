@@ -3552,3 +3552,33 @@ body:has(.settings-overlay) .logo-snake path,body:has(.settings-overlay) .brand-
 .brand-wrap .brand-logo{position:relative;z-index:1;animation:none!important;filter:none!important}
 @media (prefers-reduced-motion:reduce){.brand-wrap::before{animation:none!important}}
 html[data-motion="reduced"] .brand-wrap::before{animation:none!important}
+
+/* Season panel fixed-fit + logo aura feather (Mohamed retest flaws).
+   Panel transform: scale only — no translate that can push the fixed
+   panel past the viewport edge after fitting. */
+.season-panel{transform:scale(.985);transform-origin:top left}
+.season-panel.up{transform:scale(.985);transform-origin:bottom left}
+.season-panel.open,.season-panel.up.open{transform:scale(1)}
+/* Logo aura: feathered cloud, NO straight rectangular edges.
+   Root cause: animated background-position moved radial gradients to
+   the pseudo-element box edge where alpha was still >0, clipped into
+   straight lines. Radial mask fades aura to zero before every edge;
+   gradients also fall off earlier. Eclipse asset untouched/unfiltered,
+   snake stays removed. */
+.brand-wrap::before{inset:-46% -16%!important;border-radius:50%;
+  background:
+    radial-gradient(30% 62% at 22% 50%,rgba(217,70,239,.42),transparent 62%),
+    radial-gradient(32% 66% at 55% 50%,rgba(168,85,247,.4),transparent 62%),
+    radial-gradient(30% 62% at 84% 50%,rgba(232,67,200,.36),transparent 62%)!important;
+  background-size:210% 100%!important;filter:blur(16px)!important;
+  -webkit-mask-image:radial-gradient(ellipse 72% 72% at 50% 50%,#000 42%,transparent 72%)!important;
+  mask-image:radial-gradient(ellipse 72% 72% at 50% 50%,#000 42%,transparent 72%)!important}
+[data-theme="bright"] .brand-wrap::before{inset:-40% -12%!important;opacity:.75}
+/* Logo asset plate feather: exact wordmark image background rectangle
+   must never show straight edges. Intersecting linear masks fade all
+   four asset edges to transparent; letters/eclipse untouched. */
+.brand-wrap .brand-logo{
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 5%,#000 95%,transparent 100%),linear-gradient(180deg,transparent 0,#000 9%,#000 91%,transparent 100%);
+  -webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent 0,#000 5%,#000 95%,transparent 100%),linear-gradient(180deg,transparent 0,#000 9%,#000 91%,transparent 100%);
+  mask-composite:intersect}
