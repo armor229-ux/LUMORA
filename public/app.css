@@ -2854,3 +2854,18 @@ html,body,*{scrollbar-width:none;-ms-overflow-style:none}
   .section-head h2{font-size:30px}
   .detail-body h1{font-size:clamp(40px,11vw,54px)}
 }
+
+/* Exact approved logo image 2027-01-01 (Mohamed: live logo was NOT
+   identical to the approved screenshot). Navbar/footer now use
+   logo-exact.svg = the exact approved shiny aura wordmark pixels
+   (dark background alpha-removed, letters never redrawn/recoloured).
+   Light theme: exact logo sits on a premium dark frosted plate so
+   the white shiny letters stay visible, pixels identical. */
+.brand{text-shadow:none}
+.brand-logo{height:54px;width:auto;display:block;flex:none}
+.footer .brand-logo{height:66px}
+[data-theme="bright"] .brand{background:linear-gradient(150deg,rgba(32,10,64,.94),rgba(18,5,40,.96));
+  border:1px solid rgba(216,180,254,.5);border-radius:999px;padding:2px 14px;
+  box-shadow:0 10px 30px rgba(76,29,149,.35),inset 0 1px 0 rgba(255,255,255,.18)}
+[data-theme="bright"] .footer .brand{border-radius:22px;padding:6px 20px;width:max-content}
+@media (max-width:760px){.brand-logo{height:42px}.footer .brand-logo{height:56px}}
