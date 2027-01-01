@@ -1706,9 +1706,9 @@ async function viewDetail(type, id, seasonParam) {
 }
 
 /* ---------- Watch servers 1-3 ---------- */
-const SERVERS=[['vidora','Aurora','Ready'],['vidy','Nebula','Ready'],['binge','Eclipse','Party sync'],['beamcube','Halo','Party · Most stable'],['cinesrc','Nova','Party sync'],['sahara','Sahara','Moroccan · Hindi']];
+const SERVERS=[['vidora','Aurora','Ready'],['vidy','Nebula','Ready'],['binge','Eclipse','Party sync'],['beamcube','Halo','Party · Most stable'],['cinesrc','Nova','Party sync'],['sahara','Sahara','Moroccan · Hindi'],['comet','Comet','Ready'],['blossom','Blossom','Ready']];
 /* Party-capable = documented postMessage play/pause/seek commands:
-   Eclipse, Halo, Nova. Aurora/Nebula/Sahara expose events only (no
+   Eclipse, Halo, Nova. Aurora/Nebula/Sahara/Comet/Blossom expose events only (no
    commands), so a party created there starts on Halo, the most stable
    party server. Sahara is the dedicated Moroccan/Hindi server. */
 const PARTY_SERVERS=['binge','beamcube','cinesrc'];
@@ -1758,6 +1758,9 @@ async function viewWatch(type, id, season0, episode0) {
       const q=[]; if(saharaLang) q.push(`ds_lang=${saharaLang}`);
       if(startAt!=null) q.push(`startAt=${Math.max(0,Math.floor(startAt))}`);
       return q.length?`${base}?${q.join('&')}`:base; }
+    if(server==='comet') { const base=tv?`https://vidsrc.work/embed/tv/${id}/${season}/${episode}`:`https://vidsrc.work/embed/movie/${id}`;
+      return startAt!=null?`${base}?startAt=${Math.max(0,Math.floor(startAt))}&autoplay=${autoplay?'true':'false'}`:base; }
+    if(server==='blossom') return tv?`https://peachify.net/embed/tv/${id}/${season}/${episode}`:`https://peachify.net/embed/movie/${id}`;
     if(server==='vidy') return tv?`https://www.viduki.net/1/tv/${id}/${season}/${episode}`:`https://www.viduki.net/1/movie/${id}`;
     const base=tv?`https://vidora.ac/tv/${id}/${season}/${episode}`:`https://vidora.ac/movie/${id}`;
     if (startAt==null && autoplay!==false) return base;
@@ -1895,6 +1898,8 @@ async function viewWatch(type, id, season0, episode0) {
       evServer = 'vidora'; event = e.data.data?.event; time = e.data.data?.currentTime; }
     else if (/^https:\/\/([a-z0-9-]+\.)?autoembed\.me$/.test(e.origin) && e.data?.type === 'PLAYER_EVENT') {
       evServer = 'sahara'; event = e.data.data?.event; time = e.data.data?.currentTime; }
+    else if (e.origin === 'https://vidsrc.work' && e.data?.type === 'VIDSRC_PLAYER_EVENT') {
+      evServer = 'comet'; event = e.data.event; time = e.data.currentTime; }
     else return;
     if (evServer !== server) return;
     if (typeof time === 'number' && time >= 0) { switchPos = time; switchAt = Date.now(); }
