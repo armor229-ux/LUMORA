@@ -3306,3 +3306,131 @@ body{background:
 /* Old-theme leftovers -> logo colours */
 .wp-host{background:linear-gradient(135deg,#d946ef,#a855f7);color:#fff}
 .studio-pop-movie small .star{color:#f9a8d4}
+
+/* Watch Now / More Info = approved screenshot exactly (Mohamed
+   2027-01-01): title case, sentence-case sans bold, pill proportions
+   ~190x52 at screenshot scale, sampled gradient violet #571cb6 ->
+   #9522db -> magenta-pink #d23cd5, plain white play triangle, shiny
+   pink aura under. More Info: dark glass, thin pale border, info
+   circle. Detail/watch primary buttons share the same style. */
+.btn{height:54px;padding:0 32px;border-radius:999px;
+  font-family:Inter,-apple-system,"Segoe UI",sans-serif;
+  font-size:16.5px;font-weight:700;letter-spacing:0;text-transform:none}
+.btn svg{width:20px;height:20px;flex:none}
+.btn-primary{position:relative;overflow:hidden;color:#fff;
+  background:linear-gradient(90deg,#6d28d9 0%,#9522db 45%,#c026d3 72%,#e843c8 100%);
+  border:1px solid rgba(255,255,255,.28);
+  box-shadow:0 10px 32px rgba(217,70,239,.5),0 4px 14px rgba(124,58,237,.45),
+    inset 0 1px 0 rgba(255,255,255,.45),inset 0 -8px 16px rgba(88,28,135,.35)}
+.btn-primary::after{content:"";position:absolute;top:0;bottom:0;left:-70%;width:45%;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.5),transparent);
+  transform:skewX(-18deg);transition:left .55s ease;pointer-events:none}
+.btn-primary:hover{transform:translateY(-2px);
+  box-shadow:0 16px 42px rgba(232,67,200,.62),0 6px 18px rgba(124,58,237,.5),
+    inset 0 1px 0 rgba(255,255,255,.55),inset 0 -8px 16px rgba(88,28,135,.3)}
+.btn-primary:hover::after{left:125%}
+[data-theme="bright"] .btn-primary{color:#fff;
+  background:linear-gradient(90deg,#6d28d9 0%,#9522db 45%,#c026d3 72%,#e843c8 100%)}
+.hero-actions .btn-glass,.detail-hero .btn-glass{
+  background:rgba(12,5,28,.5);border:1px solid rgba(255,255,255,.38);color:#fff;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 10px 28px rgba(0,0,0,.32)}
+.hero-actions .btn-glass:hover,.detail-hero .btn-glass:hover{
+  background:rgba(42,16,84,.62);border-color:rgba(240,171,252,.75);
+  box-shadow:0 12px 34px rgba(192,38,211,.4),inset 0 1px 0 rgba(255,255,255,.22)}
+.hero .hero-actions .btn-glass:not(.btn-round)::before{content:"i";flex:none;
+  width:20px;height:20px;border:1.6px solid currentColor;border-radius:50%;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:12.5px;font-weight:700;font-style:normal;line-height:1}
+.hero-actions .btn-round{width:54px;height:54px;padding:0}
+.settings-small-btn{height:44px;padding:0 20px;font-size:14px}
+@media (max-width:760px){
+  .btn{height:52px;padding:0 22px;font-size:15px}
+  .hero-actions .btn-round{width:52px;height:52px}}
+/* Logo alive v2 (Mohamed 2027-01-01): NO rotating ring around the
+   eclipse O. Eclipse O = very shiny static rim glow. Aura moves like
+   a snake: a light trail weaving through every letter L-U-M-O-R-A. */
+.brand-wrap::after{animation:none;opacity:1;filter:blur(.6px);transform:translate(-50%,-50%);
+  background:radial-gradient(farthest-side,transparent calc(100% - 9px),
+    rgba(255,190,242,.95) calc(100% - 6px),rgba(232,67,200,.85) calc(100% - 3px),
+    rgba(217,70,239,.35) 100%);
+  -webkit-mask:none;mask:none;
+  box-shadow:0 0 18px 4px rgba(232,67,200,.55),inset 0 0 14px rgba(240,171,252,.5)}
+.logo-snake{position:absolute;inset:0;z-index:3;pointer-events:none;
+  width:100%;height:100%;overflow:visible;mix-blend-mode:screen}
+.logo-snake path{fill:none;stroke-linecap:round;
+  stroke-dasharray:24 76;animation:logo-snake-flow 3.4s linear infinite}
+.logo-snake .snake-glow{stroke:rgba(232,67,200,.55);stroke-width:13;
+  filter:blur(5px)}
+.logo-snake .snake-core{stroke:url(#lumora-snake-grad);stroke-width:6;
+  filter:drop-shadow(0 0 6px rgba(240,171,252,.95))}
+@keyframes logo-snake-flow{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){
+  .logo-snake path{animation:none;stroke-dasharray:none;opacity:.35}
+  .btn-primary::after{display:none}}
+html[data-motion="reduced"] .logo-snake path{animation:none;stroke-dasharray:none;opacity:.35}
+
+/* Button design system site-wide (Mohamed 2027-01-01): every pattern
+   uses the approved screenshot buttons. Primary/active = Watch Now
+   sampled gradient pill; secondary/unselected = More Info glass pill.
+   Seasons, servers, chips, tabs, party, account, switches, Top 10. */
+:root{--btn-grad:linear-gradient(90deg,#6d28d9 0%,#9522db 45%,#c026d3 72%,#e843c8 100%);
+  --btn-shadow:0 10px 28px rgba(217,70,239,.48),inset 0 1px 0 rgba(255,255,255,.45)}
+.season-pill,.hsel-pills .hsel-opt,.chip-btn,.ep-btn,.mood-chip,.tab-btn{
+  border-radius:999px;font-family:Inter,-apple-system,"Segoe UI",sans-serif;
+  font-weight:700;letter-spacing:0;text-transform:none;
+  background:rgba(12,5,28,.5);border:1px solid rgba(255,255,255,.34);color:#fff;
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16);
+  transition:transform .18s ease,background .18s ease,border-color .18s ease,box-shadow .18s ease}
+.season-pill:hover,.hsel-pills .hsel-opt:hover,.chip-btn:hover,.ep-btn:hover,
+.mood-chip:hover,.tab-btn:hover{background:rgba(42,16,84,.66);
+  border-color:rgba(240,171,252,.75);color:#fff;transform:translateY(-1px);
+  box-shadow:0 10px 26px rgba(192,38,211,.38),inset 0 1px 0 rgba(255,255,255,.2)}
+.season-pill.active,.hsel-pills .hsel-opt.active,.hsel-opt.active,
+.chip-btn.active,.ep-btn.active,.mood-chip.active,.tab-btn.active,
+.detail-season-btn,.season-hover-btn,.acct-btn.primary,.wp-pill,.wp-send,
+.wp-resync,.switch.on,.settings-row .switch.on{
+  background:var(--btn-grad);color:#fff;border-color:rgba(255,255,255,.3);
+  box-shadow:var(--btn-shadow);text-transform:none;letter-spacing:0}
+.season-pill.active:hover,.chip-btn.active:hover,.tab-btn.active:hover{
+  background:var(--btn-grad);box-shadow:0 14px 36px rgba(232,67,200,.58),
+  inset 0 1px 0 rgba(255,255,255,.5)}
+.server-panel .server-btn{border-radius:16px;
+  background:rgba(12,5,28,.5);border:1px solid rgba(255,255,255,.3);color:#fff;
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.15)}
+.server-panel .server-btn:hover{background:rgba(42,16,84,.66);
+  border-color:rgba(240,171,252,.75);
+  box-shadow:0 12px 30px rgba(192,38,211,.36)}
+.server-panel .server-btn.active{background:var(--btn-grad);color:#fff;
+  border-color:rgba(255,255,255,.35);box-shadow:var(--btn-shadow)}
+.server-panel .server-btn.active .server-num{background:rgba(255,255,255,.24)}
+.acct-btn.ghost{background:rgba(12,5,28,.5);border:1px solid rgba(255,255,255,.34);
+  color:#fff;border-radius:999px;text-transform:none;letter-spacing:0}
+.acct-btn.primary{border-radius:999px}
+[data-theme="bright"] .season-pill,[data-theme="bright"] .hsel-pills .hsel-opt,
+[data-theme="bright"] .chip-btn,[data-theme="bright"] .ep-btn,
+[data-theme="bright"] .mood-chip,[data-theme="bright"] .tab-btn{
+  background:rgba(255,255,255,.72);border-color:rgba(124,58,237,.4);color:#3b1470}
+[data-theme="bright"] .season-pill:hover,[data-theme="bright"] .chip-btn:hover,
+[data-theme="bright"] .tab-btn:hover{background:rgba(243,232,255,.92);color:#3b1470}
+[data-theme="bright"] .season-pill.active,[data-theme="bright"] .hsel-pills .hsel-opt.active,
+[data-theme="bright"] .hsel-opt.active,[data-theme="bright"] .chip-btn.active,
+[data-theme="bright"] .ep-btn.active,[data-theme="bright"] .mood-chip.active,
+[data-theme="bright"] .tab-btn.active,[data-theme="bright"] .detail-season-btn,
+[data-theme="bright"] .season-hover-btn{background:var(--btn-grad);color:#fff}
+[data-theme="bright"] .server-panel .server-btn{background:rgba(255,255,255,.78);
+  border-color:rgba(124,58,237,.35);color:#1b0b38}
+[data-theme="bright"] .server-panel .server-btn.active{background:var(--btn-grad);color:#fff}
+/* Top 10 numbers: same gradient/aura shiny as screenshot numbers */
+.top-num{background:linear-gradient(180deg,#ffffff 0%,#e9d5ff 30%,#c084fc 58%,#e843c8 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 4px 14px rgba(217,70,239,.45))}
+[data-theme="bright"] .top-num{
+  background:linear-gradient(180deg,#7c3aed 0%,#a21caf 55%,#e843c8 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;filter:none}
+/* Snake trail stronger so the weave through letters is clearly seen */
+.logo-snake path{stroke-dasharray:30 70}
+.logo-snake .snake-glow{stroke:rgba(232,67,200,.75);stroke-width:17}
+.logo-snake .snake-core{stroke-width:8}
