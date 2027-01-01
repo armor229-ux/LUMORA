@@ -2677,13 +2677,42 @@ const sha256 = async s => { const d = await crypto.subtle.digest('SHA-256', new 
   return Array.from(new Uint8Array(d)).map(b => b.toString(16).padStart(2, '0')).join(''); };
 function allProfiles() {
   let list = store.get('lumora_profiles', null);
-  if (!Array.isArray(list) || !list.length) { list = [{ ...currentProfile(), id: 'p1' }]; store.set('lumora_profiles', list); }
+  if (!Array.isArray(list)) { list = [{ ...currentProfile(), id: 'p1' }]; store.set('lumora_profiles', list); }
   return list;
 }
 function saveProfiles(list) { store.set('lumora_profiles', list); }
 function activateProfile(p) {
   store.set('lumora_profile', { name: p.name, avatar: p.avatar });
   const nav = document.getElementById('nav-avatar'); if (nav) nav.src = avatarUrl(p.avatar);
+}
+const trashIc = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
+const profileTile = (p, i, profile, cls = '') => `<span class="profile-tile ${cls}"><button data-switch-profile="${i}" class="${p.name === profile.name && p.avatar === profile.avatar ? 'sel' : ''}" aria-label="Switch to ${esc(displayName(p.name))}">
+        <img decoding="async" src="${esc(avatarUrl(p.avatar))}" alt=""><span>${esc(displayName(p.name))}${p.passwordHash ? ' <svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg>' : ''}</span></button><button type="button" class="profile-delete" data-delete-profile="${i}" aria-label="Delete profile ${esc(displayName(p.name))}" title="Delete profile">${trashIc}</button></span>`;
+async function deleteProfileAt(i, pw) {
+  const profiles = allProfiles(), p = profiles[i];
+  if (!p) return { ok: false, error: 'Profile not found.' };
+  if (p.passwordHash && await sha256(p.name.toLowerCase() + ':' + (pw || '')) !== p.passwordHash)
+    return { ok: false, error: 'Wrong password — this profile is locked.' };
+  const cur = currentProfile();
+  const wasCurrent = p.name === cur.name && p.avatar === cur.avatar;
+  const remaining = profiles.filter((_, x) => x !== i);
+  saveProfiles(remaining);
+  const users = store.get('lumora_users', []).filter(u => (u.name || '').toLowerCase() !== p.name.toLowerCase());
+  store.set('lumora_users', users);
+  const user = store.get('lumora_current_user', null);
+  if (user && (user.name || '').toLowerCase() === p.name.toLowerCase())
+    try { localStorage.removeItem('lumora_current_user'); } catch (e) {}
+  if (wasCurrent) {
+    /* List/history belonged to the deleted profile — remove with it. */
+    store.set('lumora_watchlist', []); store.set('lumora_continue_watching_v1', []);
+    const next = remaining.find(x => !x.passwordHash) || remaining[0];
+    if (next) activateProfile(next);
+    else {
+      activateProfile({ name: 'Guest', avatar: 'avatars/avatar-1.svg' });
+      try { localStorage.setItem('lumora_guest', '1'); } catch (e) {}
+    }
+  }
+  return { ok: true, wasCurrent, remaining: remaining.length };
 }
 let settingsOverlay = null, settingsReturnFocus = null, acctDraft = null, settingsLastView = '';
 const settingsFocusKey = el => el ? (el.dataset.section ? 'section:' + el.dataset.section : el.dataset.switch ? 'switch:' + el.dataset.switch : el.dataset.defserver ? 'server:' + el.dataset.defserver : el.dataset.act ? 'act:' + el.dataset.act : el.id ? 'id:' + el.id : '') : '';
@@ -2734,7 +2763,7 @@ function paintSettings(view, section = '') {
   const cont = store.get('lumora_continue_watching_v1', []);
   const lang = pf.language || 'en-US';
   card.classList.toggle('wide', view === 'avatar' || view === 'profiles');
-  card.classList.toggle('center', view === 'welcome' || view === 'done' || view === 'profiles');
+  card.classList.toggle('center', view === 'welcome' || view === 'done' || view === 'profiles' || view === 'delete-profile');
   const sw = (id, on, label) => `<button class="switch" data-switch="${id}" role="switch" aria-checked="${!!on}" aria-label="${label}"></button>`;
   const row = (key, icon, title, sub) => `<button class="settings-row" data-section="${key}" aria-expanded="${section === key}">
       <span class="settings-ric" aria-hidden="true">${icon}</span><span class="settings-row-text"><strong>${title}</strong><small>${sub}</small></span>
@@ -2744,11 +2773,10 @@ function paintSettings(view, section = '') {
     const idx = Math.max(0, profiles.findIndex(p => p.name === profile.name && p.avatar === profile.avatar));
     body = `<div class="settings-head">${cardX}<div class="acct-eyebrow">⚙ Settings</div><h2>Your Lumora, <b>your way</b></h2>
     <button class="settings-profhead" data-act="profiles"><img decoding="async" src="${esc(avatarUrl(profile.avatar))}" alt=""><span><strong>${esc(displayName(profile.name))}</strong>
-      <small>${user ? 'Local account' : 'Guest profile'} · Profile ${idx + 1} of ${profiles.length}</small></span><span class="settings-chev">›</span></button></div>
+      <small>${user ? 'Local account' : 'Guest profile'}${profiles.length ? ` · Profile ${idx + 1} of ${profiles.length}` : ''}</small></span><span class="settings-chev">›</span></button></div>
     ${row('profiles', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>', 'Profiles', "Who's watching, add & switch")}
     <div class="settings-sub${section === 'profiles' ? ' open' : ''}" data-sub="profiles"><div class="settings-sub-inner">
-      <div class="settings-picker">${profiles.map((p, i) => `<button data-switch-profile="${i}" class="${p.name === profile.name && p.avatar === profile.avatar ? 'sel' : ''}">
-        <img decoding="async" src="${esc(avatarUrl(p.avatar))}" alt=""><span>${esc(displayName(p.name))}${p.passwordHash ? ' <svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg>' : ''}</span></button>`).join('')}
+      <div class="settings-picker">${profiles.map((p, i) => profileTile(p, i, profile)).join('')}
         <button data-act="create"><span class="settings-add">+</span><span>Add profile</span></button></div></div></div>
     ${row('playback', '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>', 'Playback', 'Server, language, subtitles')}
     <div class="settings-sub${section === 'playback' ? ' open' : ''}" data-sub="playback"><div class="settings-sub-inner">
@@ -2823,10 +2851,21 @@ function paintSettings(view, section = '') {
     <button class="acct-skip" data-act="create">Add another profile</button>`;
   } else if (view === 'profiles') {
     body = `${cardX}<div class="acct-eyebrow">✦ Lumora</div><h2>Who's <b>watching?</b></h2>
-    <div class="settings-picker big">${profiles.map((p, i) => `<button data-switch-profile="${i}" class="${p.name === profile.name && p.avatar === profile.avatar ? 'sel' : ''}">
-      <img decoding="async" src="${esc(avatarUrl(p.avatar))}" alt=""><span>${esc(displayName(p.name))}${p.passwordHash ? ' <svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg>' : ''}</span></button>`).join('')}
+    <div class="settings-picker big">${profiles.map((p, i) => profileTile(p, i, profile)).join('')}
       <button data-act="create"><span class="settings-add">+</span><span>Add profile</span></button></div>
     <button class="acct-skip" data-act="to-settings">✎ Manage profiles</button>`;
+  } else if (view === 'delete-profile') {
+    const p = profiles[acctDraft?.deleteIndex];
+    body = p ? `${cardX}<div class="acct-eyebrow danger-eyebrow">${trashIc} Delete profile</div><h2>Delete <b>${esc(displayName(p.name))}?</b></h2>
+    <div class="delete-profhead"><img decoding="async" src="${esc(avatarUrl(p.avatar))}" alt=""><span><strong>${esc(displayName(p.name))}</strong>
+      <small>${p.passwordHash ? 'Locked profile · password required' : 'Local profile on this device'}</small></span></div>
+    <p class="acct-sub">This removes this profile from this device${p.name === profile.name && p.avatar === profile.avatar ? ', including its My List and Continue Watching' : ''}. This cannot be undone.</p>
+    <form id="acct-delete-form">${p.passwordHash ? `<label class="acct-label" for="acct-delete-pw">Profile password</label>
+    <input class="acct-input" id="acct-delete-pw" type="password" autocomplete="current-password" placeholder="••••••••">` : ''}
+    <p class="error" id="acct-error" hidden></p>
+    <button class="acct-btn ghost" type="button" data-act="delete-cancel">Keep profile</button>
+    <button class="acct-btn danger" type="submit">${trashIc} Delete profile</button></form>`
+    : `${cardX}<h2>Profile <b>not found</b></h2><button class="acct-btn primary" data-act="to-settings">Back to Settings</button>`;
   } else if (view === 'unlock') {
     const p = profiles[acctDraft?.unlockIndex];
     body = `${cardX}<div class="acct-eyebrow"><svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg> Locked profile</div><h2>Welcome back, <b>${esc(displayName(p?.name))}</b></h2>
@@ -2870,7 +2909,8 @@ function paintSettings(view, section = '') {
     const el = card.querySelector(sel);
     if (el) setTimeout(() => el.focus({ preventScroll: true }), 30);
   } else if (!sameView) {
-    const focusEl = card.querySelector('input') || card.querySelector('.acct-btn.primary') || card.querySelector('.settings-x');
+    const focusEl = view === 'delete-profile' ? card.querySelector('[data-act="delete-cancel"]')
+      : card.querySelector('input') || card.querySelector('.acct-btn.primary') || card.querySelector('.settings-x');
     if (focusEl) setTimeout(() => focusEl.focus({ preventScroll: true }), 30);
   }
   /* wiring */
@@ -2885,6 +2925,8 @@ function paintSettings(view, section = '') {
     else if (act === 'to-password') paintSettings('password');
     else if (act === 'to-settings') paintSettings('settings', 'profiles');
     else if (act === 'profiles') paintSettings('profiles');
+    else if (act === 'delete-cancel') { const back = acctDraft?.returnView || 'settings'; acctDraft = null;
+      if (back === 'profiles') paintSettings('profiles'); else paintSettings('settings', 'profiles'); }
     else if (act === 'browse') closeSettingsCard();
     else if (act === 'show-pw') { const i = card.querySelector('#acct-pw'); i.type = i.type === 'password' ? 'text' : 'password'; el.textContent = i.type === 'password' ? 'Show' : 'Hide'; i.focus(); }
     else if (act === 'skip-password') finishAccount('');
@@ -2919,6 +2961,20 @@ function paintSettings(view, section = '') {
     if (p.passwordHash && !(p.name === profile.name && p.avatar === profile.avatar)) { acctDraft = { unlockIndex: i }; paintSettings('unlock'); return; }
     activateProfile(p); paintSettings('settings', 'profiles');
   });
+  card.querySelectorAll('[data-delete-profile]').forEach(el => el.onclick = e => {
+    e.stopPropagation();
+    acctDraft = { deleteIndex: +el.dataset.deleteProfile, returnView: view };
+    paintSettings('delete-profile');
+  });
+  const deleteForm = card.querySelector('#acct-delete-form');
+  if (deleteForm) deleteForm.onsubmit = async e => { e.preventDefault();
+    const pw = card.querySelector('#acct-delete-pw')?.value || '';
+    const res = await deleteProfileAt(acctDraft?.deleteIndex, pw);
+    if (!res.ok) { const err = card.querySelector('#acct-error'); err.textContent = res.error; err.hidden = false; return; }
+    acctDraft = null;
+    if (!res.remaining) paintSettings('welcome');
+    else paintSettings('settings', 'profiles');
+  };
   card.querySelectorAll('[data-acct-avatar]').forEach(el => el.onclick = () => {
     acctDraft.avatar = `avatars/avatar-${el.dataset.acctAvatar}.svg`; paintSettings('avatar');
   });
@@ -3027,13 +3083,13 @@ function fillProfileMenu() {
   const idx = Math.max(0, profiles.findIndex(x => x.name === p.name && x.avatar === p.avatar));
   document.getElementById('profile-menu-name').textContent = displayName(p.name);
   document.getElementById('profile-menu-sub').textContent =
-    (user ? 'Local account' : 'Guest profile') + ' · Profile ' + (idx + 1) + ' of ' + profiles.length;
+    (user ? 'Local account' : 'Guest profile') + (profiles.length ? ' · Profile ' + (idx + 1) + ' of ' + profiles.length : '');
   document.getElementById('profile-menu-avatar').src = avatarUrl(p.avatar);
   document.getElementById('profile-menu-theme').textContent =
     document.documentElement.dataset.theme === 'bright' ? 'Dark theme' : 'Light theme';
   document.getElementById('profile-menu-profiles').innerHTML =
-    profiles.map((x, i) => `<button type="button" data-profile-switch="${i}" class="${x.name === p.name && x.avatar === p.avatar ? 'sel' : ''}" aria-label="Switch to ${esc(displayName(x.name))}">
-      <img decoding="async" src="${esc(avatarUrl(x.avatar))}" alt=""><span>${esc(displayName(x.name))}${x.passwordHash ? ' <svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg>' : ''}</span></button>`).join('') +
+    profiles.map((x, i) => `<span class="profile-tile menu-tile"><button type="button" data-profile-switch="${i}" class="${x.name === p.name && x.avatar === p.avatar ? 'sel' : ''}" aria-label="Switch to ${esc(displayName(x.name))}">
+      <img decoding="async" src="${esc(avatarUrl(x.avatar))}" alt=""><span>${esc(displayName(x.name))}${x.passwordHash ? ' <svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg>' : ''}</span></button><button type="button" class="profile-delete" data-profile-delete="${i}" aria-label="Delete profile ${esc(displayName(x.name))}" title="Delete profile">${trashIc}</button></span>`).join('') +
     `<button type="button" data-profile-add aria-label="Add profile"><span class="profile-menu-add">+</span><span>Add</span></button>`;
 }
 function openProfileMenu() {
@@ -3118,6 +3174,11 @@ if (profileBtn && profileMenu) {
   });
   profileBtn.onclick = e => { e.stopPropagation(); closeProfileMenu(); openSettingsCard('settings'); };
   profileMenu.addEventListener('click', e => {
+    const del = e.target.closest('[data-profile-delete]');
+    if (del) {
+      acctDraft = { deleteIndex: +del.dataset.profileDelete, returnView: 'settings' };
+      closeProfileMenu(); openSettingsCard('delete-profile'); return;
+    }
     const sw = e.target.closest('[data-profile-switch]');
     if (sw) {
       const profiles = allProfiles(), p = profiles[+sw.dataset.profileSwitch];

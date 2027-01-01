@@ -3842,3 +3842,31 @@ html[data-motion="reduced"] .settings-sub-inner{transition:none}
 .sound-volume input[type="range"]:disabled::-webkit-slider-thumb{cursor:not-allowed}
 [data-theme="bright"] .sound-volume output{color:#a21caf}
 @media(max-width:640px){.sound-volume input[type="range"]{width:124px}.sound-volume-row{align-items:flex-start}}
+
+/* Delete profile: premium tile trash + confirm dialog, dark + bright. */
+.profile-tile{position:relative;display:inline-flex}
+.profile-delete{position:absolute;top:-4px;right:-4px;z-index:2;width:30px;height:30px;border-radius:50%;
+  display:grid;place-items:center;color:#fda4af;background:rgba(24,6,38,.82);
+  border:1px solid rgba(244,114,182,.55);backdrop-filter:blur(8px);cursor:pointer;
+  opacity:.92;transition:transform .18s ease,background .18s ease,color .18s ease}
+.profile-delete svg{width:15px;height:15px}
+.profile-delete:hover,.profile-delete:focus-visible{transform:scale(1.1);color:#fff;
+  background:linear-gradient(135deg,#be123c,#d946ef);outline:none}
+.profile-tile.menu-tile .profile-delete{width:24px;height:24px;top:-3px;right:-3px}
+.profile-tile.menu-tile .profile-delete svg{width:12px;height:12px}
+.danger-eyebrow{display:inline-flex;align-items:center;gap:8px;color:#fda4af}
+.danger-eyebrow svg{width:16px;height:16px}
+.delete-profhead{display:flex;align-items:center;gap:16px;justify-content:center;margin:20px auto 6px;
+  padding:14px 20px;border-radius:20px;background:rgba(255,255,255,.06);
+  border:1px solid rgba(244,114,182,.35);max-width:360px;text-align:left}
+.delete-profhead img{width:64px;height:64px;border-radius:50%;object-fit:cover}
+.delete-profhead strong{display:block;font-size:18px}
+.delete-profhead small{opacity:.75}
+.acct-btn.danger{background:linear-gradient(90deg,#be123c,#d946ef);color:#fff;margin-top:12px;
+  box-shadow:0 14px 38px -12px rgba(190,18,60,.65)}
+.acct-btn.danger svg{width:17px;height:17px}
+.acct-btn.danger:hover{transform:translateY(-1px)}
+[data-theme="bright"] .profile-delete{background:rgba(255,255,255,.92);color:#be123c;border-color:rgba(190,18,60,.4)}
+[data-theme="bright"] .profile-delete:hover,[data-theme="bright"] .profile-delete:focus-visible{color:#fff}
+[data-theme="bright"] .danger-eyebrow{color:#be123c}
+[data-theme="bright"] .delete-profhead{background:rgba(124,58,237,.06);border-color:rgba(190,18,60,.3)}
