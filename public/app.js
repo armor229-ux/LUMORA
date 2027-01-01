@@ -2603,7 +2603,7 @@ function viewSettings() {
         <label>Profile name<input class="input" name="pname" maxlength="24" value="${esc(profile.name)}" autocomplete="nickname"></label>
         <button class="btn btn-glass" type="submit">Save Name</button>
       </form>
-    </section>` : `<section class="panel"><h2>No account</h2></section>`}
+    </section>` : `<section class="panel guest-panel"><div class="guest-center"><span class="guest-center-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="8" r="3.4"/><path d="M4.6 19.2c.8-3 2.8-4.5 5.4-4.5 1.7 0 3.1.65 4.1 1.9"/><path d="M15.5 5.5H19a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 19 18.5h-3.5"/><path d="m14.5 9.5 2.5 2.5-2.5 2.5"/></svg></span><strong>No account</strong><button type="button" class="guest-add-btn" id="guest-add-account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="8" r="3.4"/><path d="M4.6 19.2c.8-3 2.8-4.5 5.4-4.5 1.7 0 3.1.65 4.1 1.9"/><path d="M15.5 5.5H19a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 19 18.5h-3.5"/><path d="m14.5 9.5 2.5 2.5-2.5 2.5"/></svg><span>Add account</span></button></div></section>`}
     <section class="panel"><h2>Playback</h2>
       <div class="row"><div><strong>Default server</strong></div>
         <div class="seg" role="group" aria-label="Default server">
@@ -2654,6 +2654,7 @@ function viewSettings() {
     refreshProfileChrome();
     viewSettings();
   });
+  const guestAdd = document.getElementById('guest-add-account'); if (guestAdd) guestAdd.onclick = () => { acctDraft = { name: '', avatar: 'avatars/avatar-1.svg' }; openSettingsCard('welcome'); };
   const pfForm = document.getElementById('profile-form'); if (pfForm) pfForm.onsubmit = e => {
     e.preventDefault();
     const name = e.target.pname.value.trim();
@@ -2871,8 +2872,7 @@ function paintSettings(view, section = '') {
     const guest = !hasAccount();
     const backup = store.get('lumora_deleted_profile_backup', null)?.profile;
     body = `<div class="settings-head">${cardX}<div class="acct-eyebrow">⚙ Settings</div><h2>Your Lumora, <b>your way</b></h2>
-    ${guest ? `<button class="settings-profhead guest" data-act="create"><span class="empty-avatar" aria-hidden="true">+</span><span><strong>No account</strong>
-      </span><span class="settings-chev">›</span></button>
+    ${guest ? `<div class="guest-center"><span class="guest-center-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="8" r="3.4"/><path d="M4.6 19.2c.8-3 2.8-4.5 5.4-4.5 1.7 0 3.1.65 4.1 1.9"/><path d="M15.5 5.5H19a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 19 18.5h-3.5"/><path d="m14.5 9.5 2.5 2.5-2.5 2.5"/></svg></span><strong>No account</strong><button type="button" class="guest-add-btn" data-act="create"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="8" r="3.4"/><path d="M4.6 19.2c.8-3 2.8-4.5 5.4-4.5 1.7 0 3.1.65 4.1 1.9"/><path d="M15.5 5.5H19a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 19 18.5h-3.5"/><path d="m14.5 9.5 2.5 2.5-2.5 2.5"/></svg><span>Add account</span></button></div>
       ${backup ? `<button class="text-btn" data-act="restore-deleted">Restore deleted profile (${esc(displayName(backup.name))})</button>` : ''}`
     : `<button class="settings-profhead" data-act="profiles"><img decoding="async" src="${esc(avatarUrl(profile.avatar))}" alt=""><span><strong>${esc(displayName(profile.name))}</strong>
       <small>${user ? 'Local account' : 'Local profile'}${profiles.length ? ` · Profile ${idx + 1} of ${profiles.length}` : ''}</small></span><span class="settings-chev">›</span></button>`}</div>
@@ -3208,9 +3208,6 @@ function fillProfileMenu() {
   const guest = !hasAccount();
   const idx = Math.max(0, profiles.findIndex(x => x.name === p.name && x.avatar === p.avatar));
   document.getElementById('profile-menu-name').textContent = guest ? 'No account' : displayName(p.name);
-  document.getElementById('profile-menu-sub').textContent = guest
-    ? 'Add account — name & profile picture'
-    : (user ? 'Local account' : 'Local profile') + (profiles.length ? ' · Profile ' + (idx + 1) + ' of ' + profiles.length : '');
   const menuAvatar = document.getElementById('profile-menu-avatar');
   menuAvatar.classList.toggle('empty-avatar-img', guest);
   profileMenu.classList.toggle('guest-menu', guest);

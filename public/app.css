@@ -3969,3 +3969,22 @@ html[data-motion="reduced"] .settings-sub-inner{transition:none}
 /* No useless UI descriptions anywhere */
 #profile-menu-sub{display:none!important}
 .footer-brand p{display:none}
+
+/* Guest centered example, all variants (hover card + Settings + legacy page).
+   No description text exists in DOM/JS anymore — nothing to show stale. */
+.profile-menu.guest-menu .menu-empty-plus{display:grid;place-items:center}
+.profile-menu.guest-menu>a,.profile-menu.guest-menu>button{text-align:center;justify-content:center}
+.guest-center{display:flex;flex-direction:column;align-items:center;text-align:center;gap:0;padding:10px 6px 6px}
+.guest-center-ic{display:grid;place-items:center;width:86px;height:86px;margin:0 auto 16px;border-radius:50%;color:#fff;
+  background:radial-gradient(circle at 32% 24%,#c084fc 0%,#9333ea 42%,#c026d3 78%,#e843c8 100%);
+  border:1.5px solid rgba(240,171,252,.85);
+  box-shadow:0 0 0 7px rgba(168,85,247,.16),0 0 34px 4px rgba(217,70,239,.55),0 16px 34px -14px rgba(168,85,247,.9)}
+.guest-center-ic svg{width:42px;height:42px;display:block}
+.guest-center>strong{font-size:24px;font-weight:750;letter-spacing:.01em}
+.guest-add-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;max-width:280px;min-height:56px;
+  margin-top:18px;padding:10px 18px;border-radius:999px;font-size:16px;font-weight:700;color:#fff;cursor:pointer;
+  background:linear-gradient(100deg,#6d28d9 0%,#9522db 42%,#c026d3 72%,#e843c8 100%);
+  border:1px solid rgba(240,171,252,.55);box-shadow:0 12px 28px -14px rgba(217,70,239,.85)}
+.guest-add-btn:hover{transform:translateY(-1px);background:linear-gradient(100deg,#7c3aed 0%,#a21caf 48%,#d946ef 78%,#ec4899 100%)}
+.guest-add-btn svg{width:22px;height:22px;display:block}
+[data-theme="bright"] .guest-center-ic{border-color:rgba(192,38,211,.65)}
