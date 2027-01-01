@@ -3119,3 +3119,108 @@ html[data-motion="reduced"] .nav::after{animation:none}
 [data-theme="bright"] .hero h1{color:#fdfaff;text-shadow:0 0 18px rgba(232,121,249,.3),0 4px 34px rgba(20,2,48,.55)}
 .nav-links a.active::after{bottom:1px;height:3px}
 .nav-links a.active::after{width:auto}
+
+/* Mohamed five fixes 2027-01-01: card shadow slab, Studio shape,
+   navbar travelling edge light, realistic profile, full logo alive. */
+/* 1) Card shadow: soft contained under art only, never whole-card slab */
+.card,.poster-card,.card:hover,.poster-card:hover{box-shadow:none}
+.card-art,.poster-card .art,.top-art{
+  box-shadow:0 5px 12px -7px rgba(8,2,26,.6),0 16px 26px -19px rgba(76,29,149,.55)}
+.card:hover .card-art,.poster-card:hover .art,.top-card:hover .top-art{
+  box-shadow:0 7px 16px -8px rgba(8,2,26,.62),0 20px 32px -20px rgba(124,58,237,.6)}
+[data-theme="bright"] .card-art,[data-theme="bright"] .poster-card .art,
+[data-theme="bright"] .top-art{
+  box-shadow:0 4px 10px -6px rgba(46,16,101,.18),0 14px 22px -17px rgba(124,58,237,.28)}
+[data-theme="bright"] .card:hover .card-art,
+[data-theme="bright"] .poster-card:hover .art,
+[data-theme="bright"] .top-card:hover .top-art{
+  box-shadow:0 6px 14px -7px rgba(46,16,101,.2),0 18px 28px -19px rgba(124,58,237,.38)}
+/* 2) Studio Network balanced shape + optical logo sizes */
+.studio{margin-top:26px}
+.studio-copy{align-items:flex-end;margin-bottom:18px}
+.studio h2{font-family:var(--brand-serif);font-size:clamp(40px,3.6vw,58px);
+  font-weight:600;letter-spacing:.01em;line-height:1.02}
+.studio-panel{border-radius:30px;padding:26px 28px;
+  background:linear-gradient(125deg,rgba(88,28,135,.62),rgba(24,10,52,.94) 52%,rgba(112,26,117,.42));
+  border:1px solid rgba(232,121,249,.34);
+  box-shadow:0 28px 70px rgba(20,2,48,.5),0 0 42px rgba(192,38,211,.16),inset 0 1px 0 rgba(255,255,255,.16)}
+.studio-logos{gap:12px}
+.studio-logos button.studio-tile{height:106px;border-radius:20px;padding:14px 10px;
+  background:linear-gradient(160deg,rgba(255,255,255,.075),rgba(255,255,255,.028));
+  border:1px solid rgba(216,180,254,.16)}
+.studio-logos button[data-name="Netflix"] img{max-height:38px;max-width:min(122px,96%)}
+.studio-logos button[data-name="Disney+"] img{max-height:58px;max-width:min(100px,96%)}
+.studio-logos button[data-name="Warner Bros."] img{max-height:78px;max-width:min(92px,96%)}
+.studio-logos button[data-name="Universal"] img{max-height:62px;max-width:min(110px,96%)}
+.studio-logos button[data-name="Paramount"] img{max-height:66px;max-width:min(84px,96%)}
+.studio-logos button[data-name="Sony Pictures"] img{max-height:44px;max-width:min(138px,98%)}
+.studio-logos button[data-name="HBO Max"] img{max-height:38px;max-width:min(124px,96%)}
+.studio-logos button[data-name="Prime Video"] img{max-height:46px;max-width:min(110px,96%)}
+.studio-logos button[data-name="Apple TV+"] img{max-height:62px;max-width:min(92px,96%)}
+@media (min-width:761px) and (max-width:1100px){
+  .studio-panel{padding:18px}
+  .studio-logos{grid-template-columns:repeat(9,minmax(0,1fr));gap:8px}
+  .studio-logos button.studio-tile{height:84px;border-radius:16px;padding:10px 5px}}
+@media (max-width:760px){
+  .studio-panel{padding:16px;border-radius:24px}
+  .studio-logos{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .studio-logos button.studio-tile{height:92px}}
+/* 3) Navbar: light travelling AROUND the pill edge, like screenshot */
+@property --nav-beam{syntax:"<angle>";initial-value:0deg;inherits:false}
+.nav::before{content:"";display:block;position:absolute;inset:-1.5px;z-index:0;
+  pointer-events:none;border-radius:999px;padding:1.8px;
+  background:conic-gradient(from var(--nav-beam),
+    transparent 0deg,rgba(168,85,247,.25) 40deg,#e879f9 78deg,#fdfaff 96deg,
+    #f0abfc 112deg,rgba(192,38,211,.35) 150deg,transparent 195deg,
+    rgba(124,58,237,.3) 255deg,#e879f9 292deg,transparent 335deg);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;mask-composite:exclude;
+  filter:drop-shadow(0 0 6px rgba(232,121,249,.85));
+  animation:nav-beam-flow 4.2s linear infinite}
+@keyframes nav-beam-flow{to{--nav-beam:360deg}}
+/* 4) Realistic shiny profile ring */
+.avatar-btn{position:relative;border-radius:50%}
+.avatar-btn img{object-fit:cover;object-position:center 22%;
+  border:2px solid rgba(240,171,252,.95);
+  box-shadow:0 0 0 2px rgba(124,58,237,.55),0 0 22px rgba(217,70,239,.8),
+    inset 0 0 12px rgba(255,255,255,.25)}
+.profile-menu-head img,.settings-profhead img,.settings-picker img,
+.profile img,.acct-avatars img{object-fit:cover;object-position:center 22%;
+  border:2px solid rgba(232,121,249,.75);
+  box-shadow:0 0 16px rgba(217,70,239,.5)}
+/* 5) FULL logo alive: aura travelling around/through whole name */
+.brand-wrap::before{inset:-30% -10%;
+  background:
+    radial-gradient(38% 66% at 18% 50%,rgba(217,70,239,.6),transparent 70%),
+    radial-gradient(42% 72% at 50% 50%,rgba(168,85,247,.55),transparent 72%),
+    radial-gradient(38% 66% at 82% 50%,rgba(236,72,153,.55),transparent 70%);
+  background-size:220% 100%;
+  animation:logo-aura-flow 3.8s ease-in-out infinite alternate,
+    logo-aura-breathe 3.8s ease-in-out infinite alternate}
+@keyframes logo-aura-flow{
+  from{background-position:0% 50%,0% 50%,0% 50%}
+  to{background-position:100% 50%,100% 50%,100% 50%}}
+.brand-wrap .brand-logo{
+  animation:logo-shine 2.6s ease-in-out infinite alternate,
+    logo-letter-glow 3.8s ease-in-out infinite}
+@keyframes logo-letter-glow{
+  0%,100%{filter:brightness(1.04) saturate(1.1)
+    drop-shadow(-14px 0 10px rgba(217,70,239,.55))
+    drop-shadow(14px 0 10px rgba(124,58,237,.45))}
+  50%{filter:brightness(1.2) saturate(1.28)
+    drop-shadow(14px 0 12px rgba(236,72,153,.7))
+    drop-shadow(-14px 0 12px rgba(168,85,247,.6))}}
+.brand-wrap::after{animation:logo-o-flow 3.6s linear infinite}
+@media (prefers-reduced-motion:reduce){
+  .nav::before,.brand-wrap::before,.brand-wrap .brand-logo{animation:none}}
+html[data-motion="reduced"] .nav::before,
+html[data-motion="reduced"] .brand-wrap::before,
+html[data-motion="reduced"] .brand-wrap .brand-logo{animation:none}
+.studio-copy{padding-left:4px}
+@media (min-width:1101px){
+ .studio-logos{grid-template-columns:1.05fr .92fr .82fr 1fr .85fr 1.32fr 1.22fr 1.08fr .92fr}
+ .studio-logos button[data-name="Sony Pictures"] img{transform:scale(1.16)}
+ .studio-logos button[data-name="HBO Max"] img{transform:scale(1.12)}
+ .studio-logos button[data-name="Prime Video"] img{transform:scale(1.08)}}
+.avatar-btn img,.profile-menu-head img,.settings-profhead img,
+.settings-picker img,.profile img,.acct-avatars img{object-position:center 38%}

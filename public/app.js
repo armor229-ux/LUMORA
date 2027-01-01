@@ -1810,9 +1810,9 @@ function wireWatchParty(ctx) {
       apply(snap);
     } catch (e) { /* polling retries */ } finally { refreshing = false; }
   }
-  const avatarFor = m => { if (m.id === P.snap?.you || m.name === myName()) { const a = currentProfile().avatar; if (a) return a; }
+  const avatarFor = m => { if (m.id === P.snap?.you || m.name === myName()) { const a = currentProfile().avatar; if (a) return avatarUrl(a); }
     let h = 0; for (const c of String(m.name || 'Guest')) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-    return 'avatars/avatar-' + (h % 8 + 1) + '.svg'; };
+    return avatarUrl('avatars/avatar-' + (h % 8 + 1) + '.svg'); };
   function renderChat(msgs) {
     const all = [...(msgs || P.snap?.messages || []), ...P.pending].filter(m => !String(m.body||'').startsWith(MARKER));
     const key = all.map(m => m.id || m.tmp).join(',');
@@ -2208,6 +2208,7 @@ function wireWatchParty(ctx) {
 
 /* ---------- Settings / profiles / account ---------- */
 function currentProfile() { return store.get('lumora_profile', { name: 'Mohamed', avatar: 'avatars/avatar-1.svg' }); }
+const avatarUrl = a => (a && a.startsWith('avatars/') && !a.includes('?')) ? a + '?v=20270101cc' : a;
 /* Display-only fallback for empty / corrupt-encoding names (replacement or
    control chars). A name the user typed themselves is shown exactly as-is;
    stored account data is never changed by this. */
@@ -2235,7 +2236,7 @@ function viewSettings() {
     <section class="panel"><h2>Who's Watching?</h2>
       <div class="profiles">${[1,2,3,4,5,6,7,8].map(n => `
         <button class="profile${profile.avatar === `avatars/avatar-${n}.svg` ? ' active' : ''}" data-avatar="${n}" aria-pressed="${profile.avatar === `avatars/avatar-${n}.svg`}">
-          <img src="avatars/avatar-${n}.svg" alt="Profile ${n}"><span>${profile.avatar === `avatars/avatar-${n}.svg` ? esc(profile.name) : 'Profile ' + n}</span></button>`).join('')}
+          <img src="avatars/avatar-${n}.svg?v=20270101cc" alt="Profile ${n}"><span>${profile.avatar === `avatars/avatar-${n}.svg` ? esc(profile.name) : 'Profile ' + n}</span></button>`).join('')}
       </div>
       <form class="form profile-name" id="profile-form">
         <label>Profile name<input class="input" name="pname" maxlength="24" value="${esc(profile.name)}" autocomplete="nickname"></label>
@@ -2286,7 +2287,7 @@ function viewSettings() {
     const keep = profile.name && !/^Profile \d+$/.test(profile.name);
     const p = { name: keep ? profile.name : 'Profile ' + b.dataset.avatar, avatar: `avatars/avatar-${b.dataset.avatar}.svg` };
     store.set('lumora_profile', p);
-    document.getElementById('nav-avatar').src = p.avatar;
+    document.getElementById('nav-avatar').src = avatarUrl(p.avatar);
     viewSettings();
   });
   document.getElementById('profile-form').onsubmit = e => {
@@ -2366,7 +2367,7 @@ function allProfiles() {
 function saveProfiles(list) { store.set('lumora_profiles', list); }
 function activateProfile(p) {
   store.set('lumora_profile', { name: p.name, avatar: p.avatar });
-  const nav = document.getElementById('nav-avatar'); if (nav) nav.src = p.avatar;
+  const nav = document.getElementById('nav-avatar'); if (nav) nav.src = avatarUrl(p.avatar);
 }
 let settingsOverlay = null, settingsReturnFocus = null, acctDraft = null, settingsLastView = '';
 const settingsFocusKey = el => el ? (el.dataset.section ? 'section:' + el.dataset.section : el.dataset.switch ? 'switch:' + el.dataset.switch : el.dataset.defserver ? 'server:' + el.dataset.defserver : el.dataset.act ? 'act:' + el.dataset.act : el.id ? 'id:' + el.id : '') : '';
@@ -2426,12 +2427,12 @@ function paintSettings(view, section = '') {
   if (view === 'settings') {
     const idx = Math.max(0, profiles.findIndex(p => p.name === profile.name && p.avatar === profile.avatar));
     body = `<div class="settings-head">${cardX}<div class="acct-eyebrow">⚙ Settings</div><h2>Your Lumora, <b>your way</b></h2>
-    <button class="settings-profhead" data-act="profiles"><img src="${esc(profile.avatar)}" alt=""><span><strong>${esc(displayName(profile.name))}</strong>
+    <button class="settings-profhead" data-act="profiles"><img src="${esc(avatarUrl(profile.avatar))}" alt=""><span><strong>${esc(displayName(profile.name))}</strong>
       <small>${user ? 'Local account' : 'Guest profile'} · Profile ${idx + 1} of ${profiles.length}</small></span><span class="settings-chev">›</span></button></div>
     ${row('profiles', '👤', 'Profiles', "Who's watching, add & switch")}
     ${section === 'profiles' ? `<div class="settings-sub">
       <div class="settings-picker">${profiles.map((p, i) => `<button data-switch-profile="${i}" class="${p.name === profile.name && p.avatar === profile.avatar ? 'sel' : ''}">
-        <img src="${esc(p.avatar)}" alt=""><span>${esc(displayName(p.name))}${p.passwordHash ? ' 🔒' : ''}</span></button>`).join('')}
+        <img src="${esc(avatarUrl(p.avatar))}" alt=""><span>${esc(displayName(p.name))}${p.passwordHash ? ' 🔒' : ''}</span></button>`).join('')}
         <button data-act="create"><span class="settings-add">+</span><span>Add profile</span></button></div></div>` : ''}
     ${row('playback', '▶', 'Playback', 'Server, language, subtitles')}
     ${section === 'playback' ? `<div class="settings-sub">
@@ -2479,7 +2480,7 @@ function paintSettings(view, section = '') {
     body = `${cardX}<div class="acct-eyebrow">✦ Create account</div><h2>Choose your <b>avatar</b></h2>
     <p class="acct-sub">Pick a picture for ${esc(acctDraft?.name || 'your')} profile. You can change it anytime.</p>
     <div class="acct-avatars">${[1,2,3,4,5,6,7,8].map(n => `<button data-acct-avatar="${n}" class="${acctDraft?.avatar === `avatars/avatar-${n}.svg` ? 'sel' : ''}" aria-pressed="${acctDraft?.avatar === `avatars/avatar-${n}.svg`}">
-      <img src="avatars/avatar-${n}.svg" alt="Avatar ${n}"><span>${acctDraft?.avatar === `avatars/avatar-${n}.svg` ? 'Selected' : 'Avatar ' + n}</span></button>`).join('')}</div>
+      <img src="avatars/avatar-${n}.svg?v=20270101cc" alt="Avatar ${n}"><span>${acctDraft?.avatar === `avatars/avatar-${n}.svg` ? 'Selected' : 'Avatar ' + n}</span></button>`).join('')}</div>
     ${progBar(3, 'Avatar')}<button class="acct-btn primary" data-act="to-password">Continue →</button>
     <button class="acct-skip" data-act="to-name">← Back</button>`;
   } else if (view === 'password') {
@@ -2497,14 +2498,14 @@ function paintSettings(view, section = '') {
     const p = acctDraft || profile;
     body = `<div class="acct-check" aria-hidden="true">✓</div><div class="acct-eyebrow">✦ You're in</div><h2>Welcome, <b>${esc(displayName(p.name))}</b></h2>
     <p class="acct-sub">Your local account is ready. My List, Continue Watching<br>and recommendations now belong to your profile.</p>
-    <div class="settings-profhead static"><img src="${esc(p.avatar)}" alt=""><span><strong>${esc(displayName(p.name))}</strong>
+    <div class="settings-profhead static"><img src="${esc(avatarUrl(p.avatar))}" alt=""><span><strong>${esc(displayName(p.name))}</strong>
       <small>Local account · ${p.hasPassword ? 'Password set' : 'No password'}</small></span><span class="settings-chev">✓</span></div>
     <button class="acct-btn primary" data-act="close">▶ Start watching</button>
     <button class="acct-skip" data-act="create">Add another profile</button>`;
   } else if (view === 'profiles') {
     body = `${cardX}<div class="acct-eyebrow">✦ Lumora</div><h2>Who's <b>watching?</b></h2>
     <div class="settings-picker big">${profiles.map((p, i) => `<button data-switch-profile="${i}" class="${p.name === profile.name && p.avatar === profile.avatar ? 'sel' : ''}">
-      <img src="${esc(p.avatar)}" alt=""><span>${esc(displayName(p.name))}${p.passwordHash ? ' 🔒' : ''}</span></button>`).join('')}
+      <img src="${esc(avatarUrl(p.avatar))}" alt=""><span>${esc(displayName(p.name))}${p.passwordHash ? ' 🔒' : ''}</span></button>`).join('')}
       <button data-act="create"><span class="settings-add">+</span><span>Add profile</span></button></div>
     <button class="acct-skip" data-act="to-settings">✎ Manage profiles</button>`;
   } else if (view === 'unlock') {
@@ -2692,12 +2693,12 @@ function fillProfileMenu() {
   document.getElementById('profile-menu-name').textContent = displayName(p.name);
   document.getElementById('profile-menu-sub').textContent =
     (user ? 'Local account' : 'Guest profile') + ' · Profile ' + (idx + 1) + ' of ' + profiles.length;
-  document.getElementById('profile-menu-avatar').src = p.avatar;
+  document.getElementById('profile-menu-avatar').src = avatarUrl(p.avatar);
   document.getElementById('profile-menu-theme').textContent =
     document.documentElement.dataset.theme === 'bright' ? 'Dark theme' : 'Light theme';
   document.getElementById('profile-menu-profiles').innerHTML =
     profiles.map((x, i) => `<button type="button" data-profile-switch="${i}" class="${x.name === p.name && x.avatar === p.avatar ? 'sel' : ''}" aria-label="Switch to ${esc(displayName(x.name))}">
-      <img src="${esc(x.avatar)}" alt=""><span>${esc(displayName(x.name))}${x.passwordHash ? ' 🔒' : ''}</span></button>`).join('') +
+      <img src="${esc(avatarUrl(x.avatar))}" alt=""><span>${esc(displayName(x.name))}${x.passwordHash ? ' 🔒' : ''}</span></button>`).join('') +
     `<button type="button" data-profile-add aria-label="Add profile"><span class="profile-menu-add">+</span><span>Add</span></button>`;
 }
 function openProfileMenu() {
@@ -2820,7 +2821,7 @@ if (profileBtn && profileMenu) {
   window.addEventListener('hashchange', closeProfileMenu);
   window.addEventListener('resize', positionProfileMenu);
 }
-document.getElementById('nav-avatar').src = currentProfile().avatar;
+document.getElementById('nav-avatar').src = avatarUrl(currentProfile().avatar);
 let searchTimer;
 document.getElementById('nav-search').addEventListener('input', e => {
   clearTimeout(searchTimer);
