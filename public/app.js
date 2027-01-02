@@ -1254,6 +1254,61 @@ function regionCurate(items, kind, byRating = false) {
     : (y.popularity || 0) * Math.log10((y.vote_count || 0) + 2)
       - (x.popularity || 0) * Math.log10((x.vote_count || 0) + 2));
 }
+
+/* ---------- Moroccan local catalogue: person search + Darija aliases ----------
+   TMDB spells Farkous "Ferkous" and Bnat Lalla Mannana only in Arabic,
+   so Latin/Darija queries found nothing. Aliases resolve to the real
+   TMDB person/title; person filmography comes from combined credits. */
+const normSearch = q => String(q||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\s+/g,' ').trim();
+const SEARCH_ALIASES = [
+  [/farkous|ferkous|فركوس/, ['Abdellah Ferkous','عبد الله فركوس']],
+  [/said naciri|saïd naciri|سعيد الناصري|الناصري/, ['Saïd Naciri']],
+  [/bnat lalla|banat lalla|bnate lalla|lalla mannana|lalla manana|lalla mennana|بنات لالة|لالة منانة/, ['بنات لالة منانة']],
+  [/weld mo|ould mo|weld mou|ولد مو/, ["His Mother's Son",'ولد مو']],
+  [/lalla fatima|لالة فاطمة/, ['Lalla Fatima']],
+  [/kabour|كبور/, ['Kabour and Lahbib']],
+  [/salamat abou|salamat abu|سلامات/, ['Salamat Abu Al Banat']]
+];
+const searchAliases = q => { const n=normSearch(q); const out=[];
+  for (const [re,vals] of SEARCH_ALIASES) if (re.test(n)||re.test(String(q||''))) out.push(...vals);
+  return [...new Set(out)]; };
+function creditCurate(items) {
+  const seen=new Set();
+  return (items||[]).filter(m=>{
+    const date=m&&(m.release_date||m.first_air_date||'');
+    if(!m||m.adult||!m.poster_path||!date||date>ESTABLISHED) return false;
+    const k=keyOf(m); if(seen.has(k)) return false; seen.add(k);
+    if((m.genre_ids||[]).some(g=>JUNK_GENRES.has(g))) return false;
+    return true;
+  }).sort((a,b)=>((b.popularity||0)*Math.log10((b.vote_count||0)+2))-((a.popularity||0)*Math.log10((a.vote_count||0)+2)));
+}
+async function personFilmography(queries, fallbackId) {
+  let person=null;
+  for (const q of queries) {
+    const d=await tmdb('/search/person',{query:q}).catch(()=>({results:[]}));
+    const hit=(d.results||[]).filter(x=>x.known_for_department==='Acting'||x.known_for_department==='Directing')
+      .sort((a,b)=>(b.popularity||0)-(a.popularity||0))[0] || (d.results||[])[0];
+    if (hit) { person=hit; break; }
+  }
+  const id=(person&&person.id)||fallbackId;
+  if(!id) return {person:null,films:[]};
+  const c=await tmdb(`/person/${id}/combined_credits`).catch(()=>({cast:[],crew:[]}));
+  const films=creditCurate([...(c.cast||[]),...(c.crew||[])].map(m=>({...m,media_type:m.media_type||(m.title?'movie':'tv')})));
+  return {person:person||{id},films};
+}
+/* Official local TV sources only (verified ownership): Forja is SNRT's
+   VOD for Al Aoula + 2M productions; 2MTV is 2M's official YouTube;
+   Said Naciri posts his own full films free on his official channel.
+   Links out only — no pirated uploads, no embedded copies. */
+const LOCAL_TV_LINKS = [
+  {name:'Forja — SNRT', sub:'Al Aoula + 2M series & films', url:'https://www.forja.ma/'},
+  {name:'2M Official', sub:'2MTV on YouTube', url:'https://www.youtube.com/@2mtv'},
+  {name:'SNRT Live', sub:'Al Aoula live', url:'https://snrtlive.ma/'},
+  {name:'Said Naciri Official', sub:'Free full films on YouTube', url:'https://www.youtube.com/@said_naciri'}
+];
+const localTvShelf = () => `<section class="section"><div class="section-head"><div><h2>Local TV — Official</h2></div></div>
+  <div class="mood-chips">${LOCAL_TV_LINKS.map(l=>`<a class="mood-chip" href="${l.url}" target="_blank" rel="noopener">${esc(l.name)} · ${esc(l.sub)} ↗</a>`).join('')}</div></section>`;
+
 async function regionPool(kind, type, params = {}, pages = 3) {
   const cfg = REGIONS[kind];
   const min = type === 'tv' ? cfg.tvVotes : cfg.movieVotes;
@@ -1287,9 +1342,18 @@ async function viewRegion(kind) {
   const cfg = REGIONS[kind];
   setTitle(cfg.label);
   app.innerHTML = loading;
-  const [movies, series] = await Promise.all([
+  const isMA = kind === 'moroccan';
+  const [movies, series, said, farkous, comedyM, comedyS, tv2m, tvAoula] = await Promise.all([
     regionPool(kind, 'movie', {}, 3),
-    regionPool(kind, 'tv', {}, 3)
+    regionPool(kind, 'tv', {}, 3),
+    isMA ? personFilmography(['Saïd Naciri','Said Naciri'], 1362852).catch(()=>({films:[]})) : {films:[]},
+    isMA ? personFilmography(['Abdellah Ferkous','عبد الله فركوس'], 1787470).catch(()=>({films:[]})) : {films:[]},
+    isMA ? regionPool(kind, 'movie', { with_genres: '35' }, 2) : {results:[]},
+    isMA ? regionPool(kind, 'tv', { with_genres: '35' }, 2) : {results:[]},
+    /* 2M (network 3215) + Al Aoula (network 5305): real local TV
+       catalogue on TMDB — Bnat Lalla Mannana, Lalla Fatima, Kabour… */
+    isMA ? tmdbPages('/discover/tv', { with_networks: '3215', sort_by: 'popularity.desc' }, 2).catch(()=>({results:[]})) : {results:[]},
+    isMA ? tmdbPages('/discover/tv', { with_networks: '5305', sort_by: 'popularity.desc' }, 2).catch(()=>({results:[]})) : {results:[]}
   ]);
   const moviePool = regionCurate(movies.results, kind);
   const seriesPool = regionCurate(series.results, kind);
@@ -1305,6 +1369,11 @@ async function viewRegion(kind) {
   const seriesRail = claim(seriesPool);
   const dramaRail = claim(mixed.filter(m => (m.genre_ids || []).includes(18)));
   const comedyRail = claim(mixed.filter(m => (m.genre_ids || []).includes(35)));
+  const localRail = isMA ? claim(regionCurate([...comedyM.results, ...comedyS.results], kind)) : [];
+  const tv2mRail = isMA ? creditCurate(tv2m.results.map(m=>({...m,media_type:'tv'}))).slice(0,14) : [];
+  const tvAoulaRail = isMA ? creditCurate(tvAoula.results.map(m=>({...m,media_type:'tv'}))).slice(0,14) : [];
+  const saidRail = isMA ? (said.films||[]).slice(0,14) : [];
+  const farkousRail = isMA ? (farkous.films||[]).slice(0,14) : [];
   const greatRail = claim(regionCurate(mixed, kind, true)
     .filter(m => (m.vote_count || 0) >= cfg.greatVotes && (m.vote_average || 0) > 0));
   /* Hero = known quality only, never raw-vote leaders: Survive
@@ -1326,6 +1395,12 @@ async function viewRegion(kind) {
     ${top10Shelf(top10Rail, [], `#/${kind}/trending`)}
     ${shelf(`${cfg.label} Films`, '', filmRail, `#/${kind}/films`)}
     ${shelf(`${cfg.label} Series`, '', seriesRail, `#/${kind}/series`)}
+    ${isMA ? shelf('Local Popular / Darija Comedy', '', localRail) : ''}
+    ${isMA ? shelf('2M Series', '', tv2mRail) : ''}
+    ${isMA ? shelf('Al Aoula Series', '', tvAoulaRail) : ''}
+    ${isMA ? shelf('Said Naciri Films', '', saidRail) : ''}
+    ${isMA ? shelf('Abdellah Farkous Films', '', farkousRail) : ''}
+    ${isMA ? localTvShelf() : ''}
     ${shelf('Drama', '', dramaRail)}
     ${shelf('Comedy', '', comedyRail)}
     ${watch.length ? shelf('My List', 'Saved by you', watch) : ''}
@@ -1550,7 +1625,7 @@ async function viewSearch(q = '') {
     <input id="search-input" type="search" placeholder="Search titles..." value="${esc(q)}" aria-label="Search titles" autocomplete="off">
     <button id="search-clear" aria-label="Clear search" ${q ? '' : 'hidden'}>✕</button></div>
     <div class="search-panel" id="search-suggest" aria-label="Suggestions"></div>
-    <div class="search-trending" id="search-trending"></div>
+    <div class="search-trending" id="search-trending"></div><div id="search-people"></div>
     <p class="notice" id="search-status"></p>
     <div class="grid" id="grid"></div></div>`;
   const input = document.getElementById('search-input'), grid = document.getElementById('grid'), suggest = document.getElementById('search-suggest'),
@@ -1593,7 +1668,7 @@ async function viewSearch(q = '') {
     const my = ++token;
     setHashSilently(query ? '#/search/' + encodeURIComponent(query) : '#/search', false);
     if (!query) {   // blank search shows trending, never an empty page
-      status.textContent = 'Trending this week — or start typing to search.';
+      status.textContent = 'Trending this week — or start typing to search.'; const pb=document.getElementById('search-people'); if(pb) pb.innerHTML='';
       grid.innerHTML = skelPosters(12);
       const data = await tmdb('/trending/all/week');
       if (my !== token) return;
@@ -1603,15 +1678,40 @@ async function viewSearch(q = '') {
       return;
     }
     status.textContent = `Searching for “${query}”…`;
-    const data = await tmdb('/search/multi', { query });
+    const aliases = searchAliases(query);
+    const [data, peopleData, ...aliasData] = await Promise.all([
+      tmdb('/search/multi', { query }).catch(()=>({results:[]})),
+      tmdb('/search/person', { query }).catch(()=>({results:[]})),
+      ...aliases.map(a => tmdb('/search/multi', { query: a }).catch(()=>({results:[]}))),
+      ...aliases.map(a => tmdb('/search/person', { query: a }).catch(()=>({results:[]})))
+    ]);
     if (my !== token) return;   // a newer keystroke already won
+    const half = Math.ceil(aliasData.length/2);
+    const aliasTitles = aliasData.slice(0,half).flatMap(d=>d.results||[]);
+    const aliasPeople = aliasData.slice(half).flatMap(d=>d.results||[]);
+    data.results = [...(data.results||[]), ...aliasTitles];
     const qn = query.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
     const score = m => { const t=(titleOf(m)+' '+(m.original_title||m.original_name||'')).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
       const words=qn.split(/\s+/).filter(Boolean);
       if(t===qn) return 1000; if(t.startsWith(qn)) return 800; if(t.includes(qn)) return 600;
       const hit=words.filter(w=>t.includes(w)).length; return hit? hit/words.length*400 : 0; };
-    const items = data.results.filter(m => m.poster_path && m.media_type !== 'person' && score(m)>0)
+    const seenT=new Set();
+    const items = data.results.filter(m => m.poster_path && m.media_type !== 'person' && (score(m)>0 || aliases.length))
+      .filter(m=>{const k=keyOf(m); if(seenT.has(k)) return false; seenT.add(k); return true;})
       .sort((a, b) => score(b)-score(a) || (b.popularity || 0) - (a.popularity || 0));
+    /* Person results: Said Naciri / Farkous etc. show their films. */
+    const peopleBox = document.getElementById('search-people');
+    if (peopleBox) {
+      const cand=[...(peopleData.results||[]),...aliasPeople,...(data.results||[]).filter(m=>m.media_type==='person')];
+      const seenP=new Set(); const people=cand.filter(x=>x&&(x.popularity||0)>=0.2&&!seenP.has(x.id)&&seenP.add(x.id)).slice(0,2);
+      const withFilms=await Promise.all(people.map(async person=>{
+        const c=await tmdb(`/person/${person.id}/combined_credits`).catch(()=>({cast:[],crew:[]}));
+        return {person, films:creditCurate([...(c.cast||[]),...(c.crew||[])].map(m=>({...m,media_type:m.media_type||(m.title?'movie':'tv')}))).slice(0,14)};
+      }));
+      if (my !== token) return;
+      peopleBox.innerHTML=withFilms.filter(x=>x.films.length).map(x=>shelf(`${x.person.name} Films`,'',x.films)).join('');
+      if (peopleBox.innerHTML) wireShelves(peopleBox);
+    }
     paintSuggest(items, query);
     status.textContent = ''; const cb = document.getElementById('search-clear'); if (cb) cb.hidden = !query;
     grid.innerHTML = items.length ? items.map(m => landscapeCard(m)).join('')
