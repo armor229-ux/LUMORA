@@ -629,7 +629,7 @@ function landscapeCard(m, i = 0, badge = false) {
     ${m.progressPct ? `<span class="card-progress" aria-hidden="true"><i style="width:${Math.min(96,Math.max(4,m.progressPct))}%"></i></span>` : ''}<div class="card-shade"><div class="card-title">${esc(displayTitle(m))}</div>
     <div class="card-sub"><span>${yearOf(m)}</span>${rating(m)}</div></div></a>`;
 }
-function top10Shelf(items, pool = [], seeAll = '#/trending') {
+function top10Shelf(items, pool = [], seeAll = '#/trending', title = 'Top 10 Today') {
   const top = items.filter(m => m.poster_path).slice(0, 10);
   /* Rail dedupe can starve this row to 9 (Chrome audit P0): fill to a real
      10 from the trending pool, unique by type+id. */
@@ -640,9 +640,9 @@ function top10Shelf(items, pool = [], seeAll = '#/trending') {
     if (m.poster_path && !seen.has(k)) { seen.add(k); top.push(m); }
   }
   if (!top.length) return '';
-  return `<section class="section top10"><div class="section-head"><div><h2>Top 10 Today</h2></div>
+  return `<section class="section top10"><div class="section-head"><div><h2>${esc(title)}</h2></div>
     <div class="section-actions">
-      <a class="see-all" href="${seeAll}">See All →</a>
+      <a class="see-all" href="${seeAll}">${title==='Top 10 Today'?'See All →':'عرض الكل ←'}</a>
     </div></div>
     <div class="shelf-wrap"><button class="shelf-arrow prev" aria-label="Scroll back">‹</button><button class="shelf-arrow next" aria-label="Scroll forward">›</button><div class="shelf">${top.map((m, i) => `<a class="top-card" draggable="false" href="#/title/${typeOf(m)}/${m.id}" aria-label="#${i + 1} ${esc(displayTitle(m))}" title="${esc(displayTitle(m))}"><span class="top-num" aria-hidden="true">${i + 1}</span><span class="top-art"><img draggable="false" loading="lazy" decoding="async" width="342" height="513" src="${IMG}w342${m.poster_path}" alt=""><span class="card-play">${playSvg}</span></span><span class="top-meta"><b>${esc(displayTitle(m))}</b><small>${yearOf(m)}${ratingText(m)}</small></span></a>`).join('')}</div></div></section>`;
 }
@@ -656,7 +656,7 @@ function shelf(title, sub, items, seeAll, badge = false) {
   if (!items.length) return '';
   return `<section class="section"><div class="section-head"><div><h2>${esc(title)}</h2></div>
     <div class="section-actions">
-      ${seeAll ? `<a class="see-all" href="${seeAll}">See All →</a>` : ''}
+      ${seeAll ? `<a class="see-all" href="${seeAll}">${/[\u0600-\u06FF]/.test(title)?'عرض الكل ←':'See All →'}</a>` : ''}
     </div></div>
     <div class="shelf-wrap"><button class="shelf-arrow prev" aria-label="Scroll back">‹</button><button class="shelf-arrow next" aria-label="Scroll forward">›</button><div class="shelf">${items.map((m, i) => landscapeCard(m, i, badge)).join('')}</div></div></section>`;
 }
@@ -712,8 +712,9 @@ function wireShelves(root = document) {
     wireDrag(el);
     const step = () => el.clientWidth * 0.85;
     const prev = sec.querySelector('.shelf-arrow.prev'), next = sec.querySelector('.shelf-arrow.next');
-    if (prev) prev.onclick = () => el.scrollBy({ left: -step(), behavior: 'auto' });
-    if (next) next.onclick = () => el.scrollBy({ left: step(), behavior: 'auto' });
+    const rtl = getComputedStyle(el).direction === 'rtl';
+    if (prev) prev.onclick = () => el.scrollBy({ left: rtl ? step() : -step(), behavior: 'auto' });
+    if (next) next.onclick = () => el.scrollBy({ left: rtl ? -step() : step(), behavior: 'auto' });
     /* Shelf arrows centred on the poster/card IMAGE itself (Mohamed:
        arrows sat 3/4 down the posters, near the title text, every
        section). Measured from the first card's art so landscape,
@@ -780,7 +781,7 @@ const fail = e => `<div class="empty"><h2>Something went wrong</h2><p>${esc(e.me
 
 /* ---------- Hero (shared: Home / Anime / K-Drama) ---------- */
 let heroTimer = null;
-function wireHero(heroes, eyebrow) {
+function wireHero(heroes, eyebrow, ar = false) {
   const heroEl = document.getElementById('hero');
   if (!heroEl || !heroes.length) return;
   let i = 0;
@@ -791,7 +792,8 @@ function wireHero(heroes, eyebrow) {
     /* Long titles step down so every hero keeps the same height/bottom
        alignment (Anime 3-line title made its hero 790px vs Home 766px). */
     const longTitle = titleOf(m).length > 17 || words.slice(1).join(' ').length > 13;
-    const genres = (m.genre_ids || []).slice(0, 3).map(g => GENRES[g]).filter(Boolean).join(' • ');
+    const GENRES_AR={28:'أكشن',12:'مغامرة',16:'رسوم متحركة',35:'كوميديا',80:'جريمة',99:'وثائقي',18:'دراما',10751:'عائلي',14:'خيال',36:'تاريخ',27:'رعب',9648:'غموض',10749:'رومانسية',878:'خيال علمي',53:'تشويق',37:'غربي'};
+    const genres = (m.genre_ids || []).slice(0, 3).map(g => ar?GENRES_AR[g]:GENRES[g]).filter(Boolean).join(' • ');
     heroEl.innerHTML = `
       <div class="hero-art hero-fade"><img fetchpriority="high" src="${IMG}w1280${m.backdrop_path}" srcset="${IMG}w780${m.backdrop_path} 780w, ${IMG}w1280${m.backdrop_path} 1280w" sizes="100vw" alt=""></div>
       <div class="hero-shade"></div>
@@ -801,8 +803,8 @@ function wireHero(heroes, eyebrow) {
         <p class="hero-tag" data-synopsis="${esc(cleanSynopsis(m.overview))}">${esc(cleanSynopsis(m.overview))}</p>
         <div class="meta">${metaLine(m, [yearOf(m), genres])}</div>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="#/watch/${typeOf(m)}/${m.id}">${playSvg} Watch Now</a>
-          <a class="btn btn-glass" href="#/title/${typeOf(m)}/${m.id}">More Info</a>
+          <a class="btn btn-primary" href="#/watch/${typeOf(m)}/${m.id}">${playSvg} ${ar?'شاهد الآن':'Watch Now'}</a>
+          <a class="btn btn-glass" href="#/title/${typeOf(m)}/${m.id}">${ar?'معلومات أكثر':'More Info'}</a>
           ${hasAccount() ? `<button class="btn btn-glass btn-round" id="hero-plus" aria-label="Add to My List">${inWatchlist(m.id) ? '✓' : '+'}</button>` : ''}
         </div>
       </div>
@@ -1282,7 +1284,44 @@ function creditCurate(items) {
     return true;
   }).sort((a,b)=>((b.popularity||0)*Math.log10((b.vote_count||0)+2))-((a.popularity||0)*Math.log10((a.vote_count||0)+2)));
 }
-async function personFilmography(queries, fallbackId) {
+/* Local Stars: Moroccan popular/comedy actors like Said Naciri and
+   Farkous (Mohamed: not only those two — similar local actors too).
+   Every id verified on TMDB with poster-dated credits 2027-01-02;
+   Hanane El Fadili has no TMDB person, so she is not listed. */
+const LOCAL_STARS = [
+  {name:'Said Naciri', tmdb:'Saïd Naciri', id:1362852, ar:'سعيد الناصري', row:true},
+  {name:'Abdellah Farkous', tmdb:'Abdellah Ferkous', id:1787470, ar:'عبد الله فركوس', row:true},
+  {name:'Hassan El Fad', id:1587496, ar:'حسن الفد', row:true},
+  {name:'Aziz Dadas', id:1389578, ar:'عزيز داداس', row:true},
+  {name:'Rachid El Ouali', id:1050865, ar:'رشيد الوالي', row:true},
+  {name:'Aziz Hattab', id:1469760, ar:'عزيز حطاب', row:true},
+  {name:'Dounia Boutazout', id:3251585, ar:'دنيا بوطازوت', row:true},
+  {name:'Mohamed El Jem', id:2088853, ar:'محمد الجم', row:true},
+  {name:'Rafik Boubker', id:592849, ar:'رفيق بوبكر'},
+  {name:'Omar Lotfi', id:568719, ar:'عمر لطفي'},
+  {name:'Driss Roukhe', id:122306, ar:'إدريس الروخ'},
+  {name:'Said Bey', id:583919, ar:'سعيد باي'},
+  {name:'Fatima Zahra Bennacer', id:1922210, ar:'فاطمة الزهراء بناصر'},
+  {name:'Saadia Ladib', id:1554472, ar:'سعدية لديب'},
+  {name:'Mouna Fettou', id:28786, ar:'منى فتو'},
+  {name:'Abdellah Didane', id:28785, ar:'عبد الله ديدان'},
+  {name:'Nadia Niazi', id:1204268, ar:'نادية النيازي'},
+  {name:'Mohamed Khouyi', id:1876104, ar:'محمد الخيي'},
+  {name:'Tarik Boukhari', id:3249518, ar:'طارق البخاري'},
+  {name:'Ibtissam Laaroussi', id:1918646, ar:'ابتسام العروسي'},
+  {name:'Bouchra Ahrich', id:3996651, ar:'بشرى أهريش'},
+  {name:'Yassine Ahjam', id:3633017, ar:'ياسين أحجام'},
+  {name:'Amine Ennaji', id:1178745, ar:'أمين الناجي'},
+  {name:'Abdelkader Moutaa', id:1310370, ar:'عبد القادر مطاع'}
+];
+for (const st of LOCAL_STARS) SEARCH_ALIASES.push([new RegExp(normSearch(st.name).replace(/ /g,'\\s+')+'|'+st.ar), [st.tmdb||st.name]]);
+const localStarsShelf = () => `<section class="section"><div class="section-head"><div><h2>نجوم محليون</h2></div></div>
+  <div class="mood-chips">${LOCAL_STARS.map(st=>`<a class="mood-chip" href="#/search/${encodeURIComponent(st.name)}">${esc(st.ar||st.name)}</a>`).join('')}</div></section>`;
+async function personById(id, language) {
+  const c=await tmdb(`/person/${id}/combined_credits`, language?{language}:{}).catch(()=>({cast:[],crew:[]}));
+  return creditCurate([...(c.cast||[]),...(c.crew||[])].map(m=>({...m,media_type:m.media_type||(m.title?'movie':'tv')})));
+}
+async function personFilmography(queries, fallbackId, language) {
   let person=null;
   for (const q of queries) {
     const d=await tmdb('/search/person',{query:q}).catch(()=>({results:[]}));
@@ -1292,7 +1331,7 @@ async function personFilmography(queries, fallbackId) {
   }
   const id=(person&&person.id)||fallbackId;
   if(!id) return {person:null,films:[]};
-  const c=await tmdb(`/person/${id}/combined_credits`).catch(()=>({cast:[],crew:[]}));
+  const c=await tmdb(`/person/${id}/combined_credits`, language?{language}:{}).catch(()=>({cast:[],crew:[]}));
   const films=creditCurate([...(c.cast||[]),...(c.crew||[])].map(m=>({...m,media_type:m.media_type||(m.title?'movie':'tv')})));
   return {person:person||{id},films};
 }
@@ -1301,12 +1340,12 @@ async function personFilmography(queries, fallbackId) {
    Said Naciri posts his own full films free on his official channel.
    Links out only — no pirated uploads, no embedded copies. */
 const LOCAL_TV_LINKS = [
-  {name:'Forja — SNRT', sub:'Al Aoula + 2M series & films', url:'https://www.forja.ma/'},
-  {name:'2M Official', sub:'2MTV on YouTube', url:'https://www.youtube.com/@2mtv'},
-  {name:'SNRT Live', sub:'Al Aoula live', url:'https://snrtlive.ma/'},
-  {name:'Said Naciri Official', sub:'Free full films on YouTube', url:'https://www.youtube.com/@said_naciri'}
+  {name:'فرجة — SNRT', sub:'مسلسلات وأفلام الأولى و2M', url:'https://www.forja.ma/'},
+  {name:'2M الرسمية', sub:'2MTV على يوتيوب', url:'https://www.youtube.com/@2mtv'},
+  {name:'SNRT مباشر', sub:'الأولى مباشرة', url:'https://snrtlive.ma/'},
+  {name:'سعيد الناصري الرسمية', sub:'أفلام كاملة مجاناً على يوتيوب', url:'https://www.youtube.com/@said_naciri'}
 ];
-const localTvShelf = () => `<section class="section"><div class="section-head"><div><h2>Local TV — Official</h2></div></div>
+const localTvShelf = () => `<section class="section"><div class="section-head"><div><h2>تلفزة محلية — رسمية</h2></div></div>
   <div class="mood-chips">${LOCAL_TV_LINKS.map(l=>`<a class="mood-chip" href="${l.url}" target="_blank" rel="noopener">${esc(l.name)} · ${esc(l.sub)} ↗</a>`).join('')}</div></section>`;
 
 async function regionPool(kind, type, params = {}, pages = 3) {
@@ -1314,6 +1353,7 @@ async function regionPool(kind, type, params = {}, pages = 3) {
   const min = type === 'tv' ? cfg.tvVotes : cfg.movieVotes;
   const sets = await Promise.all(cfg.langs.map(lang =>
     tmdbPages(`/discover/${type}`, {
+      ...(kind==='moroccan'?{language:'ar'}:{}),
       sort_by: 'popularity.desc', with_origin_country: cfg.country,
       with_original_language: lang,
       ...(min ? { 'vote_count.gte': min } : {}),
@@ -1327,6 +1367,7 @@ async function regionPageFetch(kind, type, page, params = {}) {
   const min = type === 'tv' ? cfg.tvVotes : cfg.movieVotes;
   const sets = await Promise.all(cfg.langs.map(lang =>
     tmdb(`/discover/${type}`, {
+      ...(kind==='moroccan'?{language:'ar'}:{}),
       page, sort_by: 'popularity.desc', with_origin_country: cfg.country,
       with_original_language: lang,
       ...(min ? { 'vote_count.gte': min } : {}),
@@ -1343,17 +1384,19 @@ async function viewRegion(kind) {
   setTitle(cfg.label);
   app.innerHTML = loading;
   const isMA = kind === 'moroccan';
-  const [movies, series, said, farkous, comedyM, comedyS, tv2m, tvAoula] = await Promise.all([
+  const [movies, series, said, farkous, comedyM, comedyS, tv2m, tvAoula, starRows] = await Promise.all([
     regionPool(kind, 'movie', {}, 3),
     regionPool(kind, 'tv', {}, 3),
-    isMA ? personFilmography(['Saïd Naciri','Said Naciri'], 1362852).catch(()=>({films:[]})) : {films:[]},
-    isMA ? personFilmography(['Abdellah Ferkous','عبد الله فركوس'], 1787470).catch(()=>({films:[]})) : {films:[]},
+    isMA ? personFilmography(['Saïd Naciri','Said Naciri'], 1362852, 'ar').catch(()=>({films:[]})) : {films:[]},
+    isMA ? personFilmography(['Abdellah Ferkous','عبد الله فركوس'], 1787470, 'ar').catch(()=>({films:[]})) : {films:[]},
     isMA ? regionPool(kind, 'movie', { with_genres: '35' }, 2) : {results:[]},
     isMA ? regionPool(kind, 'tv', { with_genres: '35' }, 2) : {results:[]},
     /* 2M (network 3215) + Al Aoula (network 5305): real local TV
        catalogue on TMDB — Bnat Lalla Mannana, Lalla Fatima, Kabour… */
-    isMA ? tmdbPages('/discover/tv', { with_networks: '3215', sort_by: 'popularity.desc' }, 2).catch(()=>({results:[]})) : {results:[]},
-    isMA ? tmdbPages('/discover/tv', { with_networks: '5305', sort_by: 'popularity.desc' }, 2).catch(()=>({results:[]})) : {results:[]}
+    isMA ? tmdbPages('/discover/tv', { with_networks: '3215', language:'ar', sort_by: 'popularity.desc' }, 2).catch(()=>({results:[]})) : {results:[]},
+    isMA ? tmdbPages('/discover/tv', { with_networks: '5305', language:'ar', sort_by: 'popularity.desc' }, 2).catch(()=>({results:[]})) : {results:[]},
+    isMA ? Promise.all(LOCAL_STARS.filter(st=>st.row&&st.id!==1362852&&st.id!==1787470)
+      .map(async st=>({name:st.ar||st.name, films:(await personById(st.id,'ar').catch(()=>[])).slice(0,14)}))) : []
   ]);
   const moviePool = regionCurate(movies.results, kind);
   const seriesPool = regionCurate(series.results, kind);
@@ -1389,43 +1432,56 @@ async function viewRegion(kind) {
     : mixed.filter(m => m.backdrop_path && m.overview
         && (m.vote_average || 0) >= 6.5)
         .sort((x, y) => heroScore(y) - heroScore(x))).slice(0, 4);
-  app.innerHTML = `
+  /* Moroccan page is Arabic (Mohamed): headings/labels Arabic RTL,
+     TMDB language=ar titles/overviews; navbar keeps site language. */
+  const L = isMA ? {cont:'أكمل المشاهدة', top10:'أفضل 10 اليوم', films:'أفلام مغربية', series:'مسلسلات مغربية',
+    local:'شعبي / كوميديا دارجة', tv2m:'مسلسلات 2M', tvAoula:'مسلسلات الأولى',
+    said:'أفلام سعيد الناصري', farkous:'أفلام عبد الله فركوس', star:n=>`أفلام ومسلسلات ${n}`,
+    drama:'دراما', comedy:'كوميديا', mylist:'قائمتي', greats:'أفضل الأعمال على الإطلاق',
+    browse:'تصفح', bFilms:'أفلام', bSeries:'مسلسلات', bTrend:'الأكثر رواجاً', bGreats:'الأفضل', hero:'مغربي'}
+    : {cont:'Continue Watching', top10:'Top 10 Today', films:`${cfg.label} Films`, series:`${cfg.label} Series`,
+    drama:'Drama', comedy:'Comedy', mylist:'My List', greats:'All-Time Greats',
+    browse:'Browse', bFilms:'Films', bSeries:'Series', bTrend:'Trending', bGreats:'All-Time Greats', hero:cfg.label};
+  app.innerHTML = `${isMA?'<div dir="rtl" lang="ar" class="region-ar">':''}
     <section class="hero" id="hero"></section>
-    ${contShown.length ? shelf('Continue Watching', 'Pick up where you left off', contShown) : ''}
-    ${top10Shelf(top10Rail, [], `#/${kind}/trending`)}
-    ${shelf(`${cfg.label} Films`, '', filmRail, `#/${kind}/films`)}
-    ${shelf(`${cfg.label} Series`, '', seriesRail, `#/${kind}/series`)}
-    ${isMA ? shelf('Local Popular / Darija Comedy', '', localRail) : ''}
-    ${isMA ? shelf('2M Series', '', tv2mRail) : ''}
-    ${isMA ? shelf('Al Aoula Series', '', tvAoulaRail) : ''}
-    ${isMA ? shelf('Said Naciri Films', '', saidRail) : ''}
-    ${isMA ? shelf('Abdellah Farkous Films', '', farkousRail) : ''}
+    ${contShown.length ? shelf(L.cont, '', contShown) : ''}
+    ${top10Shelf(top10Rail, [], `#/${kind}/trending`, L.top10)}
+    ${shelf(L.films, '', filmRail, `#/${kind}/films`)}
+    ${shelf(L.series, '', seriesRail, `#/${kind}/series`)}
+    ${isMA ? shelf(L.local, '', localRail) : ''}
+    ${isMA ? shelf(L.tv2m, '', tv2mRail) : ''}
+    ${isMA ? shelf(L.tvAoula, '', tvAoulaRail) : ''}
+    ${isMA ? shelf(L.said, '', saidRail) : ''}
+    ${isMA ? shelf(L.farkous, '', farkousRail) : ''}
+    ${isMA ? (starRows||[]).filter(r=>r.films.length).map(r=>shelf(L.star(r.name), '', r.films)).join('') : ''}
+    ${isMA ? localStarsShelf() : ''}
     ${isMA ? localTvShelf() : ''}
-    ${shelf('Drama', '', dramaRail)}
-    ${shelf('Comedy', '', comedyRail)}
-    ${watch.length ? shelf('My List', 'Saved by you', watch) : ''}
-    ${shelf('All-Time Greats', '', greatRail, `#/${kind}/greats`)}
-    <section class="section mood"><div class="section-head"><div><h2>Browse</h2></div></div>
+    ${shelf(L.drama, '', dramaRail)}
+    ${shelf(L.comedy, '', comedyRail)}
+    ${watch.length ? shelf(L.mylist, '', watch) : ''}
+    ${shelf(L.greats, '', greatRail, `#/${kind}/greats`)}
+    <section class="section mood"><div class="section-head"><div><h2>${L.browse}</h2></div></div>
       <div class="mood-chips">
-        <a class="mood-chip" href="#/${kind}/films">Films</a>
-        <a class="mood-chip" href="#/${kind}/series">Series</a>
-        <a class="mood-chip" href="#/${kind}/trending">Trending</a>
-        <a class="mood-chip" href="#/${kind}/greats">All-Time Greats</a>
-      </div></section>`;
+        <a class="mood-chip" href="#/${kind}/films">${L.bFilms}</a>
+        <a class="mood-chip" href="#/${kind}/series">${L.bSeries}</a>
+        <a class="mood-chip" href="#/${kind}/trending">${L.bTrend}</a>
+        <a class="mood-chip" href="#/${kind}/greats">${L.bGreats}</a>
+      </div></section>${isMA?'</div>':''}`;
   wireShelves();
-  wireHero(heroes, cfg.label);
+  wireHero(heroes, L.hero, isMA);
 }
 const viewRegionGrid = (kind, grid = 'trending') => {
   const cfg = REGIONS[kind];
+  const ar = kind==='moroccan';
   const conf = {
-    films: [`${cfg.label} Films`, p => regionPageFetch(kind, 'movie', p)],
-    series: [`${cfg.label} Series`, p => regionPageFetch(kind, 'tv', p)],
-    trending: [`Trending ${cfg.label}`, async p => {
+    films: [ar?'أفلام مغربية':`${cfg.label} Films`, p => regionPageFetch(kind, 'movie', p)],
+    series: [ar?'مسلسلات مغربية':`${cfg.label} Series`, p => regionPageFetch(kind, 'tv', p)],
+    trending: [ar?'الأكثر رواجاً — مغربي':`Trending ${cfg.label}`, async p => {
       const [m, s] = await Promise.all([regionPageFetch(kind, 'movie', p), regionPageFetch(kind, 'tv', p)]);
       return { results: regionCurate([...m.results, ...s.results], kind),
                total_pages: Math.max(m.total_pages, s.total_pages) };
     }],
-    greats: [`All-Time Great ${cfg.label}`, async p => {
+    greats: [ar?'أفضل الأعمال المغربية':`All-Time Great ${cfg.label}`, async p => {
       const [m, s] = await Promise.all([
         regionPageFetch(kind, 'movie', p, { sort_by: 'vote_average.desc', 'vote_count.gte': cfg.greatVotes }),
         regionPageFetch(kind, 'tv', p, { sort_by: 'vote_average.desc', 'vote_count.gte': cfg.greatVotes })]);
@@ -1700,21 +1756,26 @@ async function viewSearch(q = '') {
       .filter(m=>{const k=keyOf(m); if(seenT.has(k)) return false; seenT.add(k); return true;})
       .sort((a, b) => score(b)-score(a) || (b.popularity || 0) - (a.popularity || 0));
     /* Person results: Said Naciri / Farkous etc. show their films. */
+    let peopleFilms = 0;
     const peopleBox = document.getElementById('search-people');
     if (peopleBox) {
       const cand=[...(peopleData.results||[]),...aliasPeople,...(data.results||[]).filter(m=>m.media_type==='person')];
-      const seenP=new Set(); const people=cand.filter(x=>x&&(x.popularity||0)>=0.2&&!seenP.has(x.id)&&seenP.add(x.id)).slice(0,2);
+      const seenP=new Set(); const people=cand.filter(x=>{const k=normSearch(x&&x.name);return x&&(x.popularity||0)>=0.05&&!seenP.has(x.id)&&!seenP.has(k)&&seenP.add(x.id)&&seenP.add(k)}).slice(0,2);
       const withFilms=await Promise.all(people.map(async person=>{
         const c=await tmdb(`/person/${person.id}/combined_credits`).catch(()=>({cast:[],crew:[]}));
         return {person, films:creditCurate([...(c.cast||[]),...(c.crew||[])].map(m=>({...m,media_type:m.media_type||(m.title?'movie':'tv')}))).slice(0,14)};
       }));
       if (my !== token) return;
       peopleBox.innerHTML=withFilms.filter(x=>x.films.length).map(x=>shelf(`${x.person.name} Films`,'',x.films)).join('');
+      peopleFilms=withFilms.reduce((n,x)=>n+x.films.length,0);
       if (peopleBox.innerHTML) wireShelves(peopleBox);
     }
     paintSuggest(items, query);
     status.textContent = ''; const cb = document.getElementById('search-clear'); if (cb) cb.hidden = !query;
+    /* A person shelf IS a result: never print "No results" under it
+       (Farkous / Said Naciri in Mohamed's Chrome test). */
     grid.innerHTML = items.length ? items.map(m => landscapeCard(m)).join('')
+      : peopleFilms ? ''
       : `<p class="notice">No results for “${esc(query)}”. Check the spelling or try a shorter title.</p>`;
   };
   input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => run().catch(() => {}), 300); });

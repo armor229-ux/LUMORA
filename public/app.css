@@ -4120,3 +4120,13 @@ html[data-motion="reduced"] .settings-sub-inner{transition:none}
 .server-panel .server-text small{white-space:normal;flex-wrap:wrap;line-height:1.35;overflow-wrap:anywhere}
 @media(max-width:900px){.server-panel .server-btn{min-height:91px;padding:12px 11px;gap:8px}.server-panel .server-text small{font-size:11.5px}}
 @media(max-width:560px){.server-panel .server-btn{min-height:106px;padding:12px}.server-panel .server-text small{font-size:11.5px}}
+
+/* Moroccan page Arabic RTL (2027-01-02): navbar stays site language */
+.region-ar{direction:rtl}
+.region-ar .section-head h2{padding-left:0;padding-right:16px;letter-spacing:0}
+.region-ar .section-head h2::before{left:auto;right:0}
+.region-ar .hero-body{text-align:right}
+.region-ar .hero-actions{flex-direction:row}
+.region-ar .card .t,.region-ar .top-meta b{text-align:right}
+.region-ar .shelf-arrow.prev{left:auto;right:10px}
+.region-ar .shelf-arrow.next{right:auto;left:10px}
