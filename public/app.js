@@ -288,8 +288,9 @@ const released = m => { const d = m.release_date || m.first_air_date || ''; retu
    as "Popular" with a rating looks fake (Mohamed screenshot 2026-12-31). */
 const ESTABLISHED = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
 const established = m => { const d = m.release_date || m.first_air_date || ''; return !d || d <= ESTABLISHED; };
+const ADULT_TITLE = /\b(x\.x\.x|xxx|uncensored|erotic|softcore)\b/i;
 const curate = (items, minVotes = 50, homeRail = false, allowAnimFamily = false, byRating = false) => (items || [])
-  .filter(m => m && released(m) && (!homeRail || established(m)) && (m.backdrop_path || m.poster_path) && (m.vote_average || 0) > 0
+  .filter(m => m && !m.adult && !ADULT_TITLE.test(titleOf(m)) && (m.release_date || m.first_air_date) && released(m) && (!homeRail || established(m)) && (m.backdrop_path || m.poster_path) && (m.vote_average || 0) > 0
     && (m.vote_count == null || m.vote_count >= minVotes)
     && !(m.genre_ids || []).some(g => JUNK_GENRES.has(g))
     && (allowAnimFamily || !((m.genre_ids || []).includes(16) && (m.genre_ids || []).includes(10751)))) // Animation+Family = kids leakage on general rails
@@ -344,7 +345,7 @@ const hoverSelect = ({ id = '', attrs = '', cls = '', btnCls = '', label = '', o
 };
 const hselHoverable = () => matchMedia('(hover:hover) and (pointer:fine)').matches;
 function hselPlace(el) {
-  const btn = el.querySelector('.hsel-btn'), panel = el.querySelector('.hsel-panel');
+  const btn = el.querySelector('.hsel-btn'), panel = el._hselPanel || el.querySelector('.hsel-panel');
   const r = btn.getBoundingClientRect();
   const margin = 12, gap = 10;
   /* Cap first, then place: panel can never exceed the space on the
@@ -384,7 +385,12 @@ function hselPlace(el) {
 function hselOpen(el, by) {
   document.querySelectorAll('[data-hsel].open').forEach(o => { if (o !== el) hselClose(o, true); });
   clearTimeout(el._hselTimer);
-  const panel = el.querySelector('.hsel-panel');
+  const panel = el._hselPanel || el.querySelector('.hsel-panel');
+  el._hselPanel = panel;
+  /* Portal: settings card backdrop-filter/transform makes it the
+     containing block for fixed panels, offsetting/clipping the
+     language picker outside the modal. Body-level = true fixed. */
+  if (panel.parentElement !== document.body) document.body.appendChild(panel);
   if (!el.classList.contains('open')) {
     el.classList.add('open'); el.dataset.openBy = by; el._hselOpenedAt = Date.now();
     panel.hidden = false; hselPlace(el);
@@ -408,7 +414,8 @@ function hselOpen(el, by) {
 }
 function hselClose(el, instant = false) {
   clearTimeout(el._hselTimer); cancelAnimationFrame(el._hselRaf);
-  const panel = el.querySelector('.hsel-panel');
+  const panel = el._hselPanel || el.querySelector('.hsel-panel');
+  if (!panel) return;
   el.classList.remove('open'); delete el.dataset.openBy;
   el.querySelector('.hsel-btn').setAttribute('aria-expanded', 'false');
   panel.classList.remove('show');
@@ -419,7 +426,7 @@ function hselPick(el, opt) {
   const value = opt.dataset.hselOpt;
   el.dataset.value = value;
   el.querySelector('.hsel-label').textContent = opt.querySelector('span').textContent;
-  el.querySelectorAll('.hsel-opt').forEach(o => {
+  (el._hselPanel || el).querySelectorAll('.hsel-opt').forEach(o => {
     const on = o === opt;
     o.classList.toggle('active', on); o.setAttribute('aria-selected', String(on));
     const chk = o.querySelector('.hsel-check');
@@ -440,14 +447,14 @@ document.addEventListener('pointerover', e => {
 document.addEventListener('pointerout', e => {
   if (!hselHoverable()) return;
   const el = e.target.closest && e.target.closest('[data-hsel]');
-  if (el && !(e.relatedTarget && el.contains(e.relatedTarget))) {
+  if (el && !(e.relatedTarget && (el.contains(e.relatedTarget) || (el._hselPanel && el._hselPanel.contains(e.relatedTarget))))) {
     clearTimeout(el._hselTimer);
     el._hselTimer = setTimeout(() => { if (!el.matches(':hover') && !(document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('hsel-opt') && el.contains(document.activeElement))) hselClose(el); }, 180);
   }
 });
 document.addEventListener('click', e => {
   const opt = e.target.closest && e.target.closest('[data-hsel-opt]');
-  if (opt) { hselPick(opt.closest('[data-hsel]'), opt); return; }
+  if (opt) { const host = document.querySelector('[data-hsel].open'); if (host) hselPick(host, opt); return; }
   const btn = e.target.closest && e.target.closest('.hsel-btn');
   if (btn) {
     const el = btn.closest('[data-hsel]');
@@ -463,7 +470,7 @@ document.addEventListener('focusin', e => {
 });
 document.addEventListener('focusout', e => {
   const el = e.target.closest && e.target.closest('[data-hsel]');
-  if (el && !(e.relatedTarget && el.contains(e.relatedTarget))) {
+  if (el && !(e.relatedTarget && (el.contains(e.relatedTarget) || (el._hselPanel && el._hselPanel.contains(e.relatedTarget))))) {
     delete el.dataset.hselSuppress;
     if (!el.matches(':hover')) hselClose(el);
   }
@@ -477,7 +484,7 @@ document.addEventListener('keydown', e => {
   } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
     if (!el.classList.contains('open')) { hselOpen(el, 'focus'); }
-    const opts = [...el.querySelectorAll('.hsel-opt')];
+    const opts = [...(el._hselPanel || el).querySelectorAll('.hsel-opt')];
     const i = opts.indexOf(document.activeElement);
     const next = e.key === 'ArrowDown'
       ? opts[Math.min(opts.length - 1, i + 1)] || opts[0]
@@ -795,7 +802,7 @@ function wireHero(heroes, eyebrow, ar = false) {
     const GENRES_AR={28:'أكشن',12:'مغامرة',16:'رسوم متحركة',35:'كوميديا',80:'جريمة',99:'وثائقي',18:'دراما',10751:'عائلي',14:'خيال',36:'تاريخ',27:'رعب',9648:'غموض',10749:'رومانسية',878:'خيال علمي',53:'تشويق',37:'غربي'};
     const genres = (m.genre_ids || []).slice(0, 3).map(g => ar?GENRES_AR[g]:GENRES[g]).filter(Boolean).join(' • ');
     heroEl.innerHTML = `
-      <div class="hero-art hero-fade"><img fetchpriority="high" src="${IMG}w1280${m.backdrop_path}" srcset="${IMG}w780${m.backdrop_path} 780w, ${IMG}w1280${m.backdrop_path} 1280w" sizes="100vw" alt=""></div>
+      <div class="hero-art hero-fade"><img fetchpriority="high" src="${IMG}original${m.backdrop_path}" srcset="${IMG}w780${m.backdrop_path} 780w, ${IMG}w1280${m.backdrop_path} 1280w, ${IMG}original${m.backdrop_path} 1920w" sizes="100vw" alt=""></div>
       <div class="hero-shade"></div>
       <div class="hero-body">
         <span class="pill eyebrow">✦ ${esc(eyebrow)}</span>
@@ -1097,7 +1104,7 @@ async function viewAnime() {
   app.innerHTML = loading;
   const base = { with_genres: 16, with_original_language: 'ja' };
   const [trending, cartoon, family, newEps, shonen, movies, greats] = await Promise.all([
-    tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 200, 'first_air_date.gte': '2008-01-01' }, 3),
+    tmdbPages('/discover/tv', { ...base, sort_by: 'popularity.desc', 'vote_count.gte': 200, 'first_air_date.gte': '2008-01-01', 'first_air_date.lte': today }, 3),
     tmdbPages('/discover/tv', { sort_by: 'popularity.desc', with_genres: 16, without_genres: '10762', with_original_language: 'en', 'vote_count.gte': 100 }),
     tmdbPages('/discover/movie', { sort_by: 'popularity.desc', with_genres: '16,10751', 'vote_count.gte': 200 }),
     tmdb('/discover/tv', { ...base, sort_by: 'popularity.desc', 'air_date.gte': weekAgo, 'air_date.lte': today, 'vote_count.gte': 20 }),
@@ -1120,7 +1127,7 @@ async function viewAnime() {
   const animeTabRail = claim(trendPool);
   const cartoonRail = claim(curate(cartoon.results, 100, false, true));
   const familyRail = claim(curate(family.results, 200, false, true));
-  const newRail = claim(curate(newEps.results, 20, false, true));
+  const newRail = claim(curate(newEps.results, 20, false, true).filter(m => (m.first_air_date || '') >= '2015-01-01'));
   const shonenRail = claim(curate(shonen.results, 100, false, true)
     .filter(m => (m.genre_ids || []).includes(16) && (m.genre_ids || []).includes(10759)));
   const movieRail = claim(curate(movies.results, 100, false, true));
@@ -1238,8 +1245,17 @@ const REGIONS = {
 };
 function regionCurate(items, kind, byRating = false) {
   const cfg = REGIONS[kind];
-  const seen = new Set();
+  const seen = new Set(), seenTitle = new Set();
   return (items || []).filter(m => {
+    if (m && ADULT_TITLE.test(titleOf(m))) return false;
+    /* Near-duplicate sequels (Dhurandhar / Dhurandhar: The Revenge)
+       must not both occupy a rail. */
+    const base = normSearch(titleOf(m)).replace(/\b(the revenge|the return|returns|part \d+|chapter \d+)\b/g, '').replace(/\s+/g, ' ').trim();
+    if (base && seenTitle.has(base)) return false;
+    if (base) seenTitle.add(base);
+    /* French-language co-productions filmed in Morocco leaked into
+       Moroccan rails (Survivre/C.R.A.Z.Y.); require real audience. */
+    if (kind === 'moroccan' && m.original_language === 'fr' && (m.vote_count || 0) < 8) return false;
     /* Dated + established only: a missing/future date must never lead
        a Moroccan/Hindi rail or hero (Survive 2026 in Mohamed's test). */
     const date = m && (m.release_date || m.first_air_date || '');
@@ -1278,7 +1294,7 @@ function creditCurate(items) {
   const seen=new Set();
   return (items||[]).filter(m=>{
     const date=m&&(m.release_date||m.first_air_date||'');
-    if(!m||m.adult||!m.poster_path||!date||date>ESTABLISHED) return false;
+    if(!m||m.adult||ADULT_TITLE.test(titleOf(m))||!m.poster_path||!date||date>ESTABLISHED) return false;
     const k=keyOf(m); if(seen.has(k)) return false; seen.add(k);
     if((m.genre_ids||[]).some(g=>JUNK_GENRES.has(g))) return false;
     return true;
@@ -1410,8 +1426,8 @@ async function viewRegion(kind) {
   const top10Rail = claim(mixed.filter(m => m.poster_path), 10);
   const filmRail = claim(moviePool);
   const seriesRail = claim(seriesPool);
-  const dramaRail = claim(mixed.filter(m => (m.genre_ids || []).includes(18)));
-  const comedyRail = claim(mixed.filter(m => (m.genre_ids || []).includes(35)));
+  const dramaRail = claim(mixed.filter(m => (m.genre_ids || []).includes(18) && !(m.genre_ids || []).includes(35)));
+  const comedyRail = claim(mixed.filter(m => (m.genre_ids || []).includes(35) && !(m.genre_ids || []).some(g => [53, 80, 27].includes(g))));
   const localRail = isMA ? claim(regionCurate([...comedyM.results, ...comedyS.results], kind)) : [];
   const tv2mRail = isMA ? creditCurate(tv2m.results.map(m=>({...m,media_type:'tv'}))).slice(0,14) : [];
   const tvAoulaRail = isMA ? creditCurate(tvAoula.results.map(m=>({...m,media_type:'tv'}))).slice(0,14) : [];
@@ -1843,7 +1859,7 @@ async function viewDetail(type, id, seasonParam) {
       list.innerHTML = '<p class="notice" style="padding:0 var(--pad)">Loading episodes…</p>';
       try {
         const season = await tmdb(`/tv/${id}/season/${sn}`);
-        const eps = season.episodes || [];
+        const eps = (season.episodes || []).filter(ep => !ep.air_date || ep.air_date <= TODAY);
         document.getElementById('ep-count').textContent = `${eps.length} episode${eps.length === 1 ? '' : 's'}`;
         list.innerHTML = eps.length ? eps.map(ep => `
           <a class="ep-row" draggable="false" href="#/watch/tv/${id}/${sn}/${ep.episode_number}">
@@ -2011,7 +2027,7 @@ async function viewWatch(type, id, season0, episode0) {
               </div>
             <button class="wp-resync" id="wp-resync" type="button"><span aria-hidden="true">↻</span> Resync</button>
           </div>
-          <div class="wp-chat" id="wp-chat" aria-live="polite"></div>
+          <div class="wp-chat" id="wp-chat" aria-live="polite"><p class="wp-chat-empty">No messages yet — say hello to the room.</p></div>
           <form class="wp-send-row" id="wp-send-form"><input class="wp-input" id="wp-chat-input" placeholder="Message the room…" maxlength="500" autocomplete="off">
             <button class="wp-send" aria-label="Send message">↑</button></form>
           <button class="wp-leave" id="wp-leave">Leave room</button>
@@ -2026,7 +2042,7 @@ async function viewWatch(type, id, season0, episode0) {
       <button class="season-hover-btn" id="season-btn" type="button" aria-haspopup="true" aria-expanded="false">
         <span id="season-btn-label">Season ${season}</span></button>
       <section class="season-panel" id="season-panel" aria-label="Seasons and episodes" hidden>
-        <div class="season-pills" id="season-pills">${seasons.map(s => `<button type="button" class="season-pill${s.season_number === season ? ' active' : ''}" data-season-pill="${s.season_number}" aria-pressed="${s.season_number === season}">Season ${s.season_number}</button>`).join('')}</div>
+        <div class="season-pills" id="season-pills"${seasons.length < 2 ? ' hidden' : ''}>${seasons.map(s => `<button type="button" class="season-pill${s.season_number === season ? ' active' : ''}" data-season-pill="${s.season_number}" aria-pressed="${s.season_number === season}">Season ${s.season_number}</button>`).join('')}</div>
         <div class="season-eps" id="season-eps"><p class="season-note">Loading episodes…</p></div>
       </section></div>` : ''}
     <p class="notice" id="buffer-note" hidden style="margin-top:14px">Player is taking a while — if it does not start, switch server above.</p>
@@ -2298,15 +2314,27 @@ async function viewWatch(type, id, season0, episode0) {
   });
   document.querySelectorAll('[data-server]').forEach(b => b.onclick = () => {
     const next = b.dataset.server;
+    const inParty = document.getElementById('wp-room')?.hidden === false;
+    /* Party owns the server: a guest (or host picking a non-party
+       server) must never paint/toast a server that party sync then
+       silently reverts — that was the Manual·Nebula vs Watch-on-Halo
+       desync. Host party-server switches go through party sync. */
+    if (inParty && window.__lumoraParty && !window.__lumoraParty.canPick(next)) {
+      paintServerBtns();
+      const hint=document.getElementById('server-hint');
+      if(hint) hint.textContent=`Party · ${serverName(server)}`;
+      serverToast(`Party stays on ${serverName(server)}`);
+      return;
+    }
     /* Manual choice wins: stop the auto chain immediately. */
     autoOn=false;autoPlaying=false;clearTimeout(autoTimer);
-    serverToast(`Manual · ${serverName(next)}`);
-    const inParty = document.getElementById('wp-room')?.hidden === false;
-    if (next === server && started && !inParty) return;
+    serverToast(inParty ? `Party · ${serverName(next)}` : `Manual · ${serverName(next)}`);
+    if (next === server && started && !inParty) { paintServerBtns(); return; }
     const pos = (!inParty && started && switchPos > 10 && Date.now() - switchAt < 20000) ? switchPos : null;
     const wasPaused = switchPaused === true;
-    server = next; store.set('lumora_watch_server', { id: server });
-    document.querySelectorAll('[data-server]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); const cur=document.getElementById('server-current'); if(cur) cur.textContent='Watch on '+serverName(server); const hint=document.getElementById('server-hint'); if(hint) hint.textContent='Manual server';
+    server = next; /* default server changes only in Settings */
+    paintServerBtns();
+    const hint=document.getElementById('server-hint'); if(hint) hint.textContent=inParty?`Party · ${serverName(server)}`:`Manual · ${serverName(server)}`;
     if (pos != null && server !== 'vidy') { play(pos, !wasPaused); seekAfterSwitch(pos, ++switchToken); }
     else { switchToken++; play(); }
     document.dispatchEvent(new CustomEvent('lumora-server-change',{detail:server}));
@@ -2347,9 +2375,9 @@ async function viewWatch(type, id, season0, episode0) {
       /* Preserve the episode area height while loading: collapsing it
          shrinks the upward panel and slides the pill out from under the
          pointer, which closed the panel mid-hover (caught in testing). */
-      if (epsBox.offsetHeight > 80) epsBox.style.minHeight = epsBox.offsetHeight + 'px';
+      if (epsBox.offsetHeight > 80) epsBox.style.minHeight = Math.min(320, epsBox.offsetHeight) + 'px';
       epsBox.innerHTML = '<p class="season-note">Loading episodes…</p>';
-      const eps = await loadSeason(sn);
+      const eps = (await loadSeason(sn)).filter(ep => !ep.air_date || ep.air_date <= TODAY);
       if (token !== paintToken || !wrap.isConnected) return;
       epsBox.style.minHeight = '';
       epsBox.innerHTML = eps.length ? eps.map(ep => {
@@ -2391,7 +2419,7 @@ async function viewWatch(type, id, season0, episode0) {
          upward but too tall, top above screen/behind navbar, upper
          season pills cut). Height is capped to the space above the
          button minus this navbar zone — never forced taller. */
-      const topLimit = 76;
+      const topLimit = 104; /* nav pill top24 + height68 + gap */
       const width = Math.min(640, vw - margin * 2);
       const above = Math.max(140, br.top - gap - topLimit);
       const cap = Math.min(vh * 0.7, above);
@@ -2490,10 +2518,13 @@ async function viewWatch(type, id, season0, episode0) {
     getSeasonEpisode: () => ({ season, episode }),
     getServer: () => server,
     usePartyServer: (id2, startAt, autoplay) => { const changed = server !== id2; server = id2;
-      document.querySelectorAll('[data-server]').forEach(x => { const on = x.dataset.server === server;
-        x.classList.toggle('active', on); x.setAttribute('aria-pressed', String(on)); });
-      const cur = document.getElementById('server-current'); if (cur) cur.textContent = 'Watch on ' + serverName(server);
+      autoOn=false; clearTimeout(autoTimer); paintServerBtns();
+      const hint = document.getElementById('server-hint');
+      if (hint) hint.textContent = `Party · ${serverName(server)}`;
       if (!started || changed || startAt != null) play(startAt, autoplay); },
+    syncServerUi: label => { paintServerBtns();
+      const hint = document.getElementById('server-hint');
+      if (hint) hint.textContent = label || `Manual · ${serverName(server)}`; },
     frame });
 }
 
@@ -2515,6 +2546,7 @@ function wireWatchParty(ctx) {
     timers: [], offset: 0, partyServer: 'beamcube', lastRoomPlaying: null, lastResync: 0, localTime: null, localPaused: null, localAt: 0, resyncPending: false, lastSync: 0, lastSeek: 0, lastCmd: 0, ignoreUntil: 0, pausedFixes: 0, pausedLoadT: null, pausedLoadAt: 0, msgKey: '', chatPrimed: false, pending: [],
     advanceAt: 0, prevTime: null, lastTarget: null, lastTargetAt: 0, memberKey: '', pendingSeek: null, seekTries: 0, lastFollowEv: 0 };
   const alive = () => document.body.contains(panel);
+  window.__lumoraParty = { canPick: id2 => !!P.code && P.host && PARTY_SERVERS.includes(id2) };
   const every = (ms, fn) => P.timers.push(setInterval(() => { if (!alive()) return cleanup(); fn(); }, ms));
   function cleanup() { P.timers.forEach(clearInterval); P.timers = [];
     if (P.client && P.channel) P.client.removeChannel(P.channel); P.channel = null;
@@ -2725,7 +2757,7 @@ function wireWatchParty(ctx) {
     const box = $('wp-chat'); if (!box) return;
     box.innerHTML = all.length ? all.map(m =>
       `<p${m.tmp ? ' class="wp-pending"' : ''}><b>${esc(m.name || 'Guest')}</b> ${esc(m.body || '')}${m.tmp ? ' <span class="wp-tick">✓</span>' : ''}</p>`).join('')
-      : '';
+      : '<p class="wp-chat-empty">No messages yet — say hello to the room.</p>';
     requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; }); }
   function apply(snap) {
     if (!snap || !snap.room || snap.room.code !== P.code) return;
@@ -3106,6 +3138,8 @@ function wireWatchParty(ctx) {
     cleanup(); P.code = ''; P.snap = null; P.msgKey = ''; P.chatPrimed = false;
     $('wp-room').hidden = true; $('wp-entry').hidden = false;
     count.hidden = true; markPartySync(false); showError(msg); setOpen(!!msg);
+    window.__lumoraParty = null;
+    if (ctx.syncServerUi) ctx.syncServerUi();
   }
   const invite = normCode(new URLSearchParams(location.search).get('party') || '');
   if (invite) { $('wp-code').value = invite; setOpen(true); begin('join', invite); }
@@ -4003,6 +4037,11 @@ window.addEventListener('scroll', () => {
 }, { passive: true });
 let keepSettingsOnce = false;
 function rerenderPage() { keepSettingsOnce = true; router(); }
+const originRoute = type => {
+  try { const o = sessionStorage.getItem('lumora_origin_route');
+    if (['anime','kdrama','moroccan','hindi','categories'].includes(o)) return o; } catch (e) {}
+  return type === 'tv' ? 'series' : 'movies';
+};
 async function router() {
   clearInterval(heroTimer);
   const hash = location.hash || '#/';
@@ -4050,8 +4089,8 @@ async function router() {
     else if (head === 'moroccan' || head === 'hindi') { setActive(head); if (a) await viewRegionGrid(head, a); else await viewRegion(head); }
     else if (head === 'categories') { setActive('categories'); await viewCategories(a, b); }
     else if (head === 'search') { setActive('search'); await viewSearch(a ? decodeURIComponent(a) : ''); }
-    else if (head === 'title') { setActive(a === 'tv' ? 'series' : 'movies'); await viewDetail(a, b, c); }
-    else if (head === 'watch') { setActive(a === 'tv' ? 'series' : 'movies'); await viewWatch(a, b, c, d); }
+    else if (head === 'title') { setActive(originRoute(a)); await viewDetail(a, b, c); }
+    else if (head === 'watch') { setActive(originRoute(a)); await viewWatch(a, b, c, d); }
     else if (head === 'studio') { setActive(''); await viewStudio(a, b, c); }
     else if (head === 'settings') { setActive('home'); await viewHome();
       try { history.replaceState(null, '', '#/'); } catch (e) {} currentHash = '#/'; openSettingsCard('settings'); }
@@ -4075,6 +4114,9 @@ document.addEventListener('click', e => {
   scrollPos.set(currentHash, window.scrollY);
   const href = a.getAttribute('href');
   pendingClickHash = href;
+  try { const from = (currentHash || '').replace(/^#\//, '').split('/')[0];
+    if (['anime','kdrama','moroccan','hindi','categories','movies','series',''].includes(from))
+      sessionStorage.setItem('lumora_origin_route', from || 'home'); } catch (e) {}
   setTimeout(() => { if (pendingClickHash === href) pendingClickHash = null; }, 1500);
   if (href === currentHash) window.scrollTo({ top: 0, behavior: 'instant' }); /* same-page Home click */
 }, true);

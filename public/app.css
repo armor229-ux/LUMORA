@@ -4242,3 +4242,37 @@ html[data-motion="reduced"] .settings-sub-inner{transition:none}
 [data-skin="aurora"] .theme-menu button.active{color:#fff;background:linear-gradient(92deg,#4f8cff,#b45cff)}
 [data-skin="noir"] .theme-menu{background:rgba(14,10,8,.92);border-color:rgba(227,185,89,.45)}
 [data-skin="noir"] .theme-menu button.active{background:linear-gradient(92deg,#c9973f,#8b5cf6)}
+
+/* Full-audit fixes 2027-01-02 (Original + Aurora Glass + Cinema Noir preserved) */
+/* Sticky nav never covers headings/settings: clearance + layering */
+.section,.studio,.server-panel{scroll-margin-top:116px}
+.settings-overlay{z-index:500}
+.hsel-panel{z-index:600}
+.season-panel{z-index:130}
+.season-eps{-webkit-mask-image:none;mask-image:none}
+.season-pills[hidden]{display:none}
+.player-wrap{padding-top:calc(var(--nav-h) + 54px)}
+/* Hero contrast: bright washout + dark metadata invisible */
+.hero .meta{color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.85);font-weight:700}
+.hero-shade{background:linear-gradient(90deg,rgba(5,2,16,.88) 0%,rgba(5,2,16,.62) 42%,rgba(5,2,16,.12) 72%,transparent 92%),linear-gradient(0deg,rgba(5,2,16,.82) 0%,transparent 42%)}
+[data-theme="bright"] .hero h1{color:#fff;text-shadow:0 4px 34px rgba(20,4,60,.75)}
+[data-theme="bright"] .hero-tag{color:#fff;text-shadow:0 2px 16px rgba(20,4,60,.8)}
+[data-theme="bright"] .brand-wrap .brand-logo{filter:drop-shadow(0 2px 10px rgba(76,29,149,.45))!important}
+/* Shelf arrows fully inside viewport */
+.shelf-arrow.prev{left:6px}.shelf-arrow.next{right:6px}
+.region-ar .shelf-arrow.prev{left:auto;right:6px}
+.region-ar .shelf-arrow.next{right:auto;left:6px}
+/* RTL card meta reads LTR (year ★ rating), titles stay Arabic RTL */
+.region-ar .card-sub,.region-ar .top-meta small{direction:ltr;unicode-bidi:isolate;text-align:right}
+.region-ar .card-title,.region-ar .top-meta b{unicode-bidi:plaintext}
+/* Settings modal: restore row + appearance never overlap/cut */
+.settings-card{padding-bottom:52px}
+.settings-head .text-btn{display:inline-flex;margin:14px 0 4px;max-width:100%;white-space:normal;height:auto;min-height:38px}
+.settings-sub{position:relative;z-index:1}
+.sound-volume-row{padding-bottom:22px}
+/* Party empty chat */
+.wp-chat-empty{color:rgba(255,255,255,.62)!important;text-align:center;padding:8px 0}
+.wp-chat{min-height:52px;align-content:center}
+/* Footer contrast light */
+[data-theme="bright"] .footer{color:#3d2a63}
+[data-theme="bright"] .footer nav a{color:#4c1d95}
