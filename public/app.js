@@ -1867,11 +1867,27 @@ async function viewDetail(type, id, seasonParam) {
 }
 
 /* ---------- Watch servers 1-3 ---------- */
-const SERVERS=[['vidora','Aurora','International · Moroccan · Hindi'],['vidy','Nebula','International · Moroccan · Hindi'],['binge','Eclipse','Party sync · All'],['beamcube','Halo','Party · Most stable · All'],['cinesrc','Nova','Party sync · All'],['sahara','Sahara','Moroccan · Hindi'],['comet','Comet','Moroccan · Hindi'],['blossom','Blossom','International · English subs']];
+const SERVERS=[['vidora','Aurora','International · Moroccan · Hindi'],['vidy','Nebula','International · Moroccan · Hindi'],['binge','Eclipse','Party sync · All'],['beamcube','Halo','Party · Most stable · All'],['cinesrc','Nova','Party sync · All'],['sahara','Sahara','Moroccan · Hindi'],['comet','Comet','Moroccan · Hindi'],['blossom','Blossom','International · English subs'],['atlas','Atlas','Moroccan Local · Official']];
 /* Party-capable = documented postMessage play/pause/seek commands:
    Eclipse, Halo, Nova. Aurora/Nebula/Sahara/Comet/Blossom expose events only (no
    commands), so a party created there starts on Halo, the most stable
    party server. Sahara is the dedicated Moroccan/Hindi server. */
+/* Atlas = dedicated Moroccan LOCAL server. Root cause local titles
+   did not play: every TMDB-id embed provider lacks them (Sahara
+   404s Sara/Nayda/Bnat/Kabour; Comet/vid-src/vidcore no stream).
+   Atlas plays curated OFFICIAL YouTube uploads only (Said Naciri,
+   Hassan El Fad, 2MTV — author-verified via oEmbed 2027-01-02),
+   keyed by TMDB id. Unmapped titles fall back to Sahara. */
+const ATLAS_YT={
+ 'movie:1243668':'WZfTUIJzEZg','movie:470313':'JBPnOBb24B4',
+ 'movie:535698':'F4P-bSJKFWk','movie:535701':'cFWm69GbeFs',
+ 'movie:535699':'6e4A0zU-Lp0','movie:1200937':'PaJkGOE2a8k',
+ 'movie:1145478':'bNkvy5tV4zw',
+ 'tv:135226:1':'z_HObp4xZAI',
+ 'tv:245594:2:1':'mBhZhLEviOY','tv:245594:2:2':'2Xp_3O5Myro',
+ 'tv:245594:2:3':'zW76PQhJr6Y','tv:245594:2:4':'mNBNja8sZvc'};
+const atlasVideo=(type,id,season,episode)=>ATLAS_YT[type==='tv'?`tv:${id}:${season}:${episode}`:`movie:${id}`]
+  || (type==='tv'?ATLAS_YT[`tv:${id}:${season}`]:null) || null;
 const PARTY_SERVERS=['binge','beamcube','cinesrc'];
 const PARTY_NAMES={binge:'eclipse',beamcube:'halo',cinesrc:'nova'};
 const validServer=id=>SERVERS.some(x=>x[0]===id)?id:'vidora';
@@ -1899,7 +1915,8 @@ async function viewWatch(type, id, season0, episode0) {
     ...(m.production_countries || []).map(c => c.iso_3166_1)];
   const saharaLang = titleCountries.includes('MA') ? 'ar'
     : m.original_language === 'hi' ? 'hi' : null;
-  if (saharaLang) server = 'sahara';
+  if (atlasVideo(type,id,season,episode)) server = 'atlas';
+  else if (saharaLang) server = 'sahara';
   const embedUrl = (startAt, autoplay = true) => {
     const tv=type==='tv';
     if(server==='cinesrc') { const base=tv?`https://cinesrc.st/embed/tv/${id}?s=${season}&e=${episode}`:`https://cinesrc.st/embed/movie/${id}`;
@@ -1919,6 +1936,10 @@ async function viewWatch(type, id, season0, episode0) {
       const q=[]; if(saharaLang) q.push(`ds_lang=${saharaLang}`);
       if(startAt!=null) q.push(`startAt=${Math.max(0,Math.floor(startAt))}`);
       return q.length?`${base}?${q.join('&')}`:base; }
+    if(server==='atlas') { const v=atlasVideo(type,id,season,episode);
+      if(v) return `https://www.youtube-nocookie.com/embed/${v}?autoplay=${autoplay===false?0:1}&rel=0${startAt!=null?`&start=${Math.max(0,Math.floor(startAt))}`:''}`;
+      const base=tv?`https://autoembed.me/tv/tmdb/${id}-${season}-${episode}`:`https://autoembed.me/movie/tmdb/${id}`;
+      return saharaLang?`${base}?ds_lang=${saharaLang}`:base; }
     if(server==='comet') { const base=tv?`https://vidsrc.work/embed/tv/${id}/${season}/${episode}`:`https://vidsrc.work/embed/movie/${id}`;
       return startAt!=null?`${base}?startAt=${Math.max(0,Math.floor(startAt))}&autoplay=${autoplay?'true':'false'}`:base; }
     if(server==='blossom') return tv?`https://peachify.net/embed/tv/${id}/${season}/${episode}`:`https://peachify.net/embed/movie/${id}`;
