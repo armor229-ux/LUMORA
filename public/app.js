@@ -3131,6 +3131,15 @@ const avatarUrl = a => (a && a.startsWith('avatars/') && !a.includes('?')) ? a +
 const cleanName = name => { const n = String(name ?? '').trim();
   return (!n || /[\uFFFD\u0000-\u001F\u007F]/.test(n)) ? '' : n; };
 const displayName = (name, fallback = 'Guest') => cleanName(name) || fallback;
+
+/* Extra themes (2027-01-02): Original default/restored; Aurora/Noir opt-in. */
+const SKINS=[['original','Original','linear-gradient(135deg,#7c3aed,#c026d3)'],['aurora','Aurora Glass','linear-gradient(135deg,#93c5fd,#b45cff)'],['noir','Cinema Noir','linear-gradient(135deg,#e3b959,#7c3aed)']];
+function currentSkin(){const v=document.documentElement.dataset.skin;return SKINS.some(x=>x[0]===v)?v:'original'}
+function setSkin(v){if(!SKINS.some(x=>x[0]===v))v='original';document.documentElement.dataset.skin=v;try{localStorage.setItem('lumora_skin',v)}catch(e){}
+  if(v==='aurora')setTheme('bright');else if(v==='noir')setTheme('dark');
+  const b=document.getElementById('theme-btn');if(b)b.title='Theme: '+SKINS.find(x=>x[0]===v)[1];try{paintThemeMenu()}catch(e){}}
+function cycleSkin(){const i=SKINS.findIndex(x=>x[0]===currentSkin());setSkin(SKINS[(i+1)%SKINS.length][0])}
+function themePickerHtml(){const cur=currentSkin();return `<span class="theme-picker" role="group" aria-label="Theme">${SKINS.map(([v,label,sw])=>`<button type="button" class="theme-chip${v===cur?' active':''}" data-skin="${v}" aria-pressed="${v===cur}"><span class="sw" style="background:${sw}"></span>${label}</button>`).join('')}</span>`}
 function viewSettings() {
   setTitle('Settings');
   const bright = document.documentElement.dataset.theme === 'bright';
@@ -3168,6 +3177,7 @@ function viewSettings() {
         ${hoverSelect({ id: 'lang-select', btnCls: 'input', label: 'Catalogue language', value: lang, options: [['en-US', 'English'], ['ar-SA', 'العربية'], ['fr-FR', 'Français']] })}</div>
     </section>
     <section class="panel"><h2>Appearance</h2>
+      <div class="row"><div><strong>Theme</strong></div>${themePickerHtml()}</div>
       <div class="row"><div><strong>Light theme</strong></div>${sw('theme-switch', bright, 'Light theme')}</div>
       <div class="row"><div><strong>Reduce motion</strong></div>${sw('motion-switch', pf.reduceMotion, 'Reduce motion')}</div>
       <div class="row"><div><strong>Hero auto-rotate</strong></div>${sw('hero-switch', pf.heroRotate !== false, 'Hero auto-rotate')}</div>
@@ -3227,7 +3237,7 @@ function viewSettings() {
   };
   const wireSwitch = (id, fn) => { const el = document.getElementById(id);
     if (el) el.onclick = () => fn(el.getAttribute('aria-checked') !== 'true'); };
-  wireSwitch('theme-switch', on => { setTheme(on ? 'bright' : 'dark'); viewSettings(); });
+  wireSwitch('theme-switch', on => { setSkin('original'); setTheme(on ? 'bright' : 'dark'); viewSettings(); });
   wireSwitch('motion-switch', on => {
     setPref('reduceMotion', on);
     if (on) document.documentElement.dataset.motion = 'reduced'; else delete document.documentElement.dataset.motion;
@@ -3444,6 +3454,7 @@ function paintSettings(view, section = '') {
       <div class="settings-line"><span><strong>Subtitles</strong></span><span class="notice">In player</span></div></div></div>
     ${row('appearance', '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg>', 'Appearance', 'Theme, sound, motion, hero rotation')}
     <div class="settings-sub${section === 'appearance' ? ' open' : ''}" data-sub="appearance"><div class="settings-sub-inner">
+      <div class="settings-line"><span><strong>Theme</strong></span>${themePickerHtml()}</div>
       <div class="settings-line"><span><strong>Light theme</strong></span>${sw('theme', bright, 'Light theme')}</div>
       <div class="settings-line"><span><strong>Reduce motion</strong></span>${sw('motion', pf.reduceMotion, 'Reduce motion')}</div>
       <div class="settings-line"><span><strong>Hero auto-rotate</strong></span>${sw('hero', pf.heroRotate !== false, 'Hero auto-rotate')}</div>
@@ -3661,7 +3672,7 @@ function paintSettings(view, section = '') {
   });
   card.querySelectorAll('[data-switch]').forEach(el => el.onclick = () => {
     const on = el.getAttribute('aria-checked') !== 'true', k = el.dataset.switch;
-    if (k === 'theme') setTheme(on ? 'bright' : 'dark');
+    if (k === 'theme') { setSkin('original'); setTheme(on ? 'bright' : 'dark'); }
     else if (k === 'motion') { setPref('reduceMotion', on);
       if (on) document.documentElement.dataset.motion = 'reduced'; else delete document.documentElement.dataset.motion; }
     else if (k === 'hero') setPref('heroRotate', on);
@@ -3734,8 +3745,21 @@ function setTheme(t) {
   document.documentElement.dataset.theme = t;
   try { localStorage.setItem('lumora_theme', t); } catch (e) {}
 }
-document.getElementById('theme-btn').onclick = () =>
-  setTheme(document.documentElement.dataset.theme === 'bright' ? 'dark' : 'bright');
+const themeBtn=document.getElementById('theme-btn'),themeMenu=document.getElementById('theme-menu');
+function paintThemeMenu(){themeMenu.querySelectorAll('button[data-skin]').forEach(b=>{const on=b.dataset.skin===currentSkin();b.classList.toggle('active',on);b.setAttribute('aria-checked',on)});themeBtn.title='Theme: '+SKINS.find(x=>x[0]===currentSkin())[1]}
+function openThemeMenu(){paintThemeMenu();themeMenu.hidden=false;themeBtn.setAttribute('aria-expanded','true');requestAnimationFrame(()=>themeMenu.classList.add('open'))}
+function closeThemeMenu(){themeMenu.classList.remove('open');themeBtn.setAttribute('aria-expanded','false');setTimeout(()=>{if(!themeMenu.classList.contains('open'))themeMenu.hidden=true},180)}
+let themeCloseTimer=null;
+themeBtn.onclick=e=>{e.stopPropagation();themeMenu.hidden?openThemeMenu():closeThemeMenu()};
+themeBtn.parentElement.addEventListener('mouseenter',()=>{clearTimeout(themeCloseTimer);openThemeMenu()});
+themeBtn.parentElement.addEventListener('mouseleave',()=>{themeCloseTimer=setTimeout(closeThemeMenu,220)});
+document.addEventListener('click',e=>{if(!e.target.closest('.theme-wrap'))closeThemeMenu()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeThemeMenu()});
+paintThemeMenu();
+document.addEventListener('click', e => { const c = e.target.closest && e.target.closest('button[data-skin]');
+  if (!c) return; setSkin(c.dataset.skin);
+  if (document.querySelector('.settings-card')) paintSettings('settings', 'appearance');
+  else if (location.hash.startsWith('#/settings')) viewSettings(); });
 /* Profile hover card (Mohamed 2026-12-31, one-by-one after navbar):
    hovering the avatar shows the profile card on every page, moving away
    hides it — same fast/smooth hover showcase as Watch Party. Clicking the
@@ -3772,7 +3796,7 @@ function fillProfileMenu() {
   const setLink = document.querySelector('[data-profile-act="settings"]');
   if (setLink) setLink.textContent = guest ? 'Settings' : 'Profile & Settings';
   document.getElementById('profile-menu-theme').textContent =
-    document.documentElement.dataset.theme === 'bright' ? 'Dark theme' : 'Light theme';
+    'Theme: ' + SKINS.find(x => x[0] === currentSkin())[1];
   document.getElementById('profile-menu-profiles').innerHTML =
     profiles.map((x, i) => `<span class="profile-tile menu-tile"><button type="button" data-profile-switch="${i}" class="${x.name === p.name && x.avatar === p.avatar ? 'sel' : ''}" aria-label="Switch to ${esc(displayName(x.name))}">
       <img decoding="async" src="${esc(avatarUrl(x.avatar))}" alt=""><span>${esc(displayName(x.name))}${x.passwordHash ? ' <svg class="lock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3"/><rect x="5" y="11" width="14" height="9" rx="2"/></svg>' : ''}</span></button><button type="button" class="profile-delete" data-profile-delete="${i}" aria-label="Delete profile ${esc(displayName(x.name))}" title="Delete profile">${trashIc}</button></span>`).join('') +
@@ -3882,8 +3906,7 @@ if (profileBtn && profileMenu) {
       closeProfileMenu(); openSettingsCard('welcome'); return;
     }
     if (e.target.id === 'profile-menu-theme') {
-      setTheme(document.documentElement.dataset.theme === 'bright' ? 'dark' : 'bright');
-      fillProfileMenu(); return;
+      cycleSkin(); fillProfileMenu(); return;
     }
     const act = e.target.closest('[data-profile-act]');
     if (act) {
