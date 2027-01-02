@@ -4141,3 +4141,11 @@ html[data-motion="reduced"] .settings-sub-inner{transition:none}
 .atlas-unavailable-ar{font-size:18px!important;color:#fff!important}
 .atlas-unavailable-btn{margin-top:18px;border:0;cursor:pointer;padding:12px 26px;border-radius:999px;font-weight:700;font-size:15px;color:#fff;background:linear-gradient(90deg,#7c3aed,#c026d3);box-shadow:0 12px 32px rgba(192,38,211,.45);transition:transform .18s ease,box-shadow .18s ease}
 .atlas-unavailable-btn:hover{transform:translateY(-1px) scale(1.02);box-shadow:0 16px 40px rgba(192,38,211,.6)}
+
+/* Auto best-server fallback toast (2027-01-02) */
+.server-toast{position:absolute;left:50%;bottom:22px;transform:translate(-50%,14px);z-index:7;display:flex;align-items:center;gap:10px;max-width:min(92%,560px);padding:12px 20px;border-radius:999px;background:rgba(20,8,45,.62);border:1px solid rgba(240,171,252,.45);box-shadow:0 18px 50px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.2);backdrop-filter:blur(16px);color:#fff;font-size:14px;font-weight:700;letter-spacing:.01em;opacity:0;pointer-events:none;transition:opacity .35s ease,transform .35s ease;text-align:center}
+.server-toast[hidden]{display:none}
+.server-toast.show{opacity:1;transform:translate(-50%,0)}
+.server-toast-dot{flex:none;width:9px;height:9px;border-radius:50%;background:linear-gradient(135deg,#a78bfa,#f0abfc);box-shadow:0 0 12px rgba(240,171,252,.95);animation:serverToastPulse 1.4s ease-in-out infinite}
+@keyframes serverToastPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.45);opacity:.65}}
+@media(max-width:560px){.server-toast{bottom:14px;font-size:12.5px;padding:10px 16px}}

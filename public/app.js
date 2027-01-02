@@ -1928,6 +1928,11 @@ async function viewWatch(type, id, season0, episode0) {
   if (atlasVideo(type,id,season,episode)) server = 'atlas';
   else if (saharaLang) server = 'sahara';
   else if (server === 'atlas') server = 'vidora';
+  /* Remembered working server for this exact title/episode wins as
+     the starting point (auto fallback still covers it if it fails). */
+  try{const mem=store.get('lumora_server_memory',{});
+    const rem=mem[`${type}:${id}:${season}:${episode}`]||mem[`${type}:${id}`];
+    if(rem&&validServer(rem)===rem&&!(rem==='atlas'&&!atlasVideo(type,id,season,episode)))server=rem;}catch(e){}
   const embedUrl = (startAt, autoplay = true) => {
     const tv=type==='tv';
     if(server==='cinesrc') { const base=tv?`https://cinesrc.st/embed/tv/${id}?s=${season}&e=${episode}`:`https://cinesrc.st/embed/movie/${id}`;
@@ -1948,7 +1953,7 @@ async function viewWatch(type, id, season0, episode0) {
       if(startAt!=null) q.push(`startAt=${Math.max(0,Math.floor(startAt))}`);
       return q.length?`${base}?${q.join('&')}`:base; }
     if(server==='atlas') { const v=atlasVideo(type,id,season,episode);
-      if(v) return `https://www.youtube-nocookie.com/embed/${v}?autoplay=${autoplay===false?0:1}&rel=0${startAt!=null?`&start=${Math.max(0,Math.floor(startAt))}`:''}`;
+      if(v) return `https://www.youtube-nocookie.com/embed/${v}?autoplay=${autoplay===false?0:1}&rel=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}${startAt!=null?`&start=${Math.max(0,Math.floor(startAt))}`:''}`;
       return 'about:blank'; } /* unmapped Atlas: never load Sahara under Atlas name */
     if(server==='comet') { const base=tv?`https://vidsrc.work/embed/tv/${id}/${season}/${episode}`:`https://vidsrc.work/embed/movie/${id}`;
       return startAt!=null?`${base}?startAt=${Math.max(0,Math.floor(startAt))}&autoplay=${autoplay?'true':'false'}`:base; }
@@ -1985,6 +1990,7 @@ async function viewWatch(type, id, season0, episode0) {
           <button type="button" class="atlas-unavailable-btn" id="atlas-try-sahara">Watch on Sahara</button>
         </div>
       </div>
+      <div class="server-toast" id="server-toast" role="status" aria-live="polite" hidden><span class="server-toast-dot" aria-hidden="true"></span><span id="server-toast-text"></span></div>
       <button class="wp-fs" id="wp-fs" aria-label="Fullscreen with Watch Party" title="Fullscreen">⛶</button>
       <button class="wp-pill" id="wp-pill" aria-expanded="false"><span class="wp-pill-dot" aria-hidden="true"></span>Watch Party<span class="wp-pill-count" id="wp-pill-count" hidden></span></button>
       <section class="wp-panel" id="wp-panel" aria-label="Watch Party" hidden>
@@ -2013,7 +2019,7 @@ async function viewWatch(type, id, season0, episode0) {
       </section>
     </div>
     <div class="server-panel" role="group" aria-label="Server">
-      <div class="server-head"><span class="server-label">Server</span><span class="server-current" id="server-current">Watch on ${serverName(server)}</span><span class="server-hint">If one fails, try the next</span></div>
+      <div class="server-head"><span class="server-label">Server</span><span class="server-current" id="server-current">Watch on ${serverName(server)}</span><span class="server-hint" id="server-hint">Auto · best server first</span></div>
       <div class="server-row">${SERVERS.map(([s,label,state],i) => `<button class="server-btn${s === server ? ' active' : ''}" data-server="${s}" aria-pressed="${s === server}"><span class="server-num" aria-hidden="true">${i + 1}</span><span class="server-text"><b>${label}</b><small><span class="server-state-dot${state.includes('Slow') ? ' slow' : ''}" aria-hidden="true"></span>${state}</small></span><span class="server-check" aria-hidden="true">✓</span></button>`).join('')}</div>
     </div>
     ${seasons.length ? `<div class="season-hover" id="season-hover">
@@ -2068,7 +2074,7 @@ async function viewWatch(type, id, season0, episode0) {
     clearTimeout(loadTimer); clearTimeout(hintTimer);
     hintTimer = setTimeout(() => {   // third-party buffering: say so, offer the other server
       if (!loadingBox.classList.contains('done'))
-        loadingText.textContent = 'Still buffering — if it does not start, switch server below.';
+        loadingText.textContent = autoOn ? `Still loading ${serverName(server)} — giving it time, next server is automatic…` : 'Still buffering — if it does not start, switch server below.';
     }, 6000);
     /* Loader must NEVER stick: some embeds never fire iframe load (or fire it
        before listeners attach). Hard cap — reveal player, keep a hint note. */
@@ -2136,14 +2142,171 @@ async function viewWatch(type, id, season0, episode0) {
       } catch (err) {}
     }, ms));
   };
+
+  /* Auto best-server fallback (Mohamed 2027-01-02): start on the best
+     server for the title type, give it real time (some servers hold
+     another server/source picker inside), and only if playback never
+     starts switch to the next best, one by one. A playing/time event
+     stops the chain and remembers that server for this title. A manual
+     server click stops auto immediately. Watch Party owns playback
+     there, so auto never runs in a party. */
+  const AUTO_TIMEOUT={atlas:45000,sahara:45000,comet:45000,vidora:35000,vidy:45000,beamcube:35000,binge:35000,cinesrc:35000,blossom:45000};
+  const autoOrder=()=>{
+    const mapped=!!atlasVideo(type,id,season,episode);
+    let order=mapped?['atlas','sahara','comet','vidora','vidy','beamcube','binge','cinesrc','blossom']
+      :saharaLang?['sahara','comet','vidora','vidy','beamcube','binge','cinesrc','blossom']
+      :['vidora','vidy','beamcube','binge','cinesrc','blossom','sahara','comet'];
+    const mem=store.get('lumora_server_memory',{});
+    const remembered=mem[`${type}:${id}:${season}:${episode}`]||mem[`${type}:${id}`];
+    if(remembered&&order.includes(remembered))
+      order=[remembered,...order.filter(x=>x!==remembered)];
+    return order;
+  };
+  let autoOn=false,autoTimer=0,autoToastTimer=0,autoTried=[],autoStartedAt=0,autoPlaying=false;
+  const partyActive=()=>document.getElementById('wp-room')?.hidden===false
+    ||!!new URLSearchParams(location.search).get('party');
+  const serverToast=(msg,sticky=false)=>{
+    const t=document.getElementById('server-toast'),tx=document.getElementById('server-toast-text');
+    if(!t||!tx)return; tx.textContent=msg; t.hidden=false;
+    requestAnimationFrame(()=>t.classList.add('show'));
+    clearTimeout(autoToastTimer);
+    if(!sticky)autoToastTimer=setTimeout(()=>{t.classList.remove('show');
+      setTimeout(()=>{t.hidden=true;},350);},4200);
+  };
+  const paintServerBtns=()=>{
+    document.querySelectorAll('[data-server]').forEach(x=>{
+      const on=x.dataset.server===server;
+      x.classList.toggle('active',on);x.setAttribute('aria-pressed',String(on));});
+    const cur=document.getElementById('server-current');
+    if(cur)cur.textContent='Watch on '+serverName(server);
+    const hint=document.getElementById('server-hint');
+    if(hint)hint.textContent=autoOn?'Auto · best server first':'Manual server';
+  };
+  const rememberWorking=()=>{
+    const mem=store.get('lumora_server_memory',{});
+    mem[`${type}:${id}:${season}:${episode}`]=server;
+    mem[`${type}:${id}`]=server;
+    const keys=Object.keys(mem);
+    if(keys.length>240)keys.slice(0,keys.length-240).forEach(k=>delete mem[k]);
+    store.set('lumora_server_memory',mem);
+  };
+  const autoSuccess=()=>{
+    if(autoPlaying)return; autoPlaying=true;
+    clearTimeout(autoTimer);
+    rememberWorking();
+    if(autoOn)serverToast(`Playing on ${serverName(server)} ✓`);
+    autoOn=false; paintServerBtns();
+    const hint=document.getElementById('server-hint');
+    if(hint)hint.textContent=`Auto · playing on ${serverName(server)}`;
+  };
+  const autoNext=reason=>{
+    if(!autoOn||autoPlaying||!frame.isConnected)return;
+    if(partyActive()){autoOn=false;clearTimeout(autoTimer);return;}
+    const order=autoOrder();
+    const next=order.find(x=>!autoTried.includes(x));
+    if(!next){
+      autoOn=false;clearTimeout(autoTimer);paintServerBtns();
+      serverToast('All servers tried — pick one below',true);
+      if(bufferNote){bufferNote.hidden=false;
+        bufferNote.textContent='Every server was tried automatically. Pick a server above to try again.';}
+      return;
+    }
+    serverToast(`${serverName(server)} didn't start — trying ${serverName(next)}…`,true);
+    const pos=(switchPos>10&&Date.now()-switchAt<20000)?switchPos:null;
+    server=next;autoTried.push(next);autoExtended=false;paintServerBtns();
+    document.dispatchEvent(new CustomEvent('lumora-server-change',{detail:server}));
+    if(pos!=null&&server!=='vidy'){play(pos,true);seekAfterSwitch(pos,++switchToken);}
+    else{switchToken++;play();}
+    armAuto();
+  };
+  const armAuto=()=>{
+    clearTimeout(autoTimer);
+    if(!autoOn||autoPlaying)return;
+    autoStartedAt=Date.now();
+    /* Patient by design: nested source pickers inside a server need
+       time. No-event servers (Nebula/Blossom) get the longest wait;
+       if their frame loaded and nothing reported an error, assume it
+       is playing rather than switching away from a working player. */
+    autoTimer=setTimeout(()=>{
+      if(!autoOn||autoPlaying||!frame.isConnected)return;
+      if(['vidy','blossom'].includes(server)&&frame.classList.contains('ready')){
+        autoSuccess();return;}
+      autoNext('timeout');
+    },AUTO_TIMEOUT[server]||35000);
+  };
+  const startAuto=()=>{
+    if(partyActive())return;
+    const order=autoOrder();
+    autoOn=true;autoPlaying=false;autoExtended=false;autoTried=[order[0]];
+    if(server!==order[0]){server=order[0];}
+    paintServerBtns();
+    serverToast(`Best server first · ${serverName(server)}`,true);
+    play();armAuto();
+  };
+  /* Playback proof: play events, advancing time, YouTube state 1.
+     Explicit error events fail faster, but never before 10s so a
+     nested source picker still gets its chance. */
+  const autoEvent=e=>{
+    if(!frame.isConnected){window.removeEventListener('message',autoEvent);return;}
+    let evServer=null,event='',time=null;
+    if(e.origin==='https://embed.beamcube.top'&&e.data?.player==='beamcube'){
+      evServer='beamcube';event=e.data.event;time=e.data.time;}
+    else if(e.origin==='https://bingeapi.st'&&e.data?.source==='bingeapi_player'){
+      evServer='binge';event=e.data.event;if(event==='time'||event==='seek')time=e.data.info;}
+    else if(e.origin==='https://cinesrc.st'&&String(e.data?.type||'').startsWith('cinesrc:')){
+      evServer='cinesrc';event=e.data.type.slice(8);time=e.data.currentTime;}
+    else if(e.origin==='https://vidora.ac'&&e.data?.type==='PLAYER_EVENT'){
+      evServer='vidora';event=e.data.data?.event;time=e.data.data?.currentTime;}
+    else if(/^https:\/\/([a-z0-9-]+\.)?autoembed\.me$/.test(e.origin)&&e.data?.type==='PLAYER_EVENT'){
+      evServer='sahara';event=e.data.data?.event;time=e.data.data?.currentTime;}
+    else if(e.origin==='https://vidsrc.work'&&e.data?.type==='VIDSRC_PLAYER_EVENT'){
+      evServer='comet';event=e.data.event;time=e.data.currentTime;}
+    else if(/youtube(-nocookie)?\.com$/.test(new URL(e.origin).hostname)){
+      evServer='atlas';
+      try{const d=typeof e.data==='string'?JSON.parse(e.data):e.data;
+        if(d?.info?.playerState===1)event='play';
+        if(d?.event==='onError')event='error';}catch(err){}
+    }
+    else return;
+    if(evServer!==server)return;
+    if(event==='play'||event==='playing'||(typeof time==='number'&&time>0.5)){
+      autoSuccess();return;}
+    if(autoOn&&/error|fail/i.test(String(event))){
+      const waited=Date.now()-autoStartedAt;
+      clearTimeout(autoTimer);
+      autoTimer=setTimeout(()=>autoNext('error'),Math.max(0,10000-waited));
+    }
+  };
+  window.addEventListener('message',autoEvent);
+  /* YouTube (Atlas) only sends playerState after a listening
+     handshake; without it a playing Atlas looked like a failure. */
+  frame.addEventListener('load',()=>{
+    if(server!=='atlas')return;
+    try{frame.contentWindow.postMessage(JSON.stringify(
+      {event:'listening',id:'lumora-atlas',channel:'widget'}),
+      'https://www.youtube-nocookie.com');}catch(e){}
+  });
+  /* Clicking inside the player (nested source picker / play button)
+     blurs our window: the viewer is working with this server, so
+     give it more time instead of switching under their hands. */
+  let autoExtended=false;
+  window.addEventListener('blur',()=>{
+    if(!autoOn||autoPlaying||autoExtended||!frame.isConnected)return;
+    if(document.activeElement!==frame)return;
+    autoExtended=true;armAuto();
+    serverToast(`Giving ${serverName(server)} more time…`,true);
+  });
   document.querySelectorAll('[data-server]').forEach(b => b.onclick = () => {
     const next = b.dataset.server;
+    /* Manual choice wins: stop the auto chain immediately. */
+    autoOn=false;autoPlaying=false;clearTimeout(autoTimer);
+    serverToast(`Manual · ${serverName(next)}`);
     const inParty = document.getElementById('wp-room')?.hidden === false;
     if (next === server && started && !inParty) return;
     const pos = (!inParty && started && switchPos > 10 && Date.now() - switchAt < 20000) ? switchPos : null;
     const wasPaused = switchPaused === true;
     server = next; store.set('lumora_watch_server', { id: server });
-    document.querySelectorAll('[data-server]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); const cur=document.getElementById('server-current'); if(cur) cur.textContent='Watch on '+serverName(server);
+    document.querySelectorAll('[data-server]').forEach(x => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b)); }); const cur=document.getElementById('server-current'); if(cur) cur.textContent='Watch on '+serverName(server); const hint=document.getElementById('server-hint'); if(hint) hint.textContent='Manual server';
     if (pos != null && server !== 'vidy') { play(pos, !wasPaused); seekAfterSwitch(pos, ++switchToken); }
     else { switchToken++; play(); }
     document.dispatchEvent(new CustomEvent('lumora-server-change',{detail:server}));
@@ -2206,7 +2369,7 @@ async function viewWatch(type, id, season0, episode0) {
         if (label) label.textContent = `S${season} · E${episode}`;
         pinned = false; suppressed = true; closePanel(); btn.focus();
         switchPos = null; switchToken++;
-        if (started) play(); else setHashSilently(`#/watch/tv/${id}/${season}/${episode}`, false);
+        if (started) startAuto(); else setHashSilently(`#/watch/tv/${id}/${season}/${episode}`, false);
       });
     };
     /* Season panel ALWAYS opens upward (deterministic, Mohamed
@@ -2322,7 +2485,7 @@ async function viewWatch(type, id, season0, episode0) {
     });
     loadSeason(season); /* prefetch so the first hover is instant */
   }
-  document.getElementById('player-gate').onclick = () => play();
+  document.getElementById('player-gate').onclick = () => { if (partyActive()) play(); else startAuto(); };
   wireWatchParty({ type, id, title: titleOf(m),
     getSeasonEpisode: () => ({ season, episode }),
     getServer: () => server,
