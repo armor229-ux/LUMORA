@@ -4276,3 +4276,26 @@ html[data-motion="reduced"] .settings-sub-inner{transition:none}
 /* Footer contrast light */
 [data-theme="bright"] .footer{color:#3d2a63}
 [data-theme="bright"] .footer nav a{color:#4c1d95}
+
+/* Remaining Chrome flaws 20270102l */
+.hero{background:radial-gradient(900px 520px at 20% 0%,rgba(124,58,237,.55),transparent 60%),linear-gradient(160deg,#2a0a52,#12042b)}
+.hero h1{max-width:min(880px,92vw);overflow-wrap:break-word;hyphens:none}
+.hero h1 .accent{display:block;overflow-wrap:break-word}
+.hero-dots{background:rgba(10,2,28,.45);border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:4px 8px;backdrop-filter:blur(10px)}
+.hero-dot{border:0;outline-offset:2px;flex:none}
+[data-theme="bright"] .brand-wrap .brand-logo{content:url("logo-bright.svg?v=20270102l");filter:brightness(.8) contrast(1.3) saturate(1.4) drop-shadow(0 2px 8px rgba(76,29,149,.55))!important;opacity:1!important}
+.player.started .player-overlay,.player.started .player-shade{opacity:0!important;pointer-events:none}
+.wp-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.wp-close{flex:none;width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.1);color:#fff;font-size:15px;cursor:pointer}
+.wp-close:hover{background:rgba(124,58,237,.75)}
+.player:fullscreen{width:100%;height:100%;border-radius:0}
+.player:fullscreen .wp-panel{top:64px;right:18px;width:min(380px,92vw);max-height:calc(100% - 130px);overflow-y:auto;z-index:20}
+.player:fullscreen .wp-pill{top:16px;right:16px;z-index:21}
+.player:fullscreen .wp-fs{right:16px;bottom:16px;z-index:21}
+.season-panel.down{transform-origin:top left}
+.settings-head{position:relative;top:auto}
+.settings-head .text-btn{margin-bottom:12px}
+.theme-btn-label{font-size:12px;font-weight:800;letter-spacing:.02em}
+#theme-btn{width:auto;padding:0 12px;gap:7px;display:inline-flex;align-items:center}
+#theme-btn svg{width:19px;height:19px;flex:none}
+@media(max-width:1100px){.theme-btn-label{display:none}#theme-btn{padding:0 9px}}

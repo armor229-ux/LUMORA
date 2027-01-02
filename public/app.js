@@ -362,7 +362,7 @@ function hselPlace(el) {
   const left = Math.max(margin, Math.min(r.left, innerWidth - pw - margin));
   panel.style.left = left + 'px';
   let top = up ? r.top - gap - ph : r.bottom + gap;
-  top = Math.max(margin, Math.min(top, innerHeight - margin - ph));
+  top = Math.max(104, Math.min(top, innerHeight - margin - ph)); /* never clipped under navbar */
   panel.style.top = top + 'px';
   panel.classList.toggle('up', up);
   /* A transformed/backdrop-filtered ancestor (settings card) becomes
@@ -377,7 +377,7 @@ function hselPlace(el) {
     const pr2 = panel.getBoundingClientRect();
     let dy = 0;
     if (pr2.bottom > innerHeight - margin) dy = (innerHeight - margin) - pr2.bottom;
-    if (pr2.top + dy < margin) dy = margin - pr2.top;
+    if (pr2.top + dy < 104) dy = 104 - pr2.top;
     if (!dy) break;
     panel.style.top = (parseFloat(panel.style.top) + dy) + 'px';
   }
@@ -802,7 +802,7 @@ function wireHero(heroes, eyebrow, ar = false) {
     const GENRES_AR={28:'أكشن',12:'مغامرة',16:'رسوم متحركة',35:'كوميديا',80:'جريمة',99:'وثائقي',18:'دراما',10751:'عائلي',14:'خيال',36:'تاريخ',27:'رعب',9648:'غموض',10749:'رومانسية',878:'خيال علمي',53:'تشويق',37:'غربي'};
     const genres = (m.genre_ids || []).slice(0, 3).map(g => ar?GENRES_AR[g]:GENRES[g]).filter(Boolean).join(' • ');
     heroEl.innerHTML = `
-      <div class="hero-art hero-fade"><img fetchpriority="high" src="${IMG}original${m.backdrop_path}" srcset="${IMG}w780${m.backdrop_path} 780w, ${IMG}w1280${m.backdrop_path} 1280w, ${IMG}original${m.backdrop_path} 1920w" sizes="100vw" alt=""></div>
+      <div class="hero-art hero-fade"><img fetchpriority="high" decoding="async" src="${IMG}w1280${m.backdrop_path}" srcset="${IMG}w780${m.backdrop_path} 780w, ${IMG}w1280${m.backdrop_path} 1280w" sizes="100vw" alt="" onload="this.classList.add('loaded')" onerror="this.classList.add('loaded')"></div>
       <div class="hero-shade"></div>
       <div class="hero-body">
         <span class="pill eyebrow">✦ ${esc(eyebrow)}</span>
@@ -2010,7 +2010,7 @@ async function viewWatch(type, id, season0, episode0) {
       <button class="wp-fs" id="wp-fs" aria-label="Fullscreen with Watch Party" title="Fullscreen">⛶</button>
       <button class="wp-pill" id="wp-pill" aria-expanded="false"><span class="wp-pill-dot" aria-hidden="true"></span>Watch Party<span class="wp-pill-count" id="wp-pill-count" hidden></span></button>
       <section class="wp-panel" id="wp-panel" aria-label="Watch Party" hidden>
-        <div class="wp-head"><div><h2>Watch Party</h2></div></div>
+        <div class="wp-head"><div><h2>Watch Party</h2></div><button type="button" class="wp-close" id="wp-close" aria-label="Close Watch Party">✕</button></div>
         <div id="wp-entry">
           <button class="wp-create" id="wp-create">Create room</button>
           <div class="wp-or"><span></span>or join with a code<span></span></div>
@@ -2421,8 +2421,10 @@ async function viewWatch(type, id, season0, episode0) {
          button minus this navbar zone — never forced taller. */
       const topLimit = 104; /* nav pill top24 + height68 + gap */
       const width = Math.min(640, vw - margin * 2);
-      const above = Math.max(140, br.top - gap - topLimit);
-      const cap = Math.min(vh * 0.7, above);
+      const above = br.top - gap - topLimit;
+      const below = vh - br.bottom - gap - margin;
+      const down = above < 320 && below > above;
+      const cap = Math.max(140, Math.min(vh * 0.7, down ? below : above));
       const pills = panel.querySelector('.season-pills');
       const pillsH = pills ? pills.offsetHeight : 0;
       const epsNatural = epsBox.scrollHeight || epsBox.offsetHeight || 160;
@@ -2436,8 +2438,9 @@ async function viewWatch(type, id, season0, episode0) {
       panel.style.left = Math.max(margin, Math.min(br.left, vw - width - margin)) + 'px';
       /* Explicit top anchoring: top >= 76 always, and because
          height <= above, bottom stays above the button. */
-      panel.style.top = Math.max(topLimit, br.top - gap - height) + 'px';
+      panel.style.top = (down ? br.bottom + gap : Math.max(topLimit, br.top - gap - height)) + 'px';
       panel.style.bottom = 'auto';
+      panel.classList.toggle('down', down); panel.classList.toggle('up', !down);
       panel.style.zIndex = '120';
       const epsMax = Math.max(60, height - pillsH - 36);
       epsBox.style.maxHeight = epsMax + 'px';
@@ -2445,7 +2448,7 @@ async function viewWatch(type, id, season0, episode0) {
       /* Final guard: measured panel top below the navbar and bottom
          above the button top, whatever rounding/scale did. */
       const r = panel.getBoundingClientRect();
-      if (r.top < topLimit || r.bottom > br.top - 4) {
+      if (!down && (r.top < topLimit || r.bottom > br.top - 4)) {
         const shrink = Math.max(topLimit - r.top, r.bottom - (br.top - gap), 0);
         const h2 = Math.max(120, height - shrink);
         panel.style.height = h2 + 'px';
@@ -2509,7 +2512,7 @@ async function viewWatch(type, id, season0, episode0) {
     wrap.querySelectorAll('[data-season-pill]').forEach(pill => {
       const sn = +pill.dataset.seasonPill;
       pill.addEventListener('mouseenter', () => { if (hoverCapable && previewSeason !== sn) paintSeason(sn); });
-      pill.onclick = () => { pinned = true; paintSeason(sn); };
+      pill.onclick = e => { e.stopPropagation(); pinned = true; paintSeason(sn); };
     });
     loadSeason(season); /* prefetch so the first hover is instant */
   }
@@ -2566,8 +2569,8 @@ function wireWatchParty(ctx) {
      never closes while focus is inside it (typing chat / invite code),
      and touch devices keep the click toggle untouched. */
   const hoverable = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
-  let leaveTimer = 0;
-  const hoverOpen = () => { clearTimeout(leaveTimer);
+  let leaveTimer = 0, partySuppress = false;
+  const hoverOpen = () => { if (partySuppress) return; clearTimeout(leaveTimer);
     if (panel.hidden) { setOpen(true); client().catch(() => {}); } };
   const hoverClose = () => { clearTimeout(leaveTimer);
     leaveTimer = setTimeout(() => {
@@ -2580,7 +2583,10 @@ function wireWatchParty(ctx) {
     panel.addEventListener('focusout', () => setTimeout(() => {
       if (!panel.contains(document.activeElement) && !panel.matches(':hover')) setOpen(false); }, 0));
   }
-  pill.onclick = () => { if (hoverable) { hoverOpen(); return; }
+  $('wp-close').onclick = e => { e.stopPropagation(); partySuppress = true; setOpen(false); pill.focus(); };
+  pill.addEventListener('pointerleave', () => { partySuppress = false; });
+  panel.addEventListener('pointerleave', () => { partySuppress = false; });
+  pill.onclick = () => { partySuppress = false; if (hoverable) { hoverOpen(); return; }
     setOpen(panel.hidden); if (!panel.hidden) client().catch(() => {}); };
   /* Initial-sync speed: fetch/parse the party SDK while the viewer is
      still deciding, and warm sign-in on intent (hover/focus) — Join then
@@ -3723,8 +3729,8 @@ function paintSettings(view, section = '') {
     cardSoundVolume.onchange = () => LumoraSound.setVolume(cardSoundVolume.value, true);
   }
   const langSel = card.querySelector('#card-lang');
-  if (langSel) langSel._onPick = v => { setPref('language', v); cache.clear();
-    try { sessionStorage.removeItem('lumora_cache_v4'); } catch (e) {} paintSettings('settings', 'playback'); };
+  if (langSel) langSel._onPick = v => { setPref('language', v); cache.clear(); prefetched.clear();
+    try { sessionStorage.removeItem('lumora_cache_v4'); } catch (e) {} paintSettings('settings', 'playback'); rerenderPage(); };
   const nameForm = card.querySelector('#acct-name-form');
   if (nameForm) nameForm.onsubmit = e => { e.preventDefault();
     const name = card.querySelector('#acct-name').value.trim();
@@ -3797,6 +3803,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')shutThemeMenu()});
 paintThemeMenu();
 document.addEventListener('click', e => { const c = e.target.closest && e.target.closest('button[data-skin]');
   if (!c) return; setSkin(c.dataset.skin);
+  if (c.closest('#theme-menu')) { shutThemeMenu(); themeBtn.blur(); }
   if (document.querySelector('.settings-card')) paintSettings('settings', 'appearance');
   else if (location.hash.startsWith('#/settings')) viewSettings(); });
 /* Profile hover card (Mohamed 2026-12-31, one-by-one after navbar):
@@ -4098,13 +4105,20 @@ async function router() {
   } catch (e) { app.innerHTML = fail(e); }
   if (restore != null) {
     const target = restore;
-    const apply = () => { if (currentHash === hash) window.scrollTo({ top: target, behavior: 'instant' }); };
-    apply(); requestAnimationFrame(apply); setTimeout(apply, 120); setTimeout(apply, 450);
+    let cancelled = false;
+    const cancel = () => { cancelled = true; };
+    addEventListener('wheel', cancel, { once: true, passive: true });
+    addEventListener('touchmove', cancel, { once: true, passive: true });
+    const apply = () => { if (!cancelled && currentHash === hash &&
+      document.documentElement.scrollHeight >= target + innerHeight * 0.5)
+      window.scrollTo({ top: target, behavior: 'instant' }); };
+    apply(); requestAnimationFrame(apply);
+    [120, 450, 900].forEach(ms => setTimeout(apply, ms));
   } else {
     /* Fresh route (incl. Search -> Home click): top AFTER async render too,
        layout growth / scroll anchoring must not land mid-page. */
     const top = () => { if (currentHash === hash) window.scrollTo({ top: 0, behavior: 'instant' }); };
-    top(); requestAnimationFrame(top); setTimeout(top, 120);
+    top(); requestAnimationFrame(top);
   }
   requestAnimationFrame(() => { rendering = false; });
 }
