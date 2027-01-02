@@ -3749,12 +3749,17 @@ const themeBtn=document.getElementById('theme-btn'),themeMenu=document.getElemen
 function paintThemeMenu(){themeMenu.querySelectorAll('button[data-skin]').forEach(b=>{const on=b.dataset.skin===currentSkin();b.classList.toggle('active',on);b.setAttribute('aria-checked',on)});themeBtn.title='Theme: '+SKINS.find(x=>x[0]===currentSkin())[1]}
 function openThemeMenu(){paintThemeMenu();themeMenu.hidden=false;themeBtn.setAttribute('aria-expanded','true');requestAnimationFrame(()=>themeMenu.classList.add('open'))}
 function closeThemeMenu(){themeMenu.classList.remove('open');themeBtn.setAttribute('aria-expanded','false');setTimeout(()=>{if(!themeMenu.classList.contains('open'))themeMenu.hidden=true},180)}
-let themeCloseTimer=null;
-themeBtn.onclick=e=>{e.stopPropagation();themeMenu.hidden?openThemeMenu():closeThemeMenu()};
+let themeCloseTimer=null,themePinned=false;
+function shutThemeMenu(){themePinned=false;closeThemeMenu()}
+themeBtn.onclick=e=>{e.stopPropagation();clearTimeout(themeCloseTimer);
+  /* Hover already opened it: first click pins it open instead of toggling shut. */
+  if(themeMenu.hidden||!themeMenu.classList.contains('open')){themePinned=true;openThemeMenu()}
+  else if(!themePinned){themePinned=true;openThemeMenu()}
+  else shutThemeMenu()};
 themeBtn.parentElement.addEventListener('mouseenter',()=>{clearTimeout(themeCloseTimer);openThemeMenu()});
-themeBtn.parentElement.addEventListener('mouseleave',()=>{themeCloseTimer=setTimeout(closeThemeMenu,220)});
-document.addEventListener('click',e=>{if(!e.target.closest('.theme-wrap'))closeThemeMenu()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeThemeMenu()});
+themeBtn.parentElement.addEventListener('mouseleave',()=>{if(!themePinned)themeCloseTimer=setTimeout(closeThemeMenu,220)});
+document.addEventListener('click',e=>{if(!e.target.closest('.theme-wrap'))shutThemeMenu()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')shutThemeMenu()});
 paintThemeMenu();
 document.addEventListener('click', e => { const c = e.target.closest && e.target.closest('button[data-skin]');
   if (!c) return; setSkin(c.dataset.skin);
