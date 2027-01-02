@@ -1706,7 +1706,7 @@ async function viewDetail(type, id, seasonParam) {
 }
 
 /* ---------- Watch servers 1-3 ---------- */
-const SERVERS=[['vidora','Aurora','Ready'],['vidy','Nebula','Ready'],['binge','Eclipse','Party sync'],['beamcube','Halo','Party · Most stable'],['cinesrc','Nova','Party sync'],['sahara','Sahara','Moroccan · Hindi'],['comet','Comet','Ready'],['blossom','Blossom','Ready']];
+const SERVERS=[['vidora','Aurora','International · Moroccan · Hindi'],['vidy','Nebula','International · Moroccan · Hindi'],['binge','Eclipse','Party sync · All'],['beamcube','Halo','Party · Most stable · All'],['cinesrc','Nova','Party sync · All'],['sahara','Sahara','Moroccan · Hindi'],['comet','Comet','Moroccan · Hindi'],['blossom','Blossom','International · English subs']];
 /* Party-capable = documented postMessage play/pause/seek commands:
    Eclipse, Halo, Nova. Aurora/Nebula/Sahara/Comet/Blossom expose events only (no
    commands), so a party created there starts on Halo, the most stable
