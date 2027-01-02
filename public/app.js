@@ -1884,8 +1884,14 @@ const ATLAS_YT={
  'movie:535699':'6e4A0zU-Lp0','movie:1200937':'PaJkGOE2a8k',
  'movie:1145478':'bNkvy5tV4zw',
  'tv:135226:1':'z_HObp4xZAI',
- 'tv:245594:2:1':'mBhZhLEviOY','tv:245594:2:2':'2Xp_3O5Myro',
- 'tv:245594:2:3':'zW76PQhJr6Y','tv:245594:2:4':'mNBNja8sZvc'};
+};
+/* Bnat Lalla Mannana — FULL official 2MTV mapping, oEmbed author
+   verified 2027-01-02: Season 1 E1-30 + Season 2 E1-30. Previously
+   only S2 E1-4 were mapped, so S1E1 fell to Sahara (media not found). */
+const ATLAS_BNAT={
+1:'f_iiKeGNxNY OoC2NIRBPhw SBZdejRVSnQ AArfj-s8nEs 1VuS1agbUnA I7vad4NZR3U ksRqfraMnl0 CEdSkHBbC9U WCGQF_bSBSA vgTIdGIv2NM 70c-AWeEAwI VRbe_drQnbU UrNLjldcQRM AxXcdEO40aw bnkvylbxGeQ qQacGB5XrEk jKcwUc31x9A Srxg7_MzesQ lDCxptgGjO8 zE0UavOXhiI YyDUnZBptGE Hy1mCXSjr_w O-SfjaoUo9k tAK1eJum13o CNgPEBTXSJw pHTrpN_UvX0 SFUAx7ZLNWM izMaLITIXm8 FEMjD8sbq9M sjHHjFjraok'.split(' '),
+2:'mBhZhLEviOY 2Xp_3O5Myro zW76PQhJr6Y mNBNja8sZvc Sqx6uLxTmSs djykY6wU_dY IKuDU69ZBvk xnRidTFeZUM RIHrBXGv8rA Tb7qPOf8F_E 9mYkyJxdXbI D3Fs-rV6NaA y8jh8VJuGF4 VS455dBYVGU yiTGdEiRbKo 8XruoJRbkik 6HyTIRVePlU zp8NNzIMqoQ AMBUHGOHB04 HZCpGzEIQy8 MhlM1qeXfFM hZvvhmddxG0 7A76psuLsvY rnBYUI1Qjco HOtKBC9pqh8 T0POW6jtHYU TbQz814nA2g 2m2rFOj42tQ XxBRAyIJrFs SQN48fK8ZfE'.split(' ')};
+for(const [sn,eps] of Object.entries(ATLAS_BNAT)) eps.forEach((v,i)=>ATLAS_YT[`tv:245594:${sn}:${i+1}`]=v);
 const atlasVideo=(type,id,season,episode)=>ATLAS_YT[type==='tv'?`tv:${id}:${season}:${episode}`:`movie:${id}`]
   || (type==='tv'?ATLAS_YT[`tv:${id}:${season}`]:null) || null;
 const PARTY_SERVERS=['binge','beamcube','cinesrc'];
@@ -1915,8 +1921,13 @@ async function viewWatch(type, id, season0, episode0) {
     ...(m.production_countries || []).map(c => c.iso_3166_1)];
   const saharaLang = titleCountries.includes('MA') ? 'ar'
     : m.original_language === 'hi' ? 'hi' : null;
+  /* Atlas defaults ONLY for a mapped title/season/episode. An
+     unmapped episode never opens on Atlas (that produced the old
+     Sahara 'media not found'); it opens on Sahara, and choosing
+     Atlas manually shows the premium unavailable card instead. */
   if (atlasVideo(type,id,season,episode)) server = 'atlas';
   else if (saharaLang) server = 'sahara';
+  else if (server === 'atlas') server = 'vidora';
   const embedUrl = (startAt, autoplay = true) => {
     const tv=type==='tv';
     if(server==='cinesrc') { const base=tv?`https://cinesrc.st/embed/tv/${id}?s=${season}&e=${episode}`:`https://cinesrc.st/embed/movie/${id}`;
@@ -1938,8 +1949,7 @@ async function viewWatch(type, id, season0, episode0) {
       return q.length?`${base}?${q.join('&')}`:base; }
     if(server==='atlas') { const v=atlasVideo(type,id,season,episode);
       if(v) return `https://www.youtube-nocookie.com/embed/${v}?autoplay=${autoplay===false?0:1}&rel=0${startAt!=null?`&start=${Math.max(0,Math.floor(startAt))}`:''}`;
-      const base=tv?`https://autoembed.me/tv/tmdb/${id}-${season}-${episode}`:`https://autoembed.me/movie/tmdb/${id}`;
-      return saharaLang?`${base}?ds_lang=${saharaLang}`:base; }
+      return 'about:blank'; } /* unmapped Atlas: never load Sahara under Atlas name */
     if(server==='comet') { const base=tv?`https://vidsrc.work/embed/tv/${id}/${season}/${episode}`:`https://vidsrc.work/embed/movie/${id}`;
       return startAt!=null?`${base}?startAt=${Math.max(0,Math.floor(startAt))}&autoplay=${autoplay?'true':'false'}`:base; }
     if(server==='blossom') return tv?`https://peachify.net/embed/tv/${id}/${season}/${episode}`:`https://peachify.net/embed/movie/${id}`;
@@ -1966,6 +1976,15 @@ async function viewWatch(type, id, season0, episode0) {
       </button>
       <div class="player-loading done" id="player-loading"><span class="spinner" aria-hidden="true"></span>
         <p id="player-loading-text">Loading player…</p></div>
+      <div class="atlas-unavailable" id="atlas-unavailable" hidden role="status">
+        <div class="atlas-unavailable-card">
+          <span class="atlas-unavailable-mark" aria-hidden="true">◆</span>
+          <h2>Atlas</h2>
+          <p class="atlas-unavailable-ar" lang="ar" dir="rtl">غير متوفر على Atlas لهذه الحلقة بعد</p>
+          <p>Not available on Atlas for this episode yet.</p>
+          <button type="button" class="atlas-unavailable-btn" id="atlas-try-sahara">Watch on Sahara</button>
+        </div>
+      </div>
       <button class="wp-fs" id="wp-fs" aria-label="Fullscreen with Watch Party" title="Fullscreen">⛶</button>
       <button class="wp-pill" id="wp-pill" aria-expanded="false"><span class="wp-pill-dot" aria-hidden="true"></span>Watch Party<span class="wp-pill-count" id="wp-pill-count" hidden></span></button>
       <section class="wp-panel" id="wp-panel" aria-label="Watch Party" hidden>
@@ -2021,6 +2040,22 @@ async function viewWatch(type, id, season0, episode0) {
   let started = false;
   const play = (startAt, autoplay) => {
     started = true;
+    const atlasCard = document.getElementById('atlas-unavailable');
+    if (server === 'atlas' && !atlasVideo(type,id,season,episode)) {
+      document.getElementById('player-gate')?.remove();
+      document.getElementById('player-box')?.classList.add('started');
+      document.querySelector('.player-poster')?.classList.remove('gone');
+      const lbl = document.getElementById('player-ep-label');
+      if (lbl) lbl.textContent = `S${season} · E${episode}`;
+      clearTimeout(loadTimer); clearTimeout(hintTimer);
+      loadingBox.classList.add('done');
+      frame.removeAttribute('src'); frame.classList.remove('ready');
+      if (bufferNote) bufferNote.hidden = true;
+      if (atlasCard) atlasCard.hidden = false;
+      setHashSilently(type === 'tv' ? `#/watch/tv/${id}/${season}/${episode}` : `#/watch/movie/${id}`, false);
+      return;
+    }
+    if (atlasCard) atlasCard.hidden = true;
     document.getElementById('player-gate')?.remove();
     document.getElementById('player-box')?.classList.add('started');
     document.querySelector('.player-poster')?.classList.add('gone');
@@ -2113,6 +2148,8 @@ async function viewWatch(type, id, season0, episode0) {
     else { switchToken++; play(); }
     document.dispatchEvent(new CustomEvent('lumora-server-change',{detail:server}));
   });
+  document.getElementById('atlas-try-sahara')?.addEventListener('click', () =>
+    document.querySelector('[data-server="sahara"]')?.click());
   /* Season hover panel (approved mockup 2026-12-31): hovering the Season
      button shows every season as pills with that season's episodes beneath
      — picture, title and runtime, never bare numbers. Hovering a season

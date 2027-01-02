@@ -4130,3 +4130,14 @@ html[data-motion="reduced"] .settings-sub-inner{transition:none}
 .region-ar .card .t,.region-ar .top-meta b{text-align:right}
 .region-ar .shelf-arrow.prev{left:auto;right:10px}
 .region-ar .shelf-arrow.next{right:auto;left:10px}
+
+/* Atlas premium unavailable (unmapped local episode) */
+.atlas-unavailable{position:absolute;inset:0;z-index:6;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 35%,rgba(124,58,237,.38),rgba(7,2,19,.72) 65%);backdrop-filter:blur(6px)}
+.atlas-unavailable[hidden]{display:none}
+.atlas-unavailable-card{text-align:center;max-width:420px;padding:34px 40px;border-radius:24px;background:rgba(20,8,45,.55);border:1px solid rgba(240,171,252,.35);box-shadow:0 30px 80px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.18);backdrop-filter:blur(18px);color:#fff}
+.atlas-unavailable-mark{display:block;font-size:22px;color:#f0abfc;text-shadow:0 0 18px rgba(192,38,211,.9)}
+.atlas-unavailable-card h2{font-family:Georgia,'Times New Roman',serif;font-size:34px;letter-spacing:.14em;margin:6px 0 10px;background:linear-gradient(90deg,#fff,#f0abfc,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent}
+.atlas-unavailable-card p{margin:4px 0;color:rgba(255,255,255,.82);font-size:15px}
+.atlas-unavailable-ar{font-size:18px!important;color:#fff!important}
+.atlas-unavailable-btn{margin-top:18px;border:0;cursor:pointer;padding:12px 26px;border-radius:999px;font-weight:700;font-size:15px;color:#fff;background:linear-gradient(90deg,#7c3aed,#c026d3);box-shadow:0 12px 32px rgba(192,38,211,.45);transition:transform .18s ease,box-shadow .18s ease}
+.atlas-unavailable-btn:hover{transform:translateY(-1px) scale(1.02);box-shadow:0 16px 40px rgba(192,38,211,.6)}
